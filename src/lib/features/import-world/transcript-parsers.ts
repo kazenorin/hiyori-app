@@ -1,10 +1,8 @@
 // Transcript parsers for multiple JSON formats
 
-import { emptyVariables, type GameDataFields } from '#lib/ai/narrative-types.ts';
 import type { TranscriptFormat, ParsedTranscript, ParsedMessage, OpenWebUIExport, OpenWebUIMessage } from './types';
 import { validateFileSize } from '#lib/utils/async.ts';
 import {
-	ERR_INVALID_APP_EXPORT,
 	ERR_INVALID_OPENAI_FORMAT,
 	ERR_INVALID_OPENWEBUI_FORMAT,
 	ERR_OPENWEBUI_EMPTY,
@@ -22,12 +20,8 @@ export function detectTranscriptFormat(json: unknown): TranscriptFormat {
 		return 'unknown';
 	}
 
-	// Check for App Export format: { messages: [...] }
 	if ('messages' in json && Array.isArray(json.messages)) {
 		const msgs = json.messages;
-		if (msgs.length > 0 && isAppExportMessage(msgs[0])) {
-			return 'app-export';
-		}
 		if (msgs.length > 0 && isOpenAIMessage(msgs[0])) {
 			return 'openai-api';
 		}
@@ -44,85 +38,12 @@ export function detectTranscriptFormat(json: unknown): TranscriptFormat {
 	return 'unknown';
 }
 
-function isAppExportMessage(msg: unknown): boolean {
-	if (!isRecord(msg)) return false;
-	return typeof msg.role === 'string' && typeof msg.content === 'string' && ('metadata' in msg || 'game_data' in msg || 'reasoning' in msg);
-}
-
 function isOpenAIMessage(msg: unknown): boolean {
 	if (!isRecord(msg)) return false;
-	return typeof msg.role === 'string' && typeof msg.content === 'string' && !('game_data' in msg);
+	return typeof msg.role === 'string' && typeof msg.content === 'string';
 }
 
-// === Format A: App Export Format ===
-
-export interface AppExportFormat {
-	messages: AppExportMessage[];
-}
-
-export interface AppExportMessage {
-	role: 'user' | 'assistant' | 'system';
-	content: string;
-	reasoning?: string;
-	metadata?: string;
-	game_data?: string;
-}
-
-export function parseAppExportFormat(json: unknown, skipOptionalMalformed: boolean): ParsedTranscript {
-	if (!isAppExportFormat(json)) {
-		throw new Error(ERR_INVALID_APP_EXPORT);
-	}
-
-	const { messages } = json as AppExportFormat;
-	const parsed: ParsedMessage[] = [];
-
-	for (const msg of messages) {
-		if (!isValidRole(msg.role)) continue;
-
-		const parsedMsg: ParsedMessage = {
-			role: msg.role,
-			content: msg.content,
-		};
-
-		if (msg.reasoning) {
-			parsedMsg.reasoning = msg.reasoning;
-		}
-
-		if (msg.metadata) {
-			const metadata = safeParseJson(msg.metadata);
-			if (metadata !== null || !skipOptionalMalformed) {
-				parsedMsg.metadata = msg.metadata;
-			}
-		}
-
-		if (msg.game_data) {
-			const gameData = parseGameData(msg.game_data, skipOptionalMalformed);
-			if (gameData !== null) {
-				parsedMsg.variables = { ...emptyVariables(), gameData };
-			}
-		}
-
-		parsed.push(parsedMsg);
-	}
-
-	return { format: 'app-export', messages: parsed };
-}
-
-function isAppExportFormat(json: unknown): boolean {
-	if (!json || typeof json !== 'object') return false;
-	const obj = json as Record<string, unknown>;
-	if (!Array.isArray(obj.messages)) return false;
-	if (obj.messages.length === 0) return true; // Empty array is valid
-	const first = obj.messages[0];
-	return (
-		first &&
-		typeof first === 'object' &&
-		typeof (first as Record<string, unknown>).role === 'string' &&
-		typeof (first as Record<string, unknown>).content === 'string'
-	);
-}
-
-// === Format B: Simple OpenAI API Format ===
+// === Simple OpenAI API Format ===
 
 export interface SimpleOpenAIFormat {
 	messages: SimpleOpenAIMessage[];
@@ -183,9 +104,9 @@ function isSimpleOpenAIFormat(json: unknown): boolean {
 	);
 }
 
-// === Format C: Open WebUI Format ===
+// === Open WebUI Format ===
 
-export function parseOpenWebUIFormat(json: unknown, _skipOptionalMalformed: boolean): ParsedTranscript {
+export function parseOpenWebUIFormat(json: unknown): ParsedTranscript {
 	if (!isOpenWebUIFormat(json)) {
 		throw new Error(ERR_INVALID_OPENWEBUI_FORMAT);
 	}
@@ -314,46 +235,9 @@ function isValidRole(role: string): boolean {
 	return role === 'user' || role === 'assistant' || role === 'system';
 }
 
-function safeParseJson(json: string): unknown | null {
-	try {
-		return JSON.parse(json);
-	} catch {
-		return null;
-	}
-}
-
-function parseGameData(raw: string, skipOptionalMalformed: boolean): GameDataFields | null {
-	try {
-		const parsed = JSON.parse(raw);
-		if (
-			parsed &&
-			typeof parsed === 'object' &&
-			Array.isArray(parsed.decisions) &&
-			parsed.decisions.every((d: unknown) => typeof d === 'string')
-		) {
-			return {
-				activePlotThreads: Array.isArray(parsed.activePlotThreads) ? parsed.activePlotThreads : [],
-				decisionContext:
-					typeof parsed.decisionContext === 'string'
-						? parsed.decisionContext
-						: typeof parsed.worldState === 'string'
-							? parsed.worldState
-							: null,
-				decisions: parsed.decisions,
-			};
-		}
-		return null;
-	} catch {
-		if (!skipOptionalMalformed) {
-			throw new Error('Failed to parse game_data');
-		}
-		return null;
-	}
-}
-
 // === Main Parse Entry Point ===
 
-export async function parseTranscriptFile(file: File, skipOptionalMalformed: boolean): Promise<ParsedTranscript> {
+export async function parseTranscriptFile(file: File): Promise<ParsedTranscript> {
 	validateFileSize(file);
 	const text = await file.text();
 	let json: unknown;
@@ -368,12 +252,10 @@ export async function parseTranscriptFile(file: File, skipOptionalMalformed: boo
 	const format = detectTranscriptFormat(json);
 
 	switch (format) {
-		case 'app-export':
-			return parseAppExportFormat(json, skipOptionalMalformed);
 		case 'openai-api':
 			return parseSimpleOpenAIFormat(json);
 		case 'openwebui':
-			return parseOpenWebUIFormat(json, skipOptionalMalformed);
+			return parseOpenWebUIFormat(json);
 		case 'unknown':
 		default:
 			throw new Error(ERR_UNABLE_TO_DETECT_FORMAT);

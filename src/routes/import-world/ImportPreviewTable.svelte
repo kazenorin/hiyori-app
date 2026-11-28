@@ -3,7 +3,8 @@
 	import type { ImportPreviewAct, ImportPreviewMessage } from '#lib/features/import-world/types.ts';
 	import { t } from '#lib/i18n/index.ts';
 
-	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+	import { SvelteSet } from 'svelte/reactivity';
+	import { assignSceneNumbers } from '#lib/features/import-world/scene-numbering.ts';
 
 	interface Props {
 		acts: ImportPreviewAct[];
@@ -20,25 +21,6 @@
 		} else {
 			expandedIds.add(id);
 		}
-	}
-
-	function computeSceneNumbers(messages: ImportPreviewMessage[]): SvelteMap<string, number> {
-		const result = new SvelteMap<string, number>();
-		let currentScene = 1;
-
-		for (let i = 0; i < messages.length; i++) {
-			const msg = messages[i];
-			if (msg.role === 'system' || msg.removed) continue;
-
-			result.set(msg.id, currentScene);
-
-			if (msg.role === 'user') {
-				const nextAssistant = messages.findIndex((m, j) => j > i && !m.removed && m.role === 'assistant');
-				if (nextAssistant !== -1) currentScene++;
-			}
-		}
-
-		return result;
 	}
 
 	function truncate(text: string, maxLen: number = 120): string {
@@ -58,12 +40,12 @@
 
 <Accordion collapsible>
 	{#each acts as act, actIndex (act.actId)}
-		{@const sceneNumbers = computeSceneNumbers(act.messages)}
+		{@const sceneNumbers = assignSceneNumbers(act.messages)}
 		{@const count = visibleCount(act.messages)}
 		<Accordion.Item value={act.actId}>
 			<Accordion.ItemTrigger class="flex items-center gap-2">
 				<span class="font-semibold">{act.actName}</span>
-				<span class="text-xs text-surface-500">({count} {t('importWorld.messages')})</span>
+				<span class="text-xs text-surface-500">({t('importWorld.messages', { count })})</span>
 			</Accordion.ItemTrigger>
 			<Accordion.ItemContent>
 				{#snippet element(attributes)}
@@ -84,7 +66,7 @@
 										{#each act.messages as msg, messageIndex (msg.id)}
 											{#if msg.role !== 'system'}
 												{@const isRemoved = msg.removed}
-												{@const sceneNum = sceneNumbers.get(msg.id)}
+												{@const sceneNum = sceneNumbers.get(messageIndex)}
 												<tr class="border-b border-surface-200-800 transition-opacity {isRemoved ? 'opacity-30 line-through' : ''}">
 													<td class="px-3 py-2 text-surface-500 font-mono text-xs">
 														{sceneNum ?? '—'}

@@ -492,6 +492,9 @@ features:
       processingAct: '正在處理章節 {{actNumber}}...'
       fillingNarrativeVariables: '正在填入 {{count}} 則訊息的敘事變數...'
       fillingNarrativeVariable: '正在填入敘事變數[{{index}}]...'
+      seedingProfile: '正在登記角色檔案：{{name}}'
+      seedingProfileFailed: '無法為 {{name}} 登記檔案 — 該角色將從後續場景中學習。'
+      seedingProfilesSkipped: '無法登記角色檔案 — 角色將從後續場景中學習。'
     validations:
       actTranscriptRequired: '章節 {{actNumber}} 必須提供對話記錄。僅最後一個章節可以不提供。'
       actTranscriptRequiredSingle: '除最後一個章節外，每個章節都必須提供對話記錄。'

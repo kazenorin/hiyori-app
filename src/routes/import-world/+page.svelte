@@ -3,7 +3,9 @@
 	import { resolve } from '$app/paths';
 	import { getImportWorldStore } from './import-state.svelte';
 	import { prepareImport, confirmImport, cancelImport } from '#lib/features/import-world/import-orchestrator.ts';
+	import { resolvePostImportPlan, applyPostImportSelection } from '#lib/features/import-world/post-import.ts';
 	import { enterActPlotInterviewMode } from '#lib/features/world-builder/world-builder.svelte.ts';
+	import { loadActLineMessages } from '#lib/ai/chat.svelte.ts';
 	import { selectStory, selectAct, selectActLine } from '#lib/stores/stories.svelte.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
@@ -48,16 +50,28 @@
 			store.addProgressUpdate(update);
 		});
 
-		if (importResult.success && importResult.importComplete) {
-			store.setImportComplete();
+		if (!importResult.success || !importResult.importComplete) {
+			store.setImporting(false);
+			store.importPhase = 'form';
+			return;
+		}
 
-			if (importResult.needsInterview && importResult.actLineId && importResult.worldContent) {
-				await selectStory(importResult.storyId!);
-				await selectAct(importResult.lastActId!);
-				await selectActLine(importResult.actLineId);
+		const plan = resolvePostImportPlan(importResult);
+
+		try {
+			if (plan.selectStory) {
+				await applyPostImportSelection(importResult, {
+					selectStory,
+					selectAct,
+					selectActLine,
+					loadMessages: loadActLineMessages,
+				});
+			}
+
+			if (plan.startInterview) {
 				await enterActPlotInterviewMode({
-					actLineId: importResult.actLineId,
-					worldContent: importResult.worldContent,
+					actLineId: importResult.actLineId!,
+					worldContent: importResult.worldContent!,
 					additionalContext: importResult.interviewContext
 						? {
 								actCard: importResult.interviewContext.actCard?.content ?? undefined,
@@ -65,11 +79,31 @@
 							}
 						: undefined,
 				});
-				goto(resolve('/'));
+			} else if (plan.warnNoWorld) {
+				store.addProgressUpdate({
+					phase: 'complete',
+					message: t('importWorld.interviewSkippedNoWorld'),
+					consoleOutput: t('importWorld.interviewSkippedNoWorld'),
+				});
 			}
-		} else {
-			store.setImporting(false);
-			store.importPhase = 'form';
+		} catch (err) {
+			const detail = err instanceof Error ? err.message : String(err);
+			store.addProgressUpdate({
+				phase: 'error',
+				message: t('importWorld.postImportFailed'),
+				errorMessage: detail,
+				consoleOutput: detail,
+			});
+			store.setImportComplete();
+			return;
+		}
+
+		store.setImportComplete();
+
+		// The progress log is route-local, so navigating away would unmount the
+		// warning before it is ever read. Stay put and let the user leave via Back.
+		if (!plan.warnNoWorld) {
+			goto(resolve('/'));
 		}
 	}
 
@@ -82,6 +116,11 @@
 
 	function handleBack() {
 		goto(resolve('/'));
+	}
+
+	function handleImportAnother() {
+		store.resetForm();
+		window.scrollTo(0, 0);
 	}
 </script>
 
@@ -129,7 +168,9 @@
 
 				{#if store.importError}
 					<div class="card p-4 border border-error-500">
-						<h3 class="text-sm font-semibold text-error-600">{t('importWorld.importFailed')}</h3>
+						<h3 class="text-sm font-semibold text-error-600">
+							{store.importComplete ? t('importWorld.postImportFailed') : t('importWorld.importFailed')}
+						</h3>
 						<p class="text-sm text-error-500 mt-1">{store.importError}</p>
 					</div>
 				{/if}
@@ -341,16 +382,6 @@
 			<Card padding="standard" gap="lg">
 				<h2 class="h4">{t('importWorld.importSettings')}</h2>
 
-				<label class="flex items-center gap-2">
-					<input
-						type="checkbox"
-						class="checkbox"
-						bind:checked={store.skipOptionalMalformed}
-						disabled={store.isImporting || store.importComplete}
-					/>
-					<span class="text-sm text-surface-700-300">{t('importWorld.skipMalformed')}</span>
-				</label>
-
 				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 					<NumberField
 						label={t('importWorld.llmRetryCount')}
@@ -374,6 +405,9 @@
 		<!-- Submit -->
 		<div class="flex justify-end gap-3 pb-8">
 			{#if store.importComplete}
+				<button class="btn preset-tonal" type="button" onclick={handleImportAnother}>
+					{t('importWorld.importAnotherStory')}
+				</button>
 				<button class="btn variant-filled" type="button" onclick={handleBack}> {t('importWorld.backToChat')} </button>
 			{:else if store.importPhase === 'preview'}
 				<button class="btn variant-ghost" type="button" onclick={handleCancelImport}>

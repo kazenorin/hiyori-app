@@ -2,14 +2,13 @@
 
 import { createStory, deleteStory } from '#lib/db/stories.ts';
 import { createAct, deleteAct } from '#lib/db/acts.ts';
-import { addMessageToLine, createActLine, deleteActLine, deleteLineEntries } from '#lib/db/act-lines.ts';
+import { addMessageToLine, createActLine, deleteActLine, deleteLineEntries, getActLine, getLastSceneNumber } from '#lib/db/act-lines.ts';
 import { getDefaultPlotMode, settings } from '#lib/stores/settings.svelte.ts';
 import { createMessage, deleteMessage } from '#lib/db/messages.ts';
 import { resolveStoryFolder } from '#lib/fs/story-folders.ts';
 import { deleteStoryFolder } from '#lib/db/story-folders.ts';
 import { fs } from '#lib/fs/file-system.ts';
 import { loadStories } from '#lib/stores/stories.svelte.ts';
-import { kebabCase } from 'lodash-es';
 import type {
 	CreatedResources,
 	ImportFormData,
@@ -21,9 +20,11 @@ import type {
 	ParsedMessage,
 } from './types';
 import { emptyVariables } from '#lib/ai/narrative-types.ts';
-import type { RetryConfig } from '#lib/ai/chat-stream.ts';
+import { DEFAULT_RETRY_CONFIG, type RetryConfig } from '#lib/ai/chat-stream.ts';
 import { parseTranscriptFile } from './transcript-parsers';
 import { runNarrativeFilling } from './narrative-filler';
+import { seedCharacterProfiles } from './profile-seeder';
+import { assignSceneNumbers } from './scene-numbering';
 import { generateWorldFromCards } from '#lib/ai/world-generator/index.ts';
 import { loadLocaleStrings } from '#lib/localization/index.ts';
 import {
@@ -35,12 +36,16 @@ import {
 	importWorldFillingNarrativeVariable,
 	importWorldFillingNarrativeVariables,
 	importWorldProcessingAct,
+	importWorldSeedingProfileFailed,
+	importWorldSeedingProfilesSkipped,
 	importWorldUnnamedCharacter,
 } from '#lib/definitions/feature-prompts.ts';
-import { nameLabel } from '#lib/definitions/common-labels.ts';
+import { mainLineNameLabel, actWithNumberLabel, nameLabel } from '#lib/definitions/common-labels.ts';
+import { resolveImportCharactersDir, saveCharacterCards, saveActCard } from './card-storage';
 import { type OutputDescriptor, parseContent } from '#lib/utils/chat-stream-parser/index.ts';
 import { setActiveLocale } from '#lib/fs/prompt-loader.ts';
 import { WORLD_MD } from '#lib/ai/world-generator/constants.ts';
+import { log as logger } from '#lib/logging/logger.ts';
 
 // === Progress Callback Type ===
 
@@ -54,6 +59,14 @@ export async function prepareImport(formData: ImportFormData, onProgress: Progre
 	await loadLocaleStrings(locale);
 
 	const logs: string[] = [];
+	// A world-only import still needs an empty act line to enter the act plot interview.
+	const normalizedFormData: ImportFormData = {
+		...formData,
+		acts:
+			formData.acts.length === 0 && formData.worldFile
+				? [{ id: crypto.randomUUID(), name: '', actFile: null, transcript: null }]
+				: formData.acts,
+	};
 
 	function log(message: string): void {
 		logs.push(message);
@@ -99,15 +112,25 @@ export async function prepareImport(formData: ImportFormData, onProgress: Progre
 		}
 
 		const characterCards = await loadCharacterCards(formData.characters, log);
-		await saveCharacterCards(storyFolder, characterCards, log);
 
-		const actCards = await readAndSaveActCards(storyFolder, formData, log);
+		const retryConfig: RetryConfig = {
+			retryCount: formData.retryCount,
+			backoffIntervalSeconds: formData.backoffIntervalSeconds,
+		};
+
+		const previewActs = await createActStructure(normalizedFormData, storyId, createdResources, onProgress, log);
+
+		const charactersDir = await resolveImportCharactersDir(storyFolder, previewActs[0] ?? null);
+		await saveCharacterCards(charactersDir, characterCards, log);
+
+		const actCards = await readAndSaveActCards(storyFolder, normalizedFormData, log);
 
 		const interviewActCard = actCards.length > 0 ? actCards[actCards.length - 1] : null;
 		if (!worldContent) {
 			worldContent = await regenerateWorldFromCards(storyFolder, interviewActCard, characterCards, log);
 		}
-		const previewActs = await prepareActs(formData, storyId, createdResources, onProgress, log);
+
+		await enrichActTranscripts(previewActs, normalizedFormData, retryConfig, storyId, storyName, onProgress, log);
 
 		return {
 			storyId,
@@ -169,13 +192,38 @@ export async function confirmImport(preview: ImportPreviewData, onProgress: Prog
 
 		await loadStories();
 
+		const lastAct = preview.acts.length > 0 ? preview.acts[preview.acts.length - 1] : null;
+		if (lastAct && preview.characterCards.length > 0) {
+			// Seeding is enrichment: the story is already committed, so a failure here
+			// must never reach the outer catch and trigger cleanupImport.
+			try {
+				const actLine = await getActLine(lastAct.actLineId);
+				if (actLine) {
+					await seedCharacterProfiles({
+						storyId: preview.storyId,
+						storyName: preview.storyName,
+						actLine,
+						actNumber: lastAct.actNumber,
+						currentScene: (await getLastSceneNumber(lastAct.actLineId)) ?? 0,
+						characterCards: preview.characterCards,
+						retryConfig: DEFAULT_RETRY_CONFIG,
+						onProgress: (message) => log(message),
+					});
+				}
+			} catch (err) {
+				const detail = err instanceof Error ? err.message : String(err);
+				await logger.warn('import-world', `Character profile seeding skipped: ${detail}`);
+				log(importWorldSeedingProfilesSkipped());
+			}
+		}
+
 		const needsInterview =
 			preview.acts.length > 0 &&
 			preview.acts[preview.acts.length - 1].messages.filter((m) => !m.removed && m.role !== 'system').length === 0;
 
 		onProgress({
 			phase: 'complete',
-			message: needsInterview ? importWorldCompleteWithInterview() : importWorldComplete(),
+			message: needsInterview && preview.worldContent ? importWorldCompleteWithInterview() : importWorldComplete(),
 			consoleOutput: logs.join('\n') + '\n\n✓ ' + importWorldCompletedSuccessfully(),
 		});
 
@@ -230,7 +278,7 @@ export async function cancelImport(preview: ImportPreviewData): Promise<void> {
 
 // === Act Preparation ===
 
-async function prepareActs(
+async function createActStructure(
 	formData: ImportFormData,
 	storyId: string,
 	createdResources: CreatedResources,
@@ -240,35 +288,41 @@ async function prepareActs(
 	let previousActLineId: string | null = null;
 	const previewActs: ImportPreviewAct[] = [];
 
-	const retryConfig: RetryConfig = {
-		retryCount: formData.retryCount,
-		backoffIntervalSeconds: formData.backoffIntervalSeconds,
-	};
-
 	for (let actIndex = 0; actIndex < formData.acts.length; actIndex++) {
 		const actInput = formData.acts[actIndex];
 		const actNumber = actIndex + 1;
 
 		const { actId, actLineId } = await createActAndLine(actInput, actNumber, storyId, previousActLineId, log, onProgress, createdResources);
 
-		let messages: ImportPreviewMessage[] = [];
-		if (actInput.transcript) {
-			const parsed = await enrichTranscriptAct(actInput, formData.skipOptionalMalformed, retryConfig, log, onProgress);
-			messages = toPreviewMessages(parsed);
-		}
-
 		previewActs.push({
 			actId,
 			actLineId,
-			actName: actInput.name.trim() || `Act-${actId.slice(-8)}`,
+			actName: actInput.name.trim() || actWithNumberLabel(actNumber),
 			actNumber,
-			messages,
+			messages: [],
 		});
 
 		previousActLineId = actLineId;
 	}
 
 	return previewActs;
+}
+
+async function enrichActTranscripts(
+	previewActs: ImportPreviewAct[],
+	formData: ImportFormData,
+	retryConfig: RetryConfig,
+	storyId: string,
+	storyName: string,
+	onProgress: ProgressCallback,
+	log: (msg: string) => void
+): Promise<void> {
+	for (const [index, act] of previewActs.entries()) {
+		const actInput = formData.acts[index];
+		if (!actInput.transcript) continue;
+		const parsed = await enrichTranscriptAct(actInput, retryConfig, storyId, storyName, log, onProgress);
+		act.messages = toPreviewMessages(parsed);
+	}
 }
 
 async function createActAndLine(
@@ -289,13 +343,13 @@ async function createActAndLine(
 	});
 
 	const actId = crypto.randomUUID();
-	const placeholderName = isPlaceholderName ? `Act-${actId.slice(-8)}` : actInput.name.trim();
+	const placeholderName = isPlaceholderName ? actWithNumberLabel(actNumber) : actInput.name.trim();
 	await createAct(actId, storyId, placeholderName, actNumber, previousActLineId);
 	createdResources.actIds.push(actId);
 	log(`Act ${actNumber} created: "${placeholderName}"`);
 
 	const actLineId = crypto.randomUUID();
-	await createActLine(actLineId, actId, 'Main Line', true, getDefaultPlotMode());
+	await createActLine(actLineId, actId, mainLineNameLabel(), true, getDefaultPlotMode());
 	createdResources.actLineIds.push(actLineId);
 
 	return { actId, actLineId };
@@ -303,15 +357,16 @@ async function createActAndLine(
 
 async function enrichTranscriptAct(
 	actInput: { id: string; name: string; actFile: File | null; transcript: File | null },
-	skipOptionalMalformed: boolean,
 	retryConfig: RetryConfig,
+	storyId: string,
+	storyName: string,
 	log: (msg: string) => void,
 	onProgress: ProgressCallback
 ): Promise<ParsedMessage[]> {
 	const transcriptName = actInput.transcript!.name;
 	log(`Parsing transcript: ${transcriptName}`);
 
-	const parsedTranscript = await parseTranscriptFile(actInput.transcript!, skipOptionalMalformed);
+	const parsedTranscript = await parseTranscriptFile(actInput.transcript!);
 	const parsedMessages = [...parsedTranscript.messages];
 
 	log(`Parsed ${parsedMessages.length} messages (${parsedTranscript.format} format)`);
@@ -329,6 +384,8 @@ async function enrichTranscriptAct(
 		const narrativeResults = await runNarrativeFilling(
 			parsedMessages,
 			retryConfig,
+			storyId,
+			storyName,
 			log,
 			(msgIndex, state) => {
 				onProgress({
@@ -404,7 +461,7 @@ async function readAndSaveActCards(
 	for (const [index, act] of formData.acts.entries()) {
 		if (!act.actFile) continue;
 		const content = await act.actFile.text();
-		if (!content) continue;
+		if (!content.trim()) continue;
 
 		const actNumber = index + 1;
 		const actCard = { actNumber: actNumber, content };
@@ -479,63 +536,6 @@ async function createMessagesFromParsed(
 
 	log(`Saved ${sequence - 1} messages to act line`);
 	return messageIds;
-}
-
-export function assignSceneNumbers(messages: { role: string; removed?: boolean }[]): Map<number, number> {
-	const result = new Map<number, number>();
-	let currentScene = 1;
-
-	for (let i = 0; i < messages.length; i++) {
-		const msg = messages[i];
-		if (msg.role === 'system' || msg.removed) continue;
-
-		result.set(i, currentScene);
-
-		if (msg.role === 'user') {
-			const nextAssistant = messages.findIndex((m, j) => j > i && m.role === 'assistant' && !m.removed);
-			if (nextAssistant !== -1) {
-				currentScene++;
-			}
-		}
-	}
-
-	return result;
-}
-
-async function saveCharacterCards(
-	storyFolder: string,
-	characterCards: { name: string; content: string }[],
-	log: (msg: string) => void
-): Promise<void> {
-	if (characterCards.length === 0) return;
-
-	const charactersDir = `${storyFolder}/characters`;
-
-	const usedNames = new Set<string>();
-	for (const card of characterCards) {
-		let canonicalName = kebabCase(card.name);
-		if (!canonicalName) {
-			canonicalName = 'unnamed-character';
-		}
-
-		if (usedNames.has(canonicalName)) {
-			let counter = 1;
-			while (usedNames.has(`${canonicalName}-${counter}`)) {
-				counter++;
-			}
-			canonicalName = `${canonicalName}-${counter}`;
-		}
-		usedNames.add(canonicalName);
-
-		const filePath = `${charactersDir}/${canonicalName}.md`;
-		await fs.writeTextFileEnsuringDir(filePath, card.content);
-		log(`Character card saved: ${canonicalName}.md`);
-	}
-}
-
-async function saveActCard(storyFolder: string, actNumber: number, content: string): Promise<void> {
-	const filePath = `${storyFolder}/act-${actNumber}/act-card.md`;
-	await fs.writeTextFileEnsuringDir(filePath, content);
 }
 
 function extractCharacterName(content: string): string | null {

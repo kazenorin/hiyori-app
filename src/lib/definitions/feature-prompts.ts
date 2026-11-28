@@ -63,6 +63,12 @@ export const importWorldFillingNarrativeVariables = (count: number) =>
 export const importWorldFillingNarrativeVariable = (index: number) =>
 	ls('features.importWorld.messages.fillingNarrativeVariable', { index });
 
+export const importWorldSeedingProfile = (name: string) => ls('features.importWorld.messages.seedingProfile', { name });
+
+export const importWorldSeedingProfileFailed = (name: string) => ls('features.importWorld.messages.seedingProfileFailed', { name });
+
+export const importWorldSeedingProfilesSkipped = () => ls('features.importWorld.messages.seedingProfilesSkipped');
+
 // Import World Validations
 
 export const importValStoryNameEmpty = () => ls('features.importWorld.validations.storyNameEmpty');

@@ -37,7 +37,6 @@ export const ERR_FAILED_LOCATION_VECTOR_ROWID = 'Failed to retrieve location vec
 
 // === Import / transcript parsing errors (user-facing) ===
 
-export const ERR_INVALID_APP_EXPORT = 'Invalid App Export format';
 export const ERR_INVALID_OPENAI_FORMAT = 'Invalid Simple OpenAI API format';
 export const ERR_INVALID_OPENWEBUI_FORMAT = 'Invalid Open WebUI format';
 export const ERR_OPENWEBUI_EMPTY = 'Open WebUI export is empty';

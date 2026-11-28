@@ -498,6 +498,9 @@ features:
       processingAct: 'Processing Act {{actNumber}}...'
       fillingNarrativeVariables: 'Filling narrative variables for {{count}} messages...'
       fillingNarrativeVariable: 'Filling narrative variables[{{index}}]...'
+      seedingProfile: 'Registering character profile: {{name}}'
+      seedingProfileFailed: 'Could not register a profile for {{name}} — the character will be learned from future scenes.'
+      seedingProfilesSkipped: 'Character profiles could not be registered — characters will be learned from future scenes.'
     validations:
       actTranscriptRequired: 'Act {{actNumber}} must have a transcript. Only the last act may be created without one.'
       actTranscriptRequiredSingle: 'Each act must have a transcript except the last one.'

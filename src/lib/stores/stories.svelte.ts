@@ -143,7 +143,7 @@ function resetStoryContent(): void {
 	activeDirectorNotes = [];
 }
 
-export async function selectStory(storyId: string | null): Promise<void> {
+export async function selectStory(storyId: string | null, options: { ensureWorldFile?: boolean } = {}): Promise<void> {
 	isSelectingStory = true;
 	activeStoryId = storyId;
 	activeActId = null;
@@ -158,7 +158,9 @@ export async function selectStory(storyId: string | null): Promise<void> {
 			await loadActs(storyId);
 			const story = stories.find((s) => s.id === storyId);
 			if (story) {
-				await loadStoryContent(storyId, story.name);
+				if (options.ensureWorldFile !== false) {
+					await loadStoryContent(storyId, story.name);
+				}
 				activeStoryName = story.name;
 				setActiveLocale(story.locale || 'en');
 				await loadLocaleStrings(story.locale || 'en', story.id, story.name);
@@ -592,7 +594,13 @@ export async function restoreState(): Promise<void> {
 
 		const story = stories.find((s) => s.id === state.activeStoryId);
 		if (story) {
-			await loadStoryContent(story.id, story.name);
+			try {
+				await loadStoryContent(story.id, story.name);
+			} catch (err) {
+				// A story can legitimately have no world document or messages; restoration must not block startup.
+				const detail = err instanceof Error ? err.message : String(err);
+				await log.warn('restore-state', `World content unavailable for restored story: ${detail}`);
+			}
 			activeStoryName = story.name;
 			setActiveLocale(story.locale || 'en');
 			await loadLocaleStrings(story.locale || 'en', story.id, story.name);

@@ -35,7 +35,6 @@ function makeFormData(overrides: Partial<ImportFormData> = {}): ImportFormData {
 		worldFile: null,
 		acts: [],
 		characters: [],
-		skipOptionalMalformed: false,
 		retryCount: 5,
 		backoffIntervalSeconds: 5,
 		...overrides,

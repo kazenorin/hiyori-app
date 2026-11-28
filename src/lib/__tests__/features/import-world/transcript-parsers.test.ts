@@ -1,19 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import {
-	detectTranscriptFormat,
-	parseAppExportFormat,
-	parseSimpleOpenAIFormat,
-	parseOpenWebUIFormat,
-} from '#lib/features/import-world/transcript-parsers.ts';
+import { detectTranscriptFormat, parseSimpleOpenAIFormat, parseOpenWebUIFormat } from '#lib/features/import-world/transcript-parsers.ts';
 
 // === Format Detection ===
 
 describe('detectTranscriptFormat', () => {
-	it('detects app-export format', () => {
+	// The former app-export shape is now handled by the OpenAI parser, which accepts
+	// the same fields plus reasoning_content. Hiyori-to-Hiyori transfer uses the
+	// v7 archive and /load-story instead.
+	it('routes the former app-export shape to openai-api', () => {
 		const json = {
 			messages: [{ role: 'user', content: 'Hello', game_data: null, metadata: null }],
 		};
-		expect(detectTranscriptFormat(json)).toBe('app-export');
+		expect(detectTranscriptFormat(json)).toBe('openai-api');
 	});
 
 	it('detects openai-api format', () => {
@@ -54,134 +52,16 @@ describe('detectTranscriptFormat', () => {
 		expect(detectTranscriptFormat([])).toBe('unknown');
 	});
 
-	it('prefers app-export over openai-api when game_data present', () => {
+	it('detects openai-api when reasoning and metadata are present', () => {
 		const json = {
 			messages: [{ role: 'assistant', content: 'Hi', reasoning: 'thinking...', metadata: null }],
 		};
-		expect(detectTranscriptFormat(json)).toBe('app-export');
+		expect(detectTranscriptFormat(json)).toBe('openai-api');
 	});
 
 	it('handles empty messages array', () => {
 		const json = { messages: [] };
 		expect(detectTranscriptFormat(json)).toBe('unknown');
-	});
-});
-
-// === App Export Format Parsing ===
-
-describe('parseAppExportFormat', () => {
-	it('parses valid app export messages', () => {
-		const json = {
-			messages: [
-				{ role: 'user', content: 'Hello' },
-				{ role: 'assistant', content: 'Hi there' },
-			],
-		};
-		const result = parseAppExportFormat(json, false);
-		expect(result.format).toBe('app-export');
-		expect(result.messages).toHaveLength(2);
-		expect(result.messages[0].role).toBe('user');
-		expect(result.messages[0].content).toBe('Hello');
-	});
-
-	it('parses messages with reasoning', () => {
-		const json = {
-			messages: [{ role: 'assistant', content: 'Response', reasoning: 'I thought about it' }],
-		};
-		const result = parseAppExportFormat(json, false);
-		expect(result.messages[0].reasoning).toBe('I thought about it');
-	});
-
-	it('parses messages with game_data', () => {
-		const json = {
-			messages: [
-				{
-					role: 'assistant',
-					content: 'Response',
-					game_data: '{"activePlotThreads":[],"decisionContext":"test","decisions":["a","b"]}',
-				},
-			],
-		};
-		const result = parseAppExportFormat(json, false);
-		expect(result.messages[0].variables?.gameData).toEqual({
-			activePlotThreads: [],
-			decisionContext: 'test',
-			decisions: ['a', 'b'],
-		});
-	});
-
-	it('skips system messages', () => {
-		const json = {
-			messages: [
-				{ role: 'system', content: 'You are a GM' },
-				{ role: 'user', content: 'Hello' },
-			],
-		};
-		const result = parseAppExportFormat(json, false);
-		// System is still included in parsed messages since it has valid role
-		expect(result.messages).toHaveLength(2);
-	});
-
-	it('skips messages with invalid roles', () => {
-		const json = {
-			messages: [
-				{ role: 'tool', content: 'tool output' },
-				{ role: 'user', content: 'Hello' },
-			],
-		};
-		const result = parseAppExportFormat(json, false);
-		expect(result.messages).toHaveLength(1);
-	});
-
-	it('handles malformed game_data with skipOptionalMalformed=true', () => {
-		const json = {
-			messages: [
-				{
-					role: 'assistant',
-					content: 'Response',
-					game_data: 'not valid json',
-				},
-			],
-		};
-		const result = parseAppExportFormat(json, true);
-		expect(result.messages[0].variables?.gameData).toBeUndefined();
-	});
-
-	it('throws on malformed game_data with skipOptionalMalformed=false', () => {
-		const json = {
-			messages: [
-				{
-					role: 'assistant',
-					content: 'Response',
-					game_data: 'not valid json',
-				},
-			],
-		};
-		expect(() => parseAppExportFormat(json, false)).toThrow();
-	});
-
-	it('handles empty messages array', () => {
-		const json = { messages: [] };
-		const result = parseAppExportFormat(json, false);
-		expect(result.messages).toHaveLength(0);
-	});
-
-	it('handles metadata', () => {
-		const json = {
-			messages: [
-				{
-					role: 'user',
-					content: 'Hello',
-					metadata: '{"tokens":50}',
-				},
-			],
-		};
-		const result = parseAppExportFormat(json, false);
-		expect(result.messages[0].metadata).toBe('{"tokens":50}');
-	});
-
-	it('throws for invalid format', () => {
-		expect(() => parseAppExportFormat('not an object', false)).toThrow();
 	});
 });
 
@@ -236,6 +116,24 @@ describe('parseSimpleOpenAIFormat', () => {
 		const result = parseSimpleOpenAIFormat(json);
 		expect(result.messages[0].metadata).toBe('{"key":"value"}');
 	});
+
+	it('preserves reasoning and metadata from a transcript that carries game_data', () => {
+		const json = {
+			messages: [
+				{
+					role: 'assistant',
+					content: 'Response',
+					reasoning: 'I thought about it',
+					metadata: '{"tokens":50}',
+					game_data: '{"decisions":["a"]}',
+				},
+			],
+		};
+		const result = parseSimpleOpenAIFormat(json);
+		expect(result.messages[0].reasoning).toBe('I thought about it');
+		expect(result.messages[0].metadata).toBe('{"tokens":50}');
+		expect(result.messages[0].variables).toBeUndefined();
+	});
 });
 
 // === Open WebUI Format Parsing ===
@@ -276,7 +174,7 @@ describe('parseOpenWebUIFormat', () => {
 			{ id: 'b', parentId: 'a', childrenIds: [], role: 'assistant', content: 'Hi' },
 		]);
 
-		const result = parseOpenWebUIFormat(json, false);
+		const result = parseOpenWebUIFormat(json);
 		expect(result.format).toBe('openwebui');
 		expect(result.messages).toHaveLength(2);
 		expect(result.messages[0].content).toBe('Hello');
@@ -307,7 +205,7 @@ describe('parseOpenWebUIFormat', () => {
 			},
 		]);
 
-		const result = parseOpenWebUIFormat(json, false);
+		const result = parseOpenWebUIFormat(json);
 		expect(result.messages[1].content).toBe('Main content');
 	});
 
@@ -339,7 +237,7 @@ describe('parseOpenWebUIFormat', () => {
 			},
 		]);
 
-		const result = parseOpenWebUIFormat(json, false);
+		const result = parseOpenWebUIFormat(json);
 		expect(result.messages[1].reasoning).toBe('My reasoning process');
 		expect(result.messages[1].content).toBe('Main response');
 	});
@@ -353,7 +251,7 @@ describe('parseOpenWebUIFormat', () => {
 			{ id: 'e1', parentId: 'd1', childrenIds: [], role: 'user', content: 'Long reply 2' },
 		]);
 
-		const result = parseOpenWebUIFormat(json, false);
+		const result = parseOpenWebUIFormat(json);
 		expect(result.messages).toHaveLength(3); // c -> d1 -> e1
 		expect(result.messages[0].content).toBe('Long start');
 	});
@@ -362,17 +260,17 @@ describe('parseOpenWebUIFormat', () => {
 		const first = buildOpenWebUIExport([{ id: 'a', parentId: null, childrenIds: [], role: 'user', content: 'First chat' }]);
 		const second = buildOpenWebUIExport([{ id: 'x', parentId: null, childrenIds: [], role: 'user', content: 'Second chat' }]);
 
-		const result = parseOpenWebUIFormat([...first, ...second], false);
+		const result = parseOpenWebUIFormat([...first, ...second]);
 		expect(result.messages).toHaveLength(1);
 		expect(result.messages[0].content).toBe('First chat');
 	});
 
 	it('throws for empty export array', () => {
-		expect(() => parseOpenWebUIFormat([], false)).toThrow();
+		expect(() => parseOpenWebUIFormat([])).toThrow();
 	});
 
 	it('throws for invalid format', () => {
-		expect(() => parseOpenWebUIFormat({}, false)).toThrow();
+		expect(() => parseOpenWebUIFormat({})).toThrow();
 	});
 
 	it('handles messages with null childrenIds', () => {
@@ -396,7 +294,7 @@ describe('parseOpenWebUIFormat', () => {
 			},
 		];
 
-		const result = parseOpenWebUIFormat(json, false);
+		const result = parseOpenWebUIFormat(json);
 		expect(result.messages).toHaveLength(1);
 	});
 
@@ -424,7 +322,7 @@ describe('parseOpenWebUIFormat', () => {
 			usage: { prompt_tokens: 10, completion_tokens: 20 },
 		};
 
-		const result = parseOpenWebUIFormat(json, false);
+		const result = parseOpenWebUIFormat(json);
 		expect(result.messages[0].metadata).toBeDefined();
 		const metadata = JSON.parse(result.messages[0].metadata!);
 		expect(metadata.usage).toEqual({ prompt_tokens: 10, completion_tokens: 20 });
