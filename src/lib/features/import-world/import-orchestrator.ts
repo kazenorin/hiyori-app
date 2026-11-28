@@ -24,6 +24,7 @@ import { emptyVariables } from '#lib/ai/narrative-types.ts';
 import type { RetryConfig } from '#lib/ai/chat-stream.ts';
 import { parseTranscriptFile } from './transcript-parsers';
 import { runNarrativeFilling } from './narrative-filler';
+import { assignSceneNumbers } from './scene-numbering';
 import { generateWorldFromCards } from '#lib/ai/world-generator/index.ts';
 import { loadLocaleStrings } from '#lib/localization/index.ts';
 import {
@@ -479,27 +480,6 @@ async function createMessagesFromParsed(
 
 	log(`Saved ${sequence - 1} messages to act line`);
 	return messageIds;
-}
-
-export function assignSceneNumbers(messages: { role: string; removed?: boolean }[]): Map<number, number> {
-	const result = new Map<number, number>();
-	let currentScene = 1;
-
-	for (let i = 0; i < messages.length; i++) {
-		const msg = messages[i];
-		if (msg.role === 'system' || msg.removed) continue;
-
-		result.set(i, currentScene);
-
-		if (msg.role === 'user') {
-			const nextAssistant = messages.findIndex((m, j) => j > i && m.role === 'assistant' && !m.removed);
-			if (nextAssistant !== -1) {
-				currentScene++;
-			}
-		}
-	}
-
-	return result;
 }
 
 async function saveCharacterCards(
