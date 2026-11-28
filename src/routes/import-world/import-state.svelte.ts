@@ -150,6 +150,8 @@ function resetForm(): void {
 	consoleOutput = '';
 	importError = null;
 	showValidationWarnings = false;
+	previewData = null;
+	importPhase = 'form';
 }
 
 function setImporting(value: boolean): void {

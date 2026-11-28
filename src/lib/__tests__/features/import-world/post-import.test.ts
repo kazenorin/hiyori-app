@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { resolvePostImportPlan } from '#lib/features/import-world/post-import.ts';
+import { describe, it, expect, vi } from 'vitest';
+import { applyPostImportSelection, resolvePostImportPlan } from '#lib/features/import-world/post-import.ts';
 import type { ImportResult } from '#lib/features/import-world/types.ts';
 
 function makeResult(overrides: Partial<ImportResult> = {}): ImportResult {
@@ -12,6 +12,24 @@ function makeResult(overrides: Partial<ImportResult> = {}): ImportResult {
 		warnings: [],
 		importComplete: true,
 		...overrides,
+	};
+}
+
+function makeRecordingActions() {
+	const calls: [string, string][] = [];
+	const record = (name: string) =>
+		vi.fn(async (id: string) => {
+			calls.push([name, id]);
+		});
+
+	return {
+		calls,
+		actions: {
+			selectStory: record('selectStory'),
+			selectAct: record('selectAct'),
+			selectActLine: record('selectActLine'),
+			loadMessages: record('loadMessages'),
+		},
 	};
 }
 
@@ -39,5 +57,45 @@ describe('resolvePostImportPlan', () => {
 		const plan = resolvePostImportPlan(makeResult({ [identifier]: undefined, needsInterview: true, worldContent: '# World' }));
 		expect(plan.selectStory).toBe(false);
 		expect(plan.startInterview).toBe(false);
+	});
+});
+
+describe('applyPostImportSelection', () => {
+	it('loads the imported act line messages after selecting the story, act, and act line', async () => {
+		const { actions, calls } = makeRecordingActions();
+
+		await applyPostImportSelection(makeResult(), actions);
+
+		expect(calls).toEqual([
+			['selectStory', 'story-1'],
+			['selectAct', 'act-1'],
+			['selectActLine', 'line-1'],
+			['loadMessages', 'line-1'],
+		]);
+		expect(actions.selectStory).toHaveBeenCalledWith('story-1', { ensureWorldFile: true });
+	});
+
+	it('keeps world loading enabled when the imported interview has world content', async () => {
+		const { actions } = makeRecordingActions();
+
+		await applyPostImportSelection(makeResult({ needsInterview: true, worldContent: '# World' }), actions);
+
+		expect(actions.selectStory).toHaveBeenCalledWith('story-1', { ensureWorldFile: true });
+	});
+
+	it('skips missing-world generation when selecting a no-world interview import', async () => {
+		const { actions } = makeRecordingActions();
+
+		await applyPostImportSelection(makeResult({ needsInterview: true, worldContent: undefined }), actions);
+
+		expect(actions.selectStory).toHaveBeenCalledWith('story-1', { ensureWorldFile: false });
+	});
+
+	it.each(['storyId', 'lastActId', 'actLineId'] as const)('calls nothing when %s is missing', async (identifier) => {
+		const { actions, calls } = makeRecordingActions();
+
+		await applyPostImportSelection(makeResult({ [identifier]: undefined }), actions);
+
+		expect(calls).toEqual([]);
 	});
 });

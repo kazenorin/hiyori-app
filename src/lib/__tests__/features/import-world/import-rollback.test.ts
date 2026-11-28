@@ -144,6 +144,69 @@ describe('prepareImport rollback', () => {
 	});
 });
 
+describe('prepareImport act cards', () => {
+	it('ignores whitespace-only act files so they cannot generate a world document', async () => {
+		mocks.generateWorldFromCards.mockResolvedValueOnce('# World');
+		const actFile = new File([' \n\t'], 'empty-act.md', { type: 'text/markdown' });
+		const formData: ImportFormData = {
+			storyName: 'No World Story',
+			worldFile: null,
+			acts: [{ id: 'act-input-1', name: 'Act One', actFile, transcript: null }],
+			characters: [],
+			retryCount: 0,
+			backoffIntervalSeconds: 0,
+		};
+
+		const result = await prepareImport(formData, vi.fn());
+
+		expect(result).not.toBeNull();
+		expect(result?.worldContent).toBeNull();
+		expect(result?.actCards).toEqual([]);
+		expect(mocks.generateWorldFromCards).not.toHaveBeenCalled();
+		expect(mocks.writeTextFileEnsuringDir).not.toHaveBeenCalled();
+	});
+});
+
+describe('prepareImport world-only imports', () => {
+	it('creates one empty act so the supplied world can start the act plot interview', async () => {
+		const worldFile = new File(['# Imported World'], 'world.md', { type: 'text/markdown' });
+		const formData: ImportFormData = {
+			storyName: 'World Only Story',
+			worldFile,
+			acts: [],
+			characters: [],
+			retryCount: 0,
+			backoffIntervalSeconds: 0,
+		};
+
+		const preview = await prepareImport(formData, vi.fn());
+
+		expect(preview).not.toBeNull();
+		expect(preview?.worldContent).toBe('# Imported World');
+		expect(preview?.acts).toHaveLength(1);
+		expect(preview?.acts[0]).toMatchObject({ actNumber: 1, messages: [] });
+		expect(preview?.acts[0].actName).toBeTruthy();
+		expect(preview?.createdResources.actIds).toHaveLength(1);
+		expect(preview?.createdResources.actLineIds).toHaveLength(1);
+		expect(mocks.createAct).toHaveBeenCalledOnce();
+		expect(mocks.createActLine).toHaveBeenCalledOnce();
+		expect(mocks.parseTranscriptFile).not.toHaveBeenCalled();
+		expect(mocks.generateWorldFromCards).not.toHaveBeenCalled();
+
+		const result = await confirmImport(preview!, vi.fn());
+
+		expect(result).toMatchObject({
+			success: true,
+			importComplete: true,
+			storyId: preview!.storyId,
+			lastActId: preview!.acts[0].actId,
+			actLineId: preview!.acts[0].actLineId,
+			needsInterview: true,
+			worldContent: '# Imported World',
+		});
+	});
+});
+
 describe('confirmImport seeding failures', () => {
 	it.each([
 		{

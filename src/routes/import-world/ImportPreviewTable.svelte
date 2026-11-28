@@ -45,7 +45,7 @@
 		<Accordion.Item value={act.actId}>
 			<Accordion.ItemTrigger class="flex items-center gap-2">
 				<span class="font-semibold">{act.actName}</span>
-				<span class="text-xs text-surface-500">({count} {t('importWorld.messages')})</span>
+				<span class="text-xs text-surface-500">({t('importWorld.messages', { count })})</span>
 			</Accordion.ItemTrigger>
 			<Accordion.ItemContent>
 				{#snippet element(attributes)}

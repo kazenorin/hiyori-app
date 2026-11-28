@@ -36,7 +36,7 @@ The import is split into **prepare** and **confirm** so the user can review and 
 
 1. Create story in DB, resolve story folder on disk, and save `world.md` if provided
 2. Load character card files, extract names via `parseContent()`, and build `retryConfig`
-3. Create every Act + main ActLine in DB via `createActStructure()` before writing act-line-scoped cards
+3. Create every supplied Act + main ActLine in DB via `createActStructure()` before writing act-line-scoped cards; an import with a world file and no acts gets one synthetic empty act so it can enter the act plot interview
 4. Save character cards to the first act's `main-line/characters/` directory (or the story root when there are no acts); read and save act cards to `act-{N}/act-card.md`
 5. If no world content was supplied and a non-empty act card or at least one character card is available, generate `world.md` via `generateWorldFromCards()` using the supplied character cards and the last supplied non-empty act card when present; without cards, no world document is produced and the import still succeeds
 6. Parse each supplied transcript and run `narrative-filler.ts` on assistant messages missing `sceneTitle` via `enrichActTranscripts()`; build `ImportPreviewMessage[]` with `id` and `removed` flag
@@ -193,7 +193,7 @@ Main coordinator. See [Two-Phase Import Flow](#two-phase-import-flow) above for 
 
 ### After import
 
-For a successful import with acts, the page always selects the imported story, last act, and last act line before any interview navigation. Actless imports have no act or act line to select and skip this selection.
+For a successful import with acts, the page always selects the imported story, last act, and last act line before any interview navigation. A world-file import with no acts is normalized to one empty act during preparation, so it follows the same selection and interview path as a manually added empty act. Other actless imports have no act or act line to select and skip this selection.
 
 The act plot interview starts only when the last act has no visible messages and a world document exists. If an interview is needed but no world document exists, a warning is added to the progress log and the page stays mounted so the warning remains readable; the progress log is route-local and navigation would unmount it. Transcript-only imports have no cards, so no world document is generated. In all other cases the page navigates to the main chat after selection.
 
@@ -244,8 +244,9 @@ Import World page. Three-step flow:
 Key handlers:
 
 - `handleImport()` → validate form → `prepareImport()` → show preview or error
-- `handleConfirmImport()` → `confirmImport()` → resolve the post-import plan → select the story/last act/last line when present → conditionally enter act plot interview mode, show a missing-world warning, or navigate to the main chat
+- `handleConfirmImport()` → `confirmImport()` → resolve the post-import plan → select the story/last act/last line when present → conditionally enter act plot interview mode, show a missing-world warning, surface post-import setup failures, or navigate to the main chat
 - `handleCancelImport()` → `cancelImport()` → clear preview
+- `handleImportAnother()` → reset all form, preview, progress and completion state → return to the form
 
 ### `import-state.svelte.ts` (`src/routes/import-world/`)
 

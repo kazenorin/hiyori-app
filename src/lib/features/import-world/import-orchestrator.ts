@@ -59,6 +59,14 @@ export async function prepareImport(formData: ImportFormData, onProgress: Progre
 	await loadLocaleStrings(locale);
 
 	const logs: string[] = [];
+	// A world-only import still needs an empty act line to enter the act plot interview.
+	const normalizedFormData: ImportFormData = {
+		...formData,
+		acts:
+			formData.acts.length === 0 && formData.worldFile
+				? [{ id: crypto.randomUUID(), name: '', actFile: null, transcript: null }]
+				: formData.acts,
+	};
 
 	function log(message: string): void {
 		logs.push(message);
@@ -110,19 +118,19 @@ export async function prepareImport(formData: ImportFormData, onProgress: Progre
 			backoffIntervalSeconds: formData.backoffIntervalSeconds,
 		};
 
-		const previewActs = await createActStructure(formData, storyId, createdResources, onProgress, log);
+		const previewActs = await createActStructure(normalizedFormData, storyId, createdResources, onProgress, log);
 
 		const charactersDir = await resolveImportCharactersDir(storyFolder, previewActs[0] ?? null);
 		await saveCharacterCards(charactersDir, characterCards, log);
 
-		const actCards = await readAndSaveActCards(storyFolder, formData, log);
+		const actCards = await readAndSaveActCards(storyFolder, normalizedFormData, log);
 
 		const interviewActCard = actCards.length > 0 ? actCards[actCards.length - 1] : null;
 		if (!worldContent) {
 			worldContent = await regenerateWorldFromCards(storyFolder, interviewActCard, characterCards, log);
 		}
 
-		await enrichActTranscripts(previewActs, formData, retryConfig, storyId, storyName, onProgress, log);
+		await enrichActTranscripts(previewActs, normalizedFormData, retryConfig, storyId, storyName, onProgress, log);
 
 		return {
 			storyId,
@@ -453,7 +461,7 @@ async function readAndSaveActCards(
 	for (const [index, act] of formData.acts.entries()) {
 		if (!act.actFile) continue;
 		const content = await act.actFile.text();
-		if (!content) continue;
+		if (!content.trim()) continue;
 
 		const actNumber = index + 1;
 		const actCard = { actNumber: actNumber, content };
