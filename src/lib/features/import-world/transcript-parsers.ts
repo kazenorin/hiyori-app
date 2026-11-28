@@ -20,7 +20,6 @@ export function detectTranscriptFormat(json: unknown): TranscriptFormat {
 		return 'unknown';
 	}
 
-	// Check for Simple OpenAI API format: { messages: [...] }
 	if ('messages' in json && Array.isArray(json.messages)) {
 		const msgs = json.messages;
 		if (msgs.length > 0 && isOpenAIMessage(msgs[0])) {

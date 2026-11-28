@@ -35,8 +35,8 @@ describe('resolvePostImportPlan', () => {
 		expect(plan).toEqual({ selectStory: true, startInterview: false, warnNoWorld: true });
 	});
 
-	it('does not select when identifiers are missing', () => {
-		const plan = resolvePostImportPlan(makeResult({ actLineId: undefined }));
+	it.each(['storyId', 'lastActId', 'actLineId'] as const)('does not select or interview when %s is missing', (identifier) => {
+		const plan = resolvePostImportPlan(makeResult({ [identifier]: undefined, needsInterview: true, worldContent: '# World' }));
 		expect(plan.selectStory).toBe(false);
 		expect(plan.startInterview).toBe(false);
 	});

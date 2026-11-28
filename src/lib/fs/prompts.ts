@@ -104,6 +104,7 @@ export const actCardTemplateLoader = createLoader('act/act-card-template.md');
 
 export const characterCardTemplateLoader = createLoader('character/character-card-template.md');
 export const suggestCharacterNamePromptLoader = createLoader('character/suggest-character-name-prompt.md');
+export const seedProfilesFromCardsPromptLoader = createLoader('character/seed-profiles-from-cards.md');
 
 // === Memory extraction ===
 

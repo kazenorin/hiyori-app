@@ -18,6 +18,17 @@ const { mocks, cleanupOrder } = vi.hoisted(() => {
 			deleteAct: recordCleanup('act'),
 			addMessageToLine: vi.fn(),
 			createActLine: vi.fn(async (_actLineId: string, _actId: string, _name: string, _isMainLine: boolean, _plotMode: string) => {}),
+			getActLine: vi.fn(async () => ({
+				id: 'line-1',
+				actId: 'act-1',
+				name: 'Main Line',
+				isMainLine: true,
+				createdAt: 0,
+				plotMode: 'guidance' as const,
+			})),
+			getLastSceneNumber: vi.fn(async () => 3),
+			seedCharacterProfiles: vi.fn(async () => {}),
+			warn: vi.fn(async () => {}),
 			deleteLineEntries: recordCleanup('line-entries'),
 			deleteActLine: recordCleanup('act-line'),
 			createMessage: vi.fn(),
@@ -31,6 +42,7 @@ const { mocks, cleanupOrder } = vi.hoisted(() => {
 			generateWorldFromCards: vi.fn(),
 			loadLocaleStrings: vi.fn(async () => {}),
 			setActiveLocale: vi.fn(),
+			importWorldSeedingProfilesSkipped: vi.fn(() => 'skipped character profiles'),
 		},
 	};
 });
@@ -40,6 +52,8 @@ vi.mock('#lib/db/acts.ts', () => ({ createAct: mocks.createAct, deleteAct: mocks
 vi.mock('#lib/db/act-lines.ts', () => ({
 	addMessageToLine: mocks.addMessageToLine,
 	createActLine: mocks.createActLine,
+	getActLine: mocks.getActLine,
+	getLastSceneNumber: mocks.getLastSceneNumber,
 	deleteActLine: mocks.deleteActLine,
 	deleteLineEntries: mocks.deleteLineEntries,
 }));
@@ -51,12 +65,22 @@ vi.mock('#lib/stores/stories.svelte.ts', () => ({ loadStories: mocks.loadStories
 vi.mock('#lib/stores/settings.svelte.ts', () => ({ settings: { locale: 'en' }, getDefaultPlotMode: () => 'normal' }));
 vi.mock('#lib/features/import-world/transcript-parsers.ts', () => ({ parseTranscriptFile: mocks.parseTranscriptFile }));
 vi.mock('#lib/features/import-world/narrative-filler.ts', () => ({ runNarrativeFilling: mocks.runNarrativeFilling }));
+vi.mock('#lib/features/import-world/profile-seeder.ts', () => ({ seedCharacterProfiles: mocks.seedCharacterProfiles }));
 vi.mock('#lib/ai/world-generator/index.ts', () => ({ generateWorldFromCards: mocks.generateWorldFromCards }));
 vi.mock('#lib/localization/index.ts', () => ({ loadLocaleStrings: mocks.loadLocaleStrings, ls: (key: string) => key }));
+vi.mock('#lib/definitions/feature-prompts.ts', async (importOriginal) => ({
+	...(await importOriginal<typeof import('#lib/definitions/feature-prompts.ts')>()),
+	importWorldSeedingProfileFailed: (name: string) => `failed ${name}`,
+	importWorldSeedingProfilesSkipped: mocks.importWorldSeedingProfilesSkipped,
+	importWorldCompleteWithInterview: () => 'starting interview',
+	importWorldComplete: () => 'import complete',
+	importWorldCompletedSuccessfully: () => 'completed successfully',
+}));
 vi.mock('#lib/fs/prompt-loader.ts', () => ({ setActiveLocale: mocks.setActiveLocale }));
+vi.mock('#lib/logging/logger.ts', () => ({ log: { warn: mocks.warn } }));
 
-import { prepareImport } from '#lib/features/import-world/import-orchestrator.ts';
-import type { ImportFormData } from '#lib/features/import-world/types.ts';
+import { confirmImport, prepareImport } from '#lib/features/import-world/import-orchestrator.ts';
+import type { ImportFormData, ImportPreviewData } from '#lib/features/import-world/types.ts';
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -64,6 +88,26 @@ beforeEach(() => {
 	// Parsing rejects only after the structure pass, before preparation can persist any messages.
 	mocks.parseTranscriptFile.mockRejectedValue(new Error('transcript parse failed'));
 });
+
+function makePreview(): ImportPreviewData {
+	return {
+		storyId: 'story-1',
+		storyFolder: 'story-folder',
+		storyName: 'Imported Story',
+		worldContent: null,
+		acts: [{ actId: 'act-1', actLineId: 'line-1', actName: 'Act One', actNumber: 1, messages: [] }],
+		characterCards: [{ name: 'Elena', content: '# Elena' }],
+		actCards: [],
+		interviewActCard: null,
+		createdResources: {
+			storyId: 'story-1',
+			storyFolder: 'story-folder',
+			actIds: ['act-1'],
+			actLineIds: ['line-1'],
+			messageIds: [],
+		},
+	};
+}
 
 describe('prepareImport rollback', () => {
 	it('cleans up acts, lines, folder, and story when enrichment fails after structure creation', async () => {
@@ -97,5 +141,98 @@ describe('prepareImport rollback', () => {
 		expect(mocks.deleteMessage).not.toHaveBeenCalled();
 		expect(cleanupOrder).toEqual(['line-entries', 'act-line', 'act', 'story-folder', 'story']);
 		expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'error', errorMessage: 'transcript parse failed' }));
+	});
+});
+
+describe('confirmImport seeding failures', () => {
+	it.each([
+		{
+			stage: 'act-line lookup',
+			fail: () => mocks.getActLine.mockRejectedValueOnce(new Error('act line unavailable')),
+			detail: 'act line unavailable',
+		},
+		{
+			stage: 'final-scene lookup',
+			fail: () => mocks.getLastSceneNumber.mockRejectedValueOnce(new Error('scene lookup unavailable')),
+			detail: 'scene lookup unavailable',
+		},
+		{
+			stage: 'profile seeding call',
+			fail: () => mocks.seedCharacterProfiles.mockRejectedValueOnce(new Error('prompt load failed')),
+			detail: 'prompt load failed',
+		},
+	])('completes without cleanup when $stage fails', async ({ fail, detail }) => {
+		fail();
+		const onProgress = vi.fn();
+
+		const result = await confirmImport(makePreview(), onProgress);
+
+		expect(result).toMatchObject({ success: true, importComplete: true, storyId: 'story-1' });
+		expect(mocks.deleteStory).not.toHaveBeenCalled();
+		expect(cleanupOrder).toEqual([]);
+		expect(mocks.warn).toHaveBeenCalledExactlyOnceWith('import-world', `Character profile seeding skipped: ${detail}`);
+		const finalSavingMessage = onProgress.mock.calls
+			.map(([update]) => update)
+			.filter((update) => update.phase === 'saving-messages')
+			.at(-1)?.message;
+		expect(finalSavingMessage).toBe('skipped character profiles');
+		expect(finalSavingMessage).not.toContain('Imported Story');
+		expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'complete' }));
+	});
+});
+
+describe('confirmImport profile seeding', () => {
+	it('seeds the last act line with its act number and final imported scene', async () => {
+		const preview = makePreview();
+		preview.acts.push({ actId: 'act-2', actLineId: 'line-2', actName: 'Act Two', actNumber: 2, messages: [] });
+		const lastActLine = {
+			id: 'line-2',
+			actId: 'act-2',
+			name: 'Main Line',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode: 'guidance' as const,
+		};
+		mocks.getActLine.mockResolvedValueOnce(lastActLine);
+		mocks.getLastSceneNumber.mockResolvedValueOnce(37);
+
+		await confirmImport(preview, vi.fn());
+
+		expect(mocks.getActLine).toHaveBeenCalledExactlyOnceWith('line-2');
+		expect(mocks.getLastSceneNumber).toHaveBeenCalledExactlyOnceWith('line-2');
+		expect(mocks.seedCharacterProfiles).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				storyId: 'story-1',
+				storyName: 'Imported Story',
+				actLine: lastActLine,
+				actNumber: 2,
+				currentScene: 37,
+				characterCards: preview.characterCards,
+			})
+		);
+	});
+
+	it('does not seed profiles when there are no character cards', async () => {
+		const preview = makePreview();
+		preview.characterCards = [];
+
+		await confirmImport(preview, vi.fn());
+
+		expect(mocks.seedCharacterProfiles).not.toHaveBeenCalled();
+	});
+});
+
+describe('confirmImport completion message', () => {
+	it.each([
+		{ worldContent: '# World', expectedMessage: 'starting interview' },
+		{ worldContent: null, expectedMessage: 'import complete' },
+	])('uses "$expectedMessage" when world content is $worldContent', async ({ worldContent, expectedMessage }) => {
+		const preview = makePreview();
+		preview.worldContent = worldContent;
+		const onProgress = vi.fn();
+
+		await confirmImport(preview, onProgress);
+
+		expect(onProgress).toHaveBeenLastCalledWith(expect.objectContaining({ phase: 'complete', message: expectedMessage }));
 	});
 });

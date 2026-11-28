@@ -104,15 +104,7 @@ export interface ImportProgressUpdate {
 }
 
 export type ImportPhase =
-	| 'validating'
-	| 'creating-story'
-	| 'processing-act'
-	| 'generating-world'
-	| 'generating-game-data'
-	| 'saving-messages'
-	| 'finalizing'
-	| 'complete'
-	| 'error';
+	'validating' | 'creating-story' | 'processing-act' | 'generating-world' | 'saving-messages' | 'finalizing' | 'complete' | 'error';
 
 // === Validation Types ===
 

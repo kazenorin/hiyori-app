@@ -2,7 +2,7 @@
 
 import { createStory, deleteStory } from '#lib/db/stories.ts';
 import { createAct, deleteAct } from '#lib/db/acts.ts';
-import { addMessageToLine, createActLine, deleteActLine, deleteLineEntries } from '#lib/db/act-lines.ts';
+import { addMessageToLine, createActLine, deleteActLine, deleteLineEntries, getActLine, getLastSceneNumber } from '#lib/db/act-lines.ts';
 import { getDefaultPlotMode, settings } from '#lib/stores/settings.svelte.ts';
 import { createMessage, deleteMessage } from '#lib/db/messages.ts';
 import { resolveStoryFolder } from '#lib/fs/story-folders.ts';
@@ -20,9 +20,10 @@ import type {
 	ParsedMessage,
 } from './types';
 import { emptyVariables } from '#lib/ai/narrative-types.ts';
-import type { RetryConfig } from '#lib/ai/chat-stream.ts';
+import { DEFAULT_RETRY_CONFIG, type RetryConfig } from '#lib/ai/chat-stream.ts';
 import { parseTranscriptFile } from './transcript-parsers';
 import { runNarrativeFilling } from './narrative-filler';
+import { seedCharacterProfiles } from './profile-seeder';
 import { assignSceneNumbers } from './scene-numbering';
 import { generateWorldFromCards } from '#lib/ai/world-generator/index.ts';
 import { loadLocaleStrings } from '#lib/localization/index.ts';
@@ -35,6 +36,8 @@ import {
 	importWorldFillingNarrativeVariable,
 	importWorldFillingNarrativeVariables,
 	importWorldProcessingAct,
+	importWorldSeedingProfileFailed,
+	importWorldSeedingProfilesSkipped,
 	importWorldUnnamedCharacter,
 } from '#lib/definitions/feature-prompts.ts';
 import { mainLineNameLabel, actWithNumberLabel, nameLabel } from '#lib/definitions/common-labels.ts';
@@ -42,6 +45,7 @@ import { resolveImportCharactersDir, saveCharacterCards, saveActCard } from './c
 import { type OutputDescriptor, parseContent } from '#lib/utils/chat-stream-parser/index.ts';
 import { setActiveLocale } from '#lib/fs/prompt-loader.ts';
 import { WORLD_MD } from '#lib/ai/world-generator/constants.ts';
+import { log as logger } from '#lib/logging/logger.ts';
 
 // === Progress Callback Type ===
 
@@ -180,13 +184,38 @@ export async function confirmImport(preview: ImportPreviewData, onProgress: Prog
 
 		await loadStories();
 
+		const lastAct = preview.acts.length > 0 ? preview.acts[preview.acts.length - 1] : null;
+		if (lastAct && preview.characterCards.length > 0) {
+			// Seeding is enrichment: the story is already committed, so a failure here
+			// must never reach the outer catch and trigger cleanupImport.
+			try {
+				const actLine = await getActLine(lastAct.actLineId);
+				if (actLine) {
+					await seedCharacterProfiles({
+						storyId: preview.storyId,
+						storyName: preview.storyName,
+						actLine,
+						actNumber: lastAct.actNumber,
+						currentScene: (await getLastSceneNumber(lastAct.actLineId)) ?? 0,
+						characterCards: preview.characterCards,
+						retryConfig: DEFAULT_RETRY_CONFIG,
+						onProgress: (message) => log(message),
+					});
+				}
+			} catch (err) {
+				const detail = err instanceof Error ? err.message : String(err);
+				await logger.warn('import-world', `Character profile seeding skipped: ${detail}`);
+				log(importWorldSeedingProfilesSkipped());
+			}
+		}
+
 		const needsInterview =
 			preview.acts.length > 0 &&
 			preview.acts[preview.acts.length - 1].messages.filter((m) => !m.removed && m.role !== 'system').length === 0;
 
 		onProgress({
 			phase: 'complete',
-			message: needsInterview ? importWorldCompleteWithInterview() : importWorldComplete(),
+			message: needsInterview && preview.worldContent ? importWorldCompleteWithInterview() : importWorldComplete(),
 			consoleOutput: logs.join('\n') + '\n\n✓ ' + importWorldCompletedSuccessfully(),
 		});
 
