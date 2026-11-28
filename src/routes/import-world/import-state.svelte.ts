@@ -17,7 +17,6 @@ let storyName = $state('');
 let worldFile = $state<File | null>(null);
 let acts = $state<ImportActInput[]>([]);
 let characters = $state<ImportCharacterInput[]>([]);
-let skipOptionalMalformed = $state(false);
 let retryCount = $state(5);
 let backoffIntervalSeconds = $state(5);
 
@@ -106,7 +105,6 @@ function getFormData(): ImportFormData {
 		worldFile,
 		acts: [...acts],
 		characters: [...characters],
-		skipOptionalMalformed,
 		retryCount,
 		backoffIntervalSeconds,
 	};
@@ -142,7 +140,6 @@ function resetForm(): void {
 	worldFile = null;
 	acts = [];
 	characters = [];
-	skipOptionalMalformed = false;
 	retryCount = 5;
 	backoffIntervalSeconds = 5;
 	isImporting = false;
@@ -201,9 +198,6 @@ export function getImportWorldStore() {
 		get characters() {
 			return characters;
 		},
-		get skipOptionalMalformed() {
-			return skipOptionalMalformed;
-		},
 		get retryCount() {
 			return retryCount;
 		},
@@ -256,9 +250,6 @@ export function getImportWorldStore() {
 		},
 		set worldFile(v: File | null) {
 			worldFile = v;
-		},
-		set skipOptionalMalformed(v: boolean) {
-			skipOptionalMalformed = v;
 		},
 		set retryCount(v: number) {
 			retryCount = v;

@@ -4,7 +4,7 @@ import type { NarrativeVariables } from '#lib/ai/narrative-types.ts';
 
 // === Transcript Format Detection ===
 
-export type TranscriptFormat = 'app-export' | 'openai-api' | 'openwebui' | 'unknown';
+export type TranscriptFormat = 'openai-api' | 'openwebui' | 'unknown';
 
 // === Import Form Data ===
 
@@ -13,7 +13,6 @@ export interface ImportFormData {
 	worldFile: File | null;
 	acts: ImportActInput[];
 	characters: ImportCharacterInput[];
-	skipOptionalMalformed: boolean;
 	retryCount: number;
 	backoffIntervalSeconds: number;
 }

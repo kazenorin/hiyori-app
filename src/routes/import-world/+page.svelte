@@ -358,16 +358,6 @@
 			<Card padding="standard" gap="lg">
 				<h2 class="h4">{t('importWorld.importSettings')}</h2>
 
-				<label class="flex items-center gap-2">
-					<input
-						type="checkbox"
-						class="checkbox"
-						bind:checked={store.skipOptionalMalformed}
-						disabled={store.isImporting || store.importComplete}
-					/>
-					<span class="text-sm text-surface-700-300">{t('importWorld.skipMalformed')}</span>
-				</label>
-
 				<div class="grid grid-cols-1 md:grid-cols-2 gap-4">
 					<NumberField
 						label={t('importWorld.llmRetryCount')}

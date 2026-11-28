@@ -765,7 +765,6 @@
 		"importSettings": "Import Settings",
 		"llmRetryCount": "LLM Retry Count",
 		"backoffInterval": "Backoff Interval (s)",
-		"skipMalformed": "Skip malformed optional data",
 		"importFailed": "Import Failed",
 		"validationErrors": "Validation Errors",
 		"fullLog": "Full Log",

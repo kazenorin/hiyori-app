@@ -254,7 +254,7 @@ async function prepareActs(
 
 		let messages: ImportPreviewMessage[] = [];
 		if (actInput.transcript) {
-			const parsed = await enrichTranscriptAct(actInput, formData.skipOptionalMalformed, retryConfig, log, onProgress);
+			const parsed = await enrichTranscriptAct(actInput, retryConfig, log, onProgress);
 			messages = toPreviewMessages(parsed);
 		}
 
@@ -304,7 +304,6 @@ async function createActAndLine(
 
 async function enrichTranscriptAct(
 	actInput: { id: string; name: string; actFile: File | null; transcript: File | null },
-	skipOptionalMalformed: boolean,
 	retryConfig: RetryConfig,
 	log: (msg: string) => void,
 	onProgress: ProgressCallback
@@ -312,7 +311,7 @@ async function enrichTranscriptAct(
 	const transcriptName = actInput.transcript!.name;
 	log(`Parsing transcript: ${transcriptName}`);
 
-	const parsedTranscript = await parseTranscriptFile(actInput.transcript!, skipOptionalMalformed);
+	const parsedTranscript = await parseTranscriptFile(actInput.transcript!);
 	const parsedMessages = [...parsedTranscript.messages];
 
 	log(`Parsed ${parsedMessages.length} messages (${parsedTranscript.format} format)`);

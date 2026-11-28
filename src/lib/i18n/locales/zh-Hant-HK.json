@@ -765,7 +765,6 @@
 		"importSettings": "匯入設定",
 		"llmRetryCount": "LLM 重試次數",
 		"backoffInterval": "退避間隔 (秒)",
-		"skipMalformed": "跳過格式錯誤的選填資料",
 		"importFailed": "匯入失敗",
 		"validationErrors": "驗證錯誤",
 		"fullLog": "完整日誌",
