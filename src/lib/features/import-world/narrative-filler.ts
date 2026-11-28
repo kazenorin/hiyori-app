@@ -48,10 +48,12 @@ async function fillNarrativeVariables(
 	messages: ParsedMessage[],
 	indicesNeedingFilling: number[],
 	retryConfig: RetryConfig,
+	storyId: string,
+	storyName: string,
 	onProgress: (msgIndex: number, state: StreamState) => void,
 	onError: (msgIndex: number, err: Error, attempt: number) => void
 ): Promise<NarrativeExtractionResult[]> {
-	const writerOutputTemplate = await writerOutputTemplateLoader.loadDefault();
+	const writerOutputTemplate = await writerOutputTemplateLoader.loadByStory(storyId, storyName);
 	const results: NarrativeExtractionResult[] = [];
 
 	for (let i = 0; i < indicesNeedingFilling.length; i++) {
@@ -92,6 +94,8 @@ async function fillNarrativeVariables(
 export async function runNarrativeFilling(
 	messages: ParsedMessage[],
 	retryConfig: RetryConfig,
+	storyId: string,
+	storyName: string,
 	log: (msg: string) => void,
 	onProgress: (msgIndex: number, state: StreamState) => void,
 	onError: (msgIndex: number, err: Error, attempt: number) => void
@@ -108,5 +112,5 @@ export async function runNarrativeFilling(
 	if (indicesNeedingFilling.length === 0) return [];
 
 	log(`Filling narrative variables for ${indicesNeedingFilling.length} messages...`);
-	return fillNarrativeVariables(messages, indicesNeedingFilling, retryConfig, onProgress, onError);
+	return fillNarrativeVariables(messages, indicesNeedingFilling, retryConfig, storyId, storyName, onProgress, onError);
 }
