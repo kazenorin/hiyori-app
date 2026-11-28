@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { getImportWorldStore } from './import-state.svelte';
 	import { prepareImport, confirmImport, cancelImport } from '#lib/features/import-world/import-orchestrator.ts';
+	import { resolvePostImportPlan } from '#lib/features/import-world/post-import.ts';
 	import { enterActPlotInterviewMode } from '#lib/features/world-builder/world-builder.svelte.ts';
 	import { selectStory, selectAct, selectActLine } from '#lib/stores/stories.svelte.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -48,28 +49,44 @@
 			store.addProgressUpdate(update);
 		});
 
-		if (importResult.success && importResult.importComplete) {
-			store.setImportComplete();
-
-			if (importResult.needsInterview && importResult.actLineId && importResult.worldContent) {
-				await selectStory(importResult.storyId!);
-				await selectAct(importResult.lastActId!);
-				await selectActLine(importResult.actLineId);
-				await enterActPlotInterviewMode({
-					actLineId: importResult.actLineId,
-					worldContent: importResult.worldContent,
-					additionalContext: importResult.interviewContext
-						? {
-								actCard: importResult.interviewContext.actCard?.content ?? undefined,
-								characterCards: importResult.interviewContext.characterCards,
-							}
-						: undefined,
-				});
-				goto(resolve('/'));
-			}
-		} else {
+		if (!importResult.success || !importResult.importComplete) {
 			store.setImporting(false);
 			store.importPhase = 'form';
+			return;
+		}
+
+		store.setImportComplete();
+		const plan = resolvePostImportPlan(importResult);
+
+		if (plan.selectStory) {
+			await selectStory(importResult.storyId!);
+			await selectAct(importResult.lastActId!);
+			await selectActLine(importResult.actLineId!);
+		}
+
+		if (plan.startInterview) {
+			await enterActPlotInterviewMode({
+				actLineId: importResult.actLineId!,
+				worldContent: importResult.worldContent!,
+				additionalContext: importResult.interviewContext
+					? {
+							actCard: importResult.interviewContext.actCard?.content ?? undefined,
+							characterCards: importResult.interviewContext.characterCards,
+						}
+					: undefined,
+			});
+		} else if (plan.warnNoWorld) {
+			store.addProgressUpdate({
+				phase: 'complete',
+				message: t('importWorld.interviewSkippedNoWorld'),
+				consoleOutput: t('importWorld.interviewSkippedNoWorld'),
+			});
+		}
+
+		// The progress log is route-local, so navigating away would unmount the
+		// warning before it is ever read. Stay put and let the user leave via Back.
+		if (!plan.warnNoWorld) {
+			goto(resolve('/'));
 		}
 	}
 

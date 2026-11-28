@@ -779,6 +779,7 @@
 		"importProgress": "匯入進度",
 		"processing": "處理中…",
 		"storyImportedSuccessfully": "故事已成功匯入。你可以在側邊欄找到它。",
+		"interviewSkippedNoWorld": "未能產生世界觀文件，已略過章節劇情訪談。",
 		"remove": "移除",
 		"importStory": "匯入故事",
 		"importing": "匯入中…",

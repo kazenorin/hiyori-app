@@ -779,6 +779,7 @@
 		"importProgress": "Import Progress",
 		"processing": "Processing...",
 		"storyImportedSuccessfully": "Story imported successfully. You can find it in the sidebar.",
+		"interviewSkippedNoWorld": "No world document was generated, so the act plot interview was skipped.",
 		"remove": "Remove",
 		"importStory": "Import Story",
 		"importing": "Importing...",
