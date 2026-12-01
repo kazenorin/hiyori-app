@@ -357,6 +357,7 @@
 		"worldBuilderPrompt": "Answer questions to build your story's world. Say \"let's start\" when ready.",
 		"beginAdventure": "Begin Your Adventure",
 		"worldBuilder": "World Builder",
+		"actPlotInterview": "Act Plot Interview",
 		"importWorld": "Import World",
 		"keepCurrentPlot": "Keep current plot",
 		"tellUsWhatsDifferent": "Tell us what's different",
@@ -405,6 +406,20 @@
 		},
 		"context": {
 			"button": "Context",
+			"requirements": "Requirements",
+			"requirementsLoading": "Loading requirements…",
+			"requirementsLoadFailed": "Failed to load requirements.",
+			"requirementsSaveFailed": "Failed to save requirements.",
+			"requirementsSaving": "Saving…",
+			"requirementsEmpty": "No requirements yet.",
+			"requirementsHint": "Edit the requirements body. The Requirements heading is added when exported.",
+			"requirementsChangedRecompile": "Requirements changed. Recompile the world before creating the story.",
+			"requirementsLocked": "Locked while the assistant is responding.",
+			"thinking": "Thinking…",
+			"recordingRequirements": "Recording requirements…",
+			"writingResponse": "Writing response…",
+			"responseStopped": "Response stopped. Partial output is shown.",
+			"singlePhaseSession": "Single-phase session",
 			"storySoFar": "Story So Far",
 			"scenePlot": "Scene Plot",
 			"characterProfiles": "Character Profiles",
@@ -970,7 +985,8 @@
 		"failedToCreateStory": "Failed to create story",
 		"failedToStartInterview": "Failed to start interview",
 		"failedToStartGame": "Failed to start game",
-		"failedToResumeNextActInterview": "Failed to resume next-act interview: prior-act ending or summary is missing"
+		"failedToResumeNextActInterview": "Failed to resume next-act interview: prior-act ending or summary is missing",
+		"failedToLoadRequirements": "Failed to load interview requirements."
 	},
 	"tts": {
 		"read": "Read",

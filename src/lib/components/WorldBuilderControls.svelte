@@ -24,6 +24,9 @@
 		isCreatingStory: boolean;
 		createStoryError: string | null;
 		worldBuilderError: string | null;
+		requirementsLoadError: boolean;
+		requirementsOperationPending: boolean;
+		onRetryRequirements: () => void;
 		isInterviewMode: boolean;
 		isGameResumeMode: boolean;
 		hasInterviewMessages: boolean;
@@ -51,6 +54,8 @@
 		isCreatingStory,
 		createStoryError,
 		worldBuilderError,
+		requirementsLoadError,
+		requirementsOperationPending,
 		isInterviewMode,
 		isGameResumeMode,
 		hasInterviewMessages,
@@ -66,6 +71,7 @@
 		onCancel,
 		onDismissOptions,
 		onRetry,
+		onRetryRequirements,
 		chatContainer,
 	}: Props = $props();
 
@@ -95,7 +101,7 @@
 
 	let isMinimized = $derived(!isPinned && (!isNearBottom || isManuallyClosed) && !isUserExpanded);
 
-	const canStart = $derived(storyNameDraft.trim().length > 0 && !isCompiling && !isStreaming);
+	const canStart = $derived(storyNameDraft.trim().length > 0 && !isCompiling && !isStreaming && !requirementsOperationPending);
 
 	const localeItems = $derived(getLocaleItems());
 
@@ -357,6 +363,13 @@
 						<div class="rounded-(--radius-container) bg-error-100-900 p-4 mb-2">
 							<p class="text-sm text-error-700-300">{worldBuilderError}</p>
 						</div>
+						{#if requirementsLoadError}
+							<div class="flex justify-center mt-3">
+								<button class="btn preset-filled-primary-500" type="button" onclick={onRetryRequirements}>
+									{t('components.worldBuilderControls.tryAgain')}
+								</button>
+							</div>
+						{/if}
 					{/if}
 					{#if createStoryError}
 						<div class="rounded-(--radius-container) bg-error-100-900 p-4 mb-2">
@@ -413,6 +426,7 @@
 									class="btn preset-filled-success-500"
 									type="button"
 									onclick={() => onStartGame(isGameResumeMode, updateWorldCard, useDetailedContext)}
+									disabled={requirementsOperationPending}
 								>
 									{t('components.worldBuilderControls.startGame')}
 								</button>

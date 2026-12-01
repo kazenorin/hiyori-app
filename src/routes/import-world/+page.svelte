@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { getImportWorldStore } from './import-state.svelte';
 	import { prepareImport, confirmImport, cancelImport } from '#lib/features/import-world/import-orchestrator.ts';
+	import { getStory } from '#lib/db/stories.ts';
 	import { resolvePostImportPlan, applyPostImportSelection } from '#lib/features/import-world/post-import.ts';
 	import { enterActPlotInterviewMode } from '#lib/features/world-builder/world-builder.svelte.ts';
 	import { loadActLineMessages } from '#lib/ai/chat.svelte.ts';
@@ -69,9 +70,13 @@
 			}
 
 			if (plan.startInterview) {
+				const story = importResult.storyId ? await getStory(importResult.storyId) : null;
+				if (!story) throw new Error(t('errors.failedToLoadRequirements'));
+
 				await enterActPlotInterviewMode({
 					actLineId: importResult.actLineId!,
 					worldContent: importResult.worldContent!,
+					story,
 					additionalContext: importResult.interviewContext
 						? {
 								actCard: importResult.interviewContext.actCard?.content ?? undefined,
