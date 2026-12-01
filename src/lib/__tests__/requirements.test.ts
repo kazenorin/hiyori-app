@@ -18,6 +18,7 @@ vi.mock('#lib/localization/index.ts', () => ({
 import {
 	formatRequirementsBlock,
 	formatRequirementsContext,
+	formatRequirementsContextFromLines,
 	formatRequirementsBlockFromLines,
 	renderRequirementsText,
 	isDuplicateRequirement,
@@ -55,6 +56,18 @@ describe('formatRequirementsContext', () => {
 
 	it('adds header + honor-description before the lines for prompt injection', () => {
 		expect(formatRequirementsContext([req('should', 'Y')])).toBe('## Requirements\n\nHonor every requirement.\n\n- **Should:** Y');
+	});
+});
+
+describe('formatRequirementsContextFromLines', () => {
+	it('wraps a header-less block with the Requirements prompt section', () => {
+		expect(formatRequirementsContextFromLines('- **Must:** A\n- **May:** B')).toBe(
+			'## Requirements\n\nHonor every requirement.\n\n- **Must:** A\n- **May:** B'
+		);
+	});
+
+	it('returns an empty string for blank input', () => {
+		expect(formatRequirementsContextFromLines('   \n ')).toBe('');
 	});
 });
 

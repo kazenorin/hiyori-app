@@ -5,6 +5,7 @@ import defaultEnStrings from '#lib/fs/locale-strings/en.yaml?raw';
 import defaultZhHantHkStrings from '#lib/fs/locale-strings/zh-Hant-HK.yaml?raw';
 
 let cache: Record<string, string> = {};
+let loadGeneration = 0;
 const enBundle = new LocaleStringBundle({ locale: 'en', defaultContent: defaultEnStrings });
 const zhHantHkBundle = new LocaleStringBundle({ locale: 'zh-Hant-HK', defaultContent: defaultZhHantHkStrings });
 
@@ -13,6 +14,7 @@ registerBundledContent('en/locale-strings.yaml', defaultEnStrings);
 registerBundledContent('zh-Hant-HK/locale-strings.yaml', defaultZhHantHkStrings);
 
 export async function loadLocaleStrings(locale: string, storyId?: string, storyName?: string): Promise<void> {
+	const generation = ++loadGeneration;
 	let data: Record<string, unknown>;
 
 	if (storyId && storyName) {
@@ -24,6 +26,7 @@ export async function loadLocaleStrings(locale: string, storyId?: string, storyN
 		data = await bundle.load();
 	}
 
+	if (generation !== loadGeneration) return;
 	cache = flattenToPaths(data);
 }
 

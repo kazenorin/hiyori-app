@@ -44,6 +44,12 @@ export function formatRequirementsContext(reqs: Requirement[]): string {
 	return sectionFormat(requirementsHeader()) + ls('common.descriptions.requirements') + '\n\n' + renderRequirementsText(reqs);
 }
 
+export function formatRequirementsContextFromLines(lines: string): string {
+	const body = lines.trim();
+	if (!body) return '';
+	return sectionFormat(requirementsHeader()) + ls('common.descriptions.requirements') + '\n\n' + body;
+}
+
 /** True when an identical category+text requirement is already present (in-memory dedup). */
 export function isDuplicateRequirement(reqs: Requirement[], candidate: Requirement): boolean {
 	return reqs.some((r) => r.category === candidate.category && r.requirement === candidate.requirement);
