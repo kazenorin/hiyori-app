@@ -4,16 +4,17 @@
 	interface Props {
 		label: string;
 		value: string;
+		defaultOpen?: boolean;
 		/** Drops the quoted-dialog border styling (used for phase output bodies). */
 		plain?: boolean;
 		children: import('svelte').Snippet;
 	}
 
-	let { label, value, plain = false, children }: Props = $props();
+	let { label, value, defaultOpen = false, plain = false, children }: Props = $props();
 </script>
 
 <div class="mb-3">
-	<Accordion collapsible>
+	<Accordion collapsible defaultValue={defaultOpen ? [value] : []}>
 		<Accordion.Item {value}>
 			<Accordion.ItemTrigger class="flex items-center justify-between w-full text-xs font-medium text-surface-500 py-1">
 				<span>{label}</span>

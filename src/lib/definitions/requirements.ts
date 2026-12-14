@@ -44,6 +44,12 @@ export function formatRequirementsContext(reqs: Requirement[]): string {
 	return sectionFormat(requirementsHeader()) + ls('common.descriptions.requirements') + '\n\n' + renderRequirementsText(reqs);
 }
 
+export function formatRequirementsContextFromLines(lines: string): string {
+	const body = lines.trim();
+	if (!body) return '';
+	return sectionFormat(requirementsHeader()) + ls('common.descriptions.requirements') + '\n\n' + body;
+}
+
 /** True when an identical category+text requirement is already present (in-memory dedup). */
 export function isDuplicateRequirement(reqs: Requirement[], candidate: Requirement): boolean {
 	return reqs.some((r) => r.category === candidate.category && r.requirement === candidate.requirement);
@@ -59,4 +65,60 @@ export function appendRequirementLine(existingLines: string, req: Requirement): 
 	if (!body) return line;
 	if (body.split('\n').includes(line)) return existingLines;
 	return `${body}\n${line}`;
+}
+
+export interface ParsedRequirementsBlock {
+	editable: boolean;
+	requirements: Requirement[];
+}
+
+/** Parse the canonical Markdown block into editable rows; unsupported text keeps the raw editor available. */
+export function parseRequirementsBlock(block: string): ParsedRequirementsBlock {
+	const labels = new Map(REQUIREMENT_CATEGORIES.map((category) => [requirementCategoryLabel(category), category]));
+	const header = `## ${requirementsHeader()}`;
+	const requirements: Requirement[] = [];
+	let editable = true;
+	let seenContent = false;
+
+	for (const line of block.split('\n')) {
+		if (!line.trim()) continue;
+		if (line.trim() === header && !seenContent) {
+			seenContent = true;
+			continue;
+		}
+
+		seenContent = true;
+		const match = line.match(/^-\s+\*\*(.+?):\*\*\s?(.*)$/);
+		const category = match ? labels.get(match[1]) : undefined;
+		if (match && category) {
+			requirements.push({ category, requirement: match[2].trim() });
+			continue;
+		}
+
+		const previous = requirements.at(-1);
+		if (/^\s/.test(line) && previous) {
+			previous.requirement = `${previous.requirement} ${line.trim()}`.trim();
+			continue;
+		}
+
+		editable = false;
+	}
+
+	return { editable, requirements };
+}
+
+export function findEmptyRequirementIndexes(reqs: Requirement[]): number[] {
+	return reqs.flatMap((req, index) => (req.requirement.trim() ? [] : [index]));
+}
+
+export function findDuplicateRequirementIndexes(reqs: Requirement[]): number[] {
+	const counts = new Map<string, number>();
+	for (const req of reqs) {
+		const key = `${req.category}\u0000${req.requirement.trim()}`;
+		counts.set(key, (counts.get(key) ?? 0) + 1);
+	}
+	return reqs.flatMap((req, index) => {
+		const key = `${req.category}\u0000${req.requirement.trim()}`;
+		return (counts.get(key) ?? 0) > 1 ? [index] : [];
+	});
 }

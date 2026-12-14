@@ -18,10 +18,14 @@ vi.mock('#lib/localization/index.ts', () => ({
 import {
 	formatRequirementsBlock,
 	formatRequirementsContext,
+	formatRequirementsContextFromLines,
 	formatRequirementsBlockFromLines,
 	renderRequirementsText,
 	isDuplicateRequirement,
 	appendRequirementLine,
+	parseRequirementsBlock,
+	findDuplicateRequirementIndexes,
+	findEmptyRequirementIndexes,
 	type Requirement,
 } from '#lib/definitions/requirements.ts';
 
@@ -58,6 +62,18 @@ describe('formatRequirementsContext', () => {
 	});
 });
 
+describe('formatRequirementsContextFromLines', () => {
+	it('wraps a header-less block with the Requirements prompt section', () => {
+		expect(formatRequirementsContextFromLines('- **Must:** A\n- **May:** B')).toBe(
+			'## Requirements\n\nHonor every requirement.\n\n- **Must:** A\n- **May:** B'
+		);
+	});
+
+	it('returns an empty string for blank input', () => {
+		expect(formatRequirementsContextFromLines('   \n ')).toBe('');
+	});
+});
+
 describe('formatRequirementsBlockFromLines', () => {
 	it('rebuilds the headed block from header-less sidecar lines', () => {
 		expect(formatRequirementsBlockFromLines('- **Must:** A\n- **May:** B')).toBe('## Requirements\n\n- **Must:** A\n- **May:** B');
@@ -89,5 +105,53 @@ describe('appendRequirementLine', () => {
 
 	it('is a no-op when the exact line already exists (dedup survives resume)', () => {
 		expect(appendRequirementLine('- **Must:** A', req('must', 'A'))).toBe('- **Must:** A');
+	});
+});
+
+describe('parseRequirementsBlock', () => {
+	it('parses canonical labeled lines into category + text rows in order', () => {
+		expect(parseRequirementsBlock('- **Must:** A\n- **Must not:** B\n- **Will:** C')).toEqual({
+			editable: true,
+			requirements: [req('must', 'A'), req('mustNot', 'B'), req('will', 'C')],
+		});
+	});
+
+	it('accepts an optional Requirements header and blank lines', () => {
+		expect(parseRequirementsBlock('## Requirements\n\n- **Should:** A\n\n')).toEqual({
+			editable: true,
+			requirements: [req('should', 'A')],
+		});
+	});
+
+	it('joins indented continuation lines into one requirement', () => {
+		expect(parseRequirementsBlock('- **May:** A\n  continued\n  again')).toEqual({
+			editable: true,
+			requirements: [req('may', 'A continued again')],
+		});
+	});
+
+	it('marks a block containing unrecognized non-empty text as not editable', () => {
+		expect(parseRequirementsBlock('- **Must:** A\nfree-form note')).toEqual({
+			editable: false,
+			requirements: [req('must', 'A')],
+		});
+	});
+
+	it('returns an editable empty list for blank input', () => {
+		expect(parseRequirementsBlock('  \n')).toEqual({ editable: true, requirements: [] });
+	});
+});
+
+describe('requirement draft validation', () => {
+	it('flags every row with empty or whitespace-only text', () => {
+		expect(findEmptyRequirementIndexes([req('must', 'A'), req('may', '   '), req('will', '')])).toEqual([1, 2]);
+	});
+
+	it('flags all rows participating in an exact duplicate', () => {
+		expect(findDuplicateRequirementIndexes([req('must', 'A'), req('may', 'B'), req('must', ' A '), req('must', 'A')])).toEqual([0, 2, 3]);
+	});
+
+	it('does not treat the same text under a different category as duplicate', () => {
+		expect(findDuplicateRequirementIndexes([req('must', 'A'), req('may', 'A')])).toEqual([]);
 	});
 });

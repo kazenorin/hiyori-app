@@ -35,9 +35,13 @@
 		getIsStreaming as getIsWorldBuilderStreaming,
 		getMessages as getWorldBuilderMessages,
 		getActPlotInterview,
+		getRequirementsLoadError,
+		getRequirementsLoaded,
+		getRequirementsOperationPending,
 		getStoryName as getWorldBuilderStoryName,
 		getReadyToCreate,
 		regenerateLastWorldBuilderResponse,
+		retryRequirementsLoad,
 		sendWorldBuilderMessage,
 		stopStreaming as stopWorldBuilderStreaming,
 		type WorldBuilderMessage,
@@ -92,7 +96,9 @@
 	import MobileInputSheet from '#lib/components/MobileInputSheet.svelte';
 	import ChoicesSheet from '#lib/components/ChoicesSheet.svelte';
 	import PhaseStrip from '#lib/components/chat/PhaseStrip.svelte';
+	import WorldBuilderPhaseStrip from '#lib/components/chat/WorldBuilderPhaseStrip.svelte';
 	import { openContext, openPhaseDialog } from '#lib/components/chat/phase-dialog-state.svelte.ts';
+	import { openWorldBuilderDialog } from '#lib/components/chat/world-builder-dialog-state.svelte.ts';
 	import { getAvailableContexts, refreshAvailableContexts } from '#lib/features/context-availability.svelte.ts';
 	import RightPanelShell from '#lib/components/chat/RightPanelShell.svelte';
 	import MessageActions from '#lib/components/chat/MessageActions.svelte';
@@ -285,7 +291,7 @@
 	}
 
 	async function handleWorldBuilderRegenerate() {
-		if (getIsWorldBuilderStreaming()) return;
+		if (getIsWorldBuilderStreaming() || getRequirementsOperationPending()) return;
 		await regenerateLastWorldBuilderResponse();
 	}
 
@@ -301,7 +307,14 @@
 
 	function handleSubmit() {
 		const text = input.trim();
-		if (!text || getIsBusy() || getIsWorldBuilderStreaming()) return;
+		if (
+			!text ||
+			getIsBusy() ||
+			getIsWorldBuilderStreaming() ||
+			getRequirementsOperationPending() ||
+			(getActPlotInterview() && !getRequirementsLoaded())
+		)
+			return;
 
 		if (getIsWorldBuilderActive()) {
 			input = '';
@@ -431,6 +444,11 @@
 							</div>
 						{:else}
 							<div class="rounded-(--radius-container) bg-surface-50-950 p-3 md:p-5 shadow-message border border-surface-200-800">
+								<WorldBuilderPhaseStrip
+									{message}
+									streaming={getIsWorldBuilderStreaming() && message.status === 'streaming' && message === getWorldBuilderMessages().at(-1)}
+									onOpen={(selection) => openWorldBuilderDialog(message.id, selection)}
+								/>
 								{#if isEditingMessage(message.id)}
 									<MessageEditForm
 										mode="wb-assistant"
@@ -472,6 +490,7 @@
 											<button
 												class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors"
 												title="Regenerate response"
+												disabled={getRequirementsOperationPending()}
 												onclick={handleWorldBuilderRegenerate}
 											>
 												<Icon name="regenerate" class="w-3.5 h-3.5" />
@@ -507,6 +526,9 @@
 					isCreatingStory={getIsCreatingStory()}
 					createStoryError={getCreateStoryError()}
 					worldBuilderError={getWorldBuilderError()}
+					requirementsLoadError={getRequirementsLoadError()}
+					requirementsOperationPending={getRequirementsOperationPending()}
+					onRetryRequirements={() => void retryRequirementsLoad()}
 					isInterviewMode={getActPlotInterview()}
 					isGameResumeMode={getGameResumeInterview()}
 					hasInterviewMessages={getHasInterviewMessages()}
@@ -547,13 +569,25 @@
 				aria-label="World builder input"
 				bind:value={input}
 				onkeydown={handleKeydown}
-				disabled={getIsWorldBuilderStreaming() || (getReadyToCreate() && !getActPlotInterview())}></textarea>
+				disabled={getIsWorldBuilderStreaming() ||
+					getRequirementsOperationPending() ||
+					(getReadyToCreate() && !getActPlotInterview()) ||
+					(getActPlotInterview() && !getRequirementsLoaded())}></textarea>
 
 			<div class="mt-3">
 				{#if getIsWorldBuilderStreaming()}
 					<Button variant="filled-error" fullWidth onclick={stopWorldBuilderStreaming}>{t('chat.stop')}</Button>
 				{:else if !getReadyToCreate() || getActPlotInterview()}
-					<button class="btn preset-filled-primary-500 w-full" type="button" onclick={handleSubmit}> {t('chat.send')} </button>
+					<button
+						class="btn preset-filled-primary-500 w-full"
+						type="button"
+						disabled={getIsWorldBuilderStreaming() ||
+							getRequirementsOperationPending() ||
+							(getActPlotInterview() && !getRequirementsLoaded())}
+						onclick={handleSubmit}
+					>
+						{t('chat.send')}
+					</button>
 				{/if}
 			</div>
 		</RightPanelShell>

@@ -19,10 +19,11 @@ import {
 	getMessages as getWorldBuilderMessages,
 	requestStart,
 	getSelectedTemplateId,
-	getRecordedRequirements,
+	getRequirementsBlock,
+	waitForRequirementsOperations,
 	type NewActInterviewContext,
 } from '#lib/features/world-builder/world-builder.svelte.ts';
-import { formatRequirementsBlock } from '#lib/definitions/requirements.ts';
+import { formatRequirementsBlockFromLines } from '#lib/definitions/requirements.ts';
 import { loadActLineMessages, sendInitialNarration } from '#lib/ai/chat.svelte.ts';
 import { resolveStoryFolder } from '#lib/fs/story-folders.ts';
 import { updateWorldCard, ensureWorldFile } from '#lib/ai/world-generator/index.ts';
@@ -77,12 +78,13 @@ export async function handleStartFromWorldBuilder(name: string, locale: string):
 }
 
 async function ensureStoryCreated(): Promise<boolean> {
+	await waitForRequirementsOperations();
 	const name = getStoryName();
 	const worldContent = getWorldBuilderContent();
 	if (!name || !worldContent) return false;
 
 	if (!storyCreated) {
-		const requirementsBlock = formatRequirementsBlock(getRecordedRequirements());
+		const requirementsBlock = formatRequirementsBlockFromLines(getRequirementsBlock());
 		await createStoryFromWorldBuilder(
 			name,
 			worldContent,

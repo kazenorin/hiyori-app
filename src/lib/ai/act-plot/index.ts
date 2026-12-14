@@ -7,6 +7,7 @@ import { readRequirementsBlock, deleteRequirements } from '#lib/fs/requirements-
 import type { EnsureActPlotParams } from '#lib/ai/act-plot/types.ts';
 import { log } from '#lib/logging/logger.ts';
 import * as dbActs from '#lib/db/acts.ts';
+import { runRequirementsOperation } from '#lib/features/world-builder/requirements-operation-barrier.svelte.ts';
 
 export type { ActPlotPhase };
 
@@ -30,39 +31,41 @@ export async function ensureActPlot(params: EnsureActPlotParams): Promise<string
 	if (plotExists) {
 		return await fs.readTextFile(plotPath);
 	} else {
-		// Generate act plot if it doesn't exist yet
+		// Generate act plot if it doesn't exist yet. Hold the Requirements barrier from
+		// the sidecar read through deletion so a later save cannot be erased by this run.
+		return await runRequirementsOperation(async () => {
+			params.onStartGenerate?.();
 
-		params.onStartGenerate?.();
+			const requirements = await readRequirementsBlock(lineDir);
 
-		const requirements = await readRequirementsBlock(lineDir);
+			const result = await generateActPlot({
+				storyId: story.id,
+				storyName: story.name,
+				worldContent,
+				requirements,
+				actLine,
+				actNumber,
+				isResumeGame: params.isResumeGame,
+				useDetailedContext: params.useDetailedContext,
+				onPhaseChange: params.onPhaseChange,
+				abortSignal: params.abortSignal,
+			});
 
-		const result = await generateActPlot({
-			storyId: story.id,
-			storyName: story.name,
-			worldContent,
-			requirements,
-			actLine,
-			actNumber,
-			isResumeGame: params.isResumeGame,
-			useDetailedContext: params.useDetailedContext,
-			onPhaseChange: params.onPhaseChange,
-			abortSignal: params.abortSignal,
-		});
+			params.onGenerationComplete?.();
 
-		params.onGenerationComplete?.();
+			// Write output file
 
-		// Write output file
+			await fs.writeTextFileEnsuringDir(plotPath, result);
 
-		await fs.writeTextFileEnsuringDir(plotPath, result);
+			// Requirements are now folded into act-plot.md; drop the transient sidecar.
+			if (requirements) {
+				await deleteRequirements(lineDir);
+			}
 
-		// Requirements are now folded into act-plot.md; drop the transient sidecar.
-		if (requirements) {
-			await deleteRequirements(lineDir);
-		}
+			await log.info(LOG_TAG, `Act-plot pipeline complete for actLine: ${actLine.id.slice(-8)} of story: ${story.id}`);
 
-		await log.info(LOG_TAG, `Act-plot pipeline complete for actLine: ${actLine.id.slice(-8)} of story: ${story.id}`);
-
-		return result;
+			return result;
+		}, true);
 	}
 }
 

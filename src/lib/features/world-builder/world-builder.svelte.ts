@@ -25,7 +25,8 @@ import { setActiveLocale } from '#lib/fs/prompt-loader.ts';
 import { generateWorldBuilderLogFilename, logWorldBuilderChat } from '#lib/logging/chat-logger.ts';
 import { log } from '#lib/logging/logger.ts';
 import { type StreamAccumulator, type StreamState } from '#lib/ai/chat-callbacks.ts';
-import { streamChatResponse } from '#lib/ai/chat-stream.ts';
+import { buildMetadata, streamChatResponse, type MessageMetadata } from '#lib/ai/chat-stream.ts';
+import { parseMetadata } from '#lib/ai/chat/persistence.ts';
 import { computeTargetWordCountRange } from '#lib/ai/act-plot/target-word-count-parser.ts';
 import type { MessageBase } from '#lib/db/messages.ts';
 import * as dbMessages from '#lib/db/messages.ts';
@@ -43,19 +44,32 @@ import { resolveStoryFolder } from '#lib/fs/story-folders.ts';
 import { getActNumber } from '#lib/db/acts.ts';
 import { buildRequirementTools } from '#lib/ai/tools/record-requirement.ts';
 import { buildSuggestCharacterNameTools } from '#lib/ai/tools/suggest-character-name.ts';
-import { readRequirementsBlock, writeRequirementsBlock } from '#lib/fs/requirements-files.ts';
+import { readRequirementsBlock, writeRequirementsBlock, deleteRequirements } from '#lib/fs/requirements-files.ts';
 import {
 	appendRequirementLine,
-	formatRequirementsContext,
-	isDuplicateRequirement,
+	formatRequirementsContextFromLines,
 	type Requirement,
 	type RequirementCategory,
 } from '#lib/definitions/requirements.ts';
+import {
+	getIsRequirementsFinalizationActive,
+	getRequirementsOperationPending,
+	runRequirementsOperation,
+	waitForRequirementsOperations,
+} from './requirements-operation-barrier.svelte.ts';
+
+export { getIsRequirementsFinalizationActive, getRequirementsOperationPending, runRequirementsOperation, waitForRequirementsOperations };
+
+export type WorldBuilderMessageStatus = 'streaming' | 'complete' | 'stopped';
+export type WorldBuilderActivity = 'thinking' | 'recordingRequirements' | 'writing' | 'stopped' | 'error' | null;
 
 export interface WorldBuilderMessage {
 	id: string;
 	role: 'user' | 'assistant';
 	content: string;
+	reasoning?: string;
+	metadata?: MessageMetadata;
+	status?: WorldBuilderMessageStatus;
 }
 
 export interface ForkInterviewContext {
@@ -78,6 +92,7 @@ const seedMsg = () => ({ role: 'user' as const, content: worldBuilderSeed() });
 let isActive = $state(false);
 let messages = $state<WorldBuilderMessage[]>([]);
 let isStreaming = $state(false);
+let currentActivity = $state<WorldBuilderActivity>(null);
 let error = $state<string | null>(null);
 let storyName = $state('');
 let storyLocale = $state('');
@@ -107,15 +122,34 @@ let wbPhase: WorldBuilderPhase = $state('pre-template');
 let selectedTemplateId: string | null = $state(null);
 
 // Explicit requirements recorded via the record-requirement tool.
-// World-builder set lives in memory; the act-plot set lives in a per-line sidecar.
-let recordedRequirements = $state<Requirement[]>([]);
+// World-builder set lives in memory as an opaque block; the act-plot set lives in a per-line sidecar.
+let requirementsBlock = $state('');
+let requirementsLoaded = $state(false);
+let requirementsLoadError = $state(false);
 let interviewStory: Story | null = null;
 let cachedInterviewLineDir: string | null = null;
+let interviewSessionGeneration = 0;
+let pendingInitialForkMessage: WorldBuilderMessage | null = null;
 
-// Serializes act-plot sidecar read-modify-write. The AI SDK runs multiple tool calls from a
-// single assistant turn concurrently, so without this chain two `record-requirement` calls
-// would both read the same body and the second write would drop the first requirement.
-let sidecarWriteChain: Promise<void> = Promise.resolve();
+interface ActPlotRequirementsContext {
+	sessionGeneration: number;
+	actLineId: string | null;
+	story: Story | null;
+	lineDir: string | null;
+}
+
+function captureActPlotRequirementsContext(): ActPlotRequirementsContext {
+	return {
+		sessionGeneration: interviewSessionGeneration,
+		actLineId: interviewActLineId,
+		story: interviewStory,
+		lineDir: cachedInterviewLineDir,
+	};
+}
+
+function isCurrentRequirementsContext(context: ActPlotRequirementsContext): boolean {
+	return context.sessionGeneration === interviewSessionGeneration;
+}
 
 export function getIsActive(): boolean {
 	return isActive;
@@ -125,6 +159,9 @@ export function getMessages(): WorldBuilderMessage[] {
 }
 export function getIsStreaming(): boolean {
 	return isStreaming;
+}
+export function getCurrentActivity(): WorldBuilderActivity {
+	return currentActivity;
 }
 export function getError(): string | null {
 	return error;
@@ -176,9 +213,11 @@ async function loadActiveLocales(storyLocale?: string, storyId?: string, storyNa
 }
 
 function resetState(): void {
+	interviewSessionGeneration += 1;
 	isActive = false;
 	messages = [];
 	isStreaming = false;
+	currentActivity = null;
 	error = null;
 	storyName = '';
 	storyLocale = '';
@@ -197,9 +236,12 @@ function resetState(): void {
 	interviewActLineId = null;
 	interviewHiddenContext = [];
 	interviewWorldContent = null;
-	recordedRequirements = [];
+	requirementsBlock = '';
+	requirementsLoaded = false;
+	requirementsLoadError = false;
 	interviewStory = null;
 	cachedInterviewLineDir = null;
+	pendingInitialForkMessage = null;
 }
 
 export function exitWorldBuilderMode(): void {
@@ -209,26 +251,30 @@ export function exitWorldBuilderMode(): void {
 	resetState();
 }
 
-async function buildFullWorldBuildPrompt(): Promise<string> {
-	if (wbPhase === 'pre-template') {
+async function buildFullWorldBuildPrompt(phase: WorldBuilderPhase, templateId: string | null): Promise<string> {
+	if (phase === 'pre-template') {
 		const discoveryPrompt = await worldPreTemplateDiscoveryLoader.loadDefault();
 		return (cachedWorldBuilderPrompt ?? '') + '\n\n---\n\n' + discoveryPrompt + '\n\n---\n\n';
 	}
-	const entry = WORLD_TEMPLATES.find((t) => t.id === selectedTemplateId);
+	const entry = WORLD_TEMPLATES.find((t) => t.id === templateId);
 	const templateContent = entry ? await entry.loader.loadDefault() : '';
 	return (cachedWorldBuilderPrompt ?? '') + '\n\n---\n\n' + templateContent + '\n\n---\n\n';
 }
 
 export async function enterWorldBuilderMode(): Promise<void> {
 	exitWorldBuilderMode();
+	const sessionGeneration = interviewSessionGeneration;
+	requirementsLoaded = true;
 	isActive = true;
 	wbPhase = 'pre-template';
 	selectedTemplateId = null;
 	logFilePath = generateWorldBuilderLogFilename();
 
 	await loadActiveLocales();
+	if (interviewSessionGeneration !== sessionGeneration) return;
 
 	cachedWorldBuilderPrompt = await worldBuilderSystemPromptLoader.loadDefault();
+	if (interviewSessionGeneration !== sessionGeneration) return;
 
 	await streamNextResponse();
 }
@@ -251,14 +297,17 @@ export interface EnterActPlotInterviewModeParams {
 export async function enterActPlotInterviewMode(params: EnterActPlotInterviewModeParams): Promise<void> {
 	const { actLineId, worldContent, forkContext, additionalContext, newActContext, story, resumeFromPremises } = params;
 	resetState();
+	const sessionGeneration = interviewSessionGeneration;
 	isActive = true;
 	actPlotInterview = true;
 	isNextActContinuation = !!newActContext;
 	interviewActLineId = actLineId;
 	interviewWorldContent = worldContent;
 	interviewStory = story ?? null;
+	const requirementsContext = captureActPlotRequirementsContext();
 
 	await loadActiveLocales(story?.locale, story?.id, story?.name);
+	if (interviewSessionGeneration !== sessionGeneration) return;
 
 	// Load interview system prompt with general instructions injected and interview extraction prompt
 	const [generalInstructions, interviewSystemPrompt] = story
@@ -267,6 +316,7 @@ export async function enterActPlotInterviewMode(params: EnterActPlotInterviewMod
 				actPlotInterviewSystemPromptLoader.loadByStory(story.id, story.name),
 			])
 		: await Promise.all([generalInstructionsLoader.loadDefault(), actPlotInterviewSystemPromptLoader.loadDefault()]);
+	if (interviewSessionGeneration !== sessionGeneration) return;
 
 	const interviewPrompt = actPlotInterviewExtractionPrompt();
 
@@ -298,8 +348,8 @@ export async function enterActPlotInterviewMode(params: EnterActPlotInterviewMod
 		interviewHiddenContext.push({ role: 'user', content: purposeSection });
 	}
 
-	// When forking, include act summary so the interview
-	// LLM knows the story state prior to the fork point
+	// Keep the fork's first user input pending until Requirements loading succeeds so a
+	// failed load and Retry cannot silently discard the prior-act/scene context.
 	if (forkContext) {
 		gameResumeInterview = true;
 		const hasSceneContext = forkContext.sceneNumber && forkContext.sceneTitle && forkContext.narrativeBody;
@@ -316,22 +366,45 @@ export async function enterActPlotInterviewMode(params: EnterActPlotInterviewMod
 			}
 
 			sections.push(resumeStoryActSuffix());
-			return await sendWorldBuilderMessage(sections.join(''));
+			pendingInitialForkMessage = { id: crypto.randomUUID(), role: 'user', content: sections.join('') };
 		}
+	}
+
+	await reloadRequirements(requirementsContext);
+	if (interviewSessionGeneration !== sessionGeneration) return;
+
+	if (pendingInitialForkMessage) {
+		if (!requirementsLoaded) return;
+		await streamPendingInitialForkMessage();
+		return;
 	}
 
 	if (resumeFromPremises) {
 		const premises = await dbActLines.getPremisesMessages(actLineId);
+		if (interviewSessionGeneration !== sessionGeneration) return;
 		if (premises.length > 0) {
-			messages = premises.map((m) => ({ id: m.id, role: m.role, content: m.content }));
+			messages = premises.map((message) => ({
+				id: message.id,
+				role: message.role,
+				content: message.content,
+				reasoning: message.reasoning,
+				metadata: parseMetadata(message.metadata),
+				status: message.role === 'assistant' ? 'complete' : undefined,
+			}));
 			return;
 		}
 	}
 
+	if (!requirementsLoaded) return;
 	await streamNextResponse();
 }
 
 export async function sendWorldBuilderMessage(text: string): Promise<void> {
+	if (actPlotInterview && !requirementsLoaded) {
+		error = ls('errors.failedToLoadRequirements');
+		return;
+	}
+
 	error = null;
 
 	const userMessage: WorldBuilderMessage = {
@@ -341,6 +414,13 @@ export async function sendWorldBuilderMessage(text: string): Promise<void> {
 	};
 
 	await streamNextResponse(userMessage);
+}
+
+async function streamPendingInitialForkMessage(): Promise<void> {
+	const initialMessage = pendingInitialForkMessage;
+	if (!initialMessage) return;
+	await streamNextResponse(initialMessage);
+	if (messages.some((message) => message.id === initialMessage.id)) pendingInitialForkMessage = null;
 }
 
 export function stopStreaming(): void {
@@ -358,17 +438,21 @@ export function stopStreaming(): void {
  * To retry after a failure, the caller must first invoke `cancelStart()`.
  */
 export async function requestStart(): Promise<void> {
+	const sessionGeneration = interviewSessionGeneration;
 	if (isStreaming || readyToCreate) return;
 	isCompilingWorld = true;
 	error = null;
 	try {
-		const compiled = await runHiddenCompileTurn();
+		const compiled = await runHiddenCompileTurn(sessionGeneration);
+		if (interviewSessionGeneration !== sessionGeneration) return;
 		if (compiled) {
 			worldContent = compiled;
 			readyToCreate = true;
 		}
 	} finally {
-		isCompilingWorld = false;
+		if (interviewSessionGeneration === sessionGeneration) {
+			isCompilingWorld = false;
+		}
 	}
 }
 
@@ -380,7 +464,8 @@ export function cancelStart(): void {
 	}
 }
 
-async function handleTemplateSelected(templateId: string): Promise<string> {
+async function handleTemplateSelected(templateId: string, sessionGeneration = interviewSessionGeneration): Promise<string> {
+	if (interviewSessionGeneration !== sessionGeneration) return ls('tools.selectWorldTemplate.messages.errors.alreadySelected');
 	if (wbPhase !== 'pre-template' || selectedTemplateId !== null) {
 		return ls('tools.selectWorldTemplate.messages.errors.alreadySelected');
 	}
@@ -404,72 +489,163 @@ export function getSelectedTemplateId(): string | null {
 	return selectedTemplateId;
 }
 
-export function getRecordedRequirements(): Requirement[] {
-	return recordedRequirements;
+export function getRequirementsBlock(): string {
+	return requirementsBlock;
+}
+
+export function getRequirementsLoaded(): boolean {
+	return requirementsLoaded;
+}
+
+export function getRequirementsLoadError(): boolean {
+	return requirementsLoadError;
+}
+
+export async function reloadRequirements(context: ActPlotRequirementsContext = captureActPlotRequirementsContext()): Promise<void> {
+	if (!isCurrentRequirementsContext(context)) return;
+	requirementsLoaded = false;
+	requirementsLoadError = false;
+	error = null;
+	try {
+		const lineDir = await resolveInterviewLineDir(context);
+		if (!isCurrentRequirementsContext(context)) return;
+		if (!lineDir) throw new Error('Act-line directory unavailable');
+		const block = await readRequirementsBlock(lineDir);
+		if (!isCurrentRequirementsContext(context)) return;
+		requirementsBlock = block;
+		requirementsLoaded = true;
+	} catch (err) {
+		if (!isCurrentRequirementsContext(context)) return;
+		requirementsLoadError = true;
+		error = getUserFacingErrorMessage(err);
+		await log.error('interview', 'Failed to load requirements', err);
+	}
+}
+
+export async function retryRequirementsLoad(): Promise<void> {
+	const sessionGeneration = interviewSessionGeneration;
+	const context = captureActPlotRequirementsContext();
+	if (!isCurrentRequirementsContext(context)) return;
+	error = null;
+	await reloadRequirements(context);
+	if (interviewSessionGeneration !== sessionGeneration || !requirementsLoaded) return;
+
+	if (pendingInitialForkMessage) {
+		await streamPendingInitialForkMessage();
+	} else if (messages.length === 0) {
+		await streamNextResponse();
+	}
+}
+
+export async function saveRequirementsBlock(block: string): Promise<void> {
+	if (actPlotInterview && !requirementsLoaded) throw new Error(ls('errors.failedToLoadRequirements'));
+	if (!actPlotInterview) {
+		requirementsBlock = block;
+		requirementsLoaded = true;
+		requirementsLoadError = false;
+		cancelStart();
+		return;
+	}
+
+	const context = captureActPlotRequirementsContext();
+	await runRequirementsOperation(
+		async () => {
+			const lineDir = await resolveInterviewLineDir(context);
+			if (!lineDir) throw new Error('Act-line directory unavailable');
+			if (block.trim()) await writeRequirementsBlock(lineDir, block);
+			else await deleteRequirements(lineDir);
+			if (isCurrentRequirementsContext(context)) {
+				requirementsBlock = block;
+				requirementsLoaded = true;
+				requirementsLoadError = false;
+			}
+		},
+		false,
+		context.sessionGeneration
+	);
 }
 
 /** Lazily resolve and cache the act-line directory for the act-plot requirements sidecar. */
-async function resolveInterviewLineDir(): Promise<string | null> {
-	if (cachedInterviewLineDir) return cachedInterviewLineDir;
-	if (!interviewActLineId || !interviewStory) return null;
-	const actLine = await dbActLines.getActLine(interviewActLineId);
+async function resolveInterviewLineDir(context: ActPlotRequirementsContext): Promise<string | null> {
+	if (context.lineDir) return context.lineDir;
+	if (!context.actLineId || !context.story) return null;
+	const actLine = await dbActLines.getActLine(context.actLineId);
 	if (!actLine) return null;
-	const storyFolder = await resolveStoryFolder(interviewStory.id, interviewStory.name);
+	const storyFolder = await resolveStoryFolder(context.story.id, context.story.name);
 	const actNumber = (await getActNumber(actLine.actId)) ?? 1;
-	cachedInterviewLineDir = await getLineDir(storyFolder, actNumber, actLine.isMainLine, actLine.id);
-	return cachedInterviewLineDir;
+	const lineDir = await getLineDir(storyFolder, actNumber, actLine.isMainLine, actLine.id);
+	if (isCurrentRequirementsContext(context)) cachedInterviewLineDir = lineDir;
+	return lineDir;
 }
 
 /**
  * Append one requirement line to the act-plot sidecar, serialized against other in-flight
  * appends so concurrent `record-requirement` calls in a single turn can't drop a line.
- * The chain swallows each link's outcome so one failed write can't permanently block later
- * appends, while `await run` still propagates this call's own error to the caller.
+ * The queue swallows each link's outcome so one failed write can't permanently block later
+ * appends, while the returned promise still propagates this call's own error to the caller.
  */
-export async function appendRequirementToSidecar(lineDir: string, req: Requirement): Promise<void> {
-	const run = sidecarWriteChain.then(async () => {
-		const existing = await readRequirementsBlock(lineDir);
-		await writeRequirementsBlock(lineDir, appendRequirementLine(existing, req));
-	});
-	sidecarWriteChain = run.catch(() => {});
-	await run;
+export async function appendRequirementToSidecar(lineDir: string, req: Requirement, scope?: number): Promise<string> {
+	return await runRequirementsOperation(
+		async () => {
+			const existing = await readRequirementsBlock(lineDir);
+			const next = appendRequirementLine(existing, req);
+			await writeRequirementsBlock(lineDir, next);
+			return next;
+		},
+		false,
+		scope
+	);
 }
 
 /**
  * Tool handler for `record-requirement`. In the act-plot interview the requirement is
  * appended to `{lineDir}/requirements.md` (durable source of truth, deduped against the
- * file). In the world-builder interview it is held in memory (deduped against the list)
- * and later injected into the compile turn + written to the story-level sidecar.
+ * file). In the world-builder interview it is held in an in-memory block (deduped against
+ * rendered lines) and later injected into the compile turn + written to the story-level sidecar.
  */
-export async function handleRecordRequirement(category: RequirementCategory, requirement: string): Promise<string> {
+export async function handleRecordRequirement(
+	category: RequirementCategory,
+	requirement: string,
+	sessionGeneration = interviewSessionGeneration
+): Promise<string> {
+	if (interviewSessionGeneration !== sessionGeneration) return ls('tools.recordRequirement.messages.success');
+	if (isStreaming) currentActivity = 'recordingRequirements';
+
 	const req: Requirement = { category, requirement };
 
 	if (actPlotInterview) {
-		const lineDir = await resolveInterviewLineDir();
+		const context = captureActPlotRequirementsContext();
+		const lineDir = await resolveInterviewLineDir(context);
 		if (lineDir) {
-			await appendRequirementToSidecar(lineDir, req);
+			const next = await appendRequirementToSidecar(lineDir, req, context.sessionGeneration);
+			if (isCurrentRequirementsContext(context)) {
+				requirementsBlock = next;
+				requirementsLoaded = true;
+			}
 		} else {
 			await log.error('interview', 'Cannot resolve act-line directory; requirement not persisted to sidecar');
 		}
 		return ls('tools.recordRequirement.messages.success');
 	}
 
-	if (!isDuplicateRequirement(recordedRequirements, req)) {
-		recordedRequirements = [...recordedRequirements, req];
-	}
+	requirementsBlock = appendRequirementLine(requirementsBlock, req);
+	requirementsLoaded = true;
 	return ls('tools.recordRequirement.messages.success');
 }
 
-async function runHiddenCompileTurn(): Promise<string | null> {
-	if (isStreaming) return null;
+async function runHiddenCompileTurn(sessionGeneration: number): Promise<string | null> {
+	if (interviewSessionGeneration !== sessionGeneration || isStreaming) return null;
 
 	const providerConfig = getMainProviderConfig();
 	if (!providerConfig?.model) {
 		error = ERR_API_KEY_AND_MODEL_NOT_CONFIGURED;
 		return null;
 	}
+	await waitForRequirementsOperations(sessionGeneration);
+	if (interviewSessionGeneration !== sessionGeneration) return null;
+
 	const existingMsgs: MessageBase[] = messages.map((m) => ({ role: m.role, content: m.content }));
-	const requirementContext = formatRequirementsContext(recordedRequirements);
+	const requirementContext = formatRequirementsContextFromLines(requirementsBlock);
 	const history: MessageBase[] = actPlotInterview
 		? existingMsgs
 		: [
@@ -479,28 +655,34 @@ async function runHiddenCompileTurn(): Promise<string | null> {
 				{ role: 'user', content: worldBuilderExtractionPrompt() },
 			];
 	let captured = '';
+	const controller = new AbortController();
 	isStreaming = true;
-	abortController = new AbortController();
+	abortController = controller;
 
 	try {
 		await streamWorldBuilderChat(
 			history,
 			(state: StreamState) => {
-				captured = state.content;
+				if (interviewSessionGeneration === sessionGeneration) captured = state.content;
 			},
-			abortController.signal,
-			providerConfig
+			controller.signal,
+			providerConfig,
+			sessionGeneration
 		);
+		if (interviewSessionGeneration !== sessionGeneration) return null;
 		return captured.trim() || null;
 	} catch (err: unknown) {
+		if (interviewSessionGeneration !== sessionGeneration) return null;
 		if (isAbortLikeError(err)) {
 			return null;
 		}
 		error = getUserFacingErrorMessage(err);
 		return null;
 	} finally {
-		isStreaming = false;
-		abortController = null;
+		if (interviewSessionGeneration === sessionGeneration && abortController === controller) {
+			isStreaming = false;
+			abortController = null;
+		}
 	}
 }
 
@@ -547,6 +729,17 @@ export function updateWorldBuilderMessageContent(messageId: string, content: str
 }
 
 async function streamNextResponse(userMessage?: WorldBuilderMessage): Promise<void> {
+	const sessionGeneration = interviewSessionGeneration;
+	const sessionActLineId = interviewActLineId;
+	const sessionIsActPlot = actPlotInterview;
+	if (isStreaming) return;
+	if (sessionIsActPlot && !requirementsLoaded) {
+		error = ls('errors.failedToLoadRequirements');
+		return;
+	}
+
+	await waitForRequirementsOperations(sessionGeneration);
+	if (interviewSessionGeneration !== sessionGeneration) return;
 	if (isStreaming) return;
 
 	const providerConfig = getMainProviderConfig();
@@ -555,7 +748,12 @@ async function streamNextResponse(userMessage?: WorldBuilderMessage): Promise<vo
 		return;
 	}
 
-	const responseMessage: WorldBuilderMessage = { id: crypto.randomUUID(), role: 'assistant', content: '' };
+	const responseMessage: WorldBuilderMessage = {
+		id: crypto.randomUUID(),
+		role: 'assistant',
+		content: '',
+		status: 'streaming',
+	};
 	if (userMessage) {
 		messages = [...messages, userMessage, responseMessage];
 	} else {
@@ -567,57 +765,91 @@ async function streamNextResponse(userMessage?: WorldBuilderMessage): Promise<vo
 		return messages[messageIdx];
 	}
 
+	const controller = new AbortController();
 	isStreaming = true;
-	abortController = new AbortController();
+	currentActivity = 'thinking';
+	abortController = controller;
 
 	try {
 		const existingMsgs: MessageBase[] = messages.slice(0, -1).map((m) => ({ role: m.role, content: m.content }));
-		const history: MessageBase[] = actPlotInterview ? existingMsgs : [seedMsg(), ...existingMsgs];
+		const requirementContext = formatRequirementsContextFromLines(requirementsBlock);
+		const history: MessageBase[] = sessionIsActPlot
+			? existingMsgs
+			: [seedMsg(), ...existingMsgs, ...(requirementContext ? [{ role: 'user' as const, content: requirementContext }] : [])];
 		const updateCallback = (state: StreamState) => {
-			messages[messageIdx] = { ...messages[messageIdx], content: state.content };
+			if (interviewSessionGeneration !== sessionGeneration) return;
+			currentActivity = state.content ? 'writing' : 'thinking';
+			messages[messageIdx] = {
+				...messages[messageIdx],
+				content: state.content,
+				reasoning: state.reasoning ?? undefined,
+				status: 'streaming',
+			};
 		};
-		await streamWorldBuilderChat(history, updateCallback, abortController.signal, providerConfig);
+		const accumulator = await streamWorldBuilderChat(history, updateCallback, controller.signal, providerConfig, sessionGeneration);
+		const resultMetadata = await accumulator.resultMetadata;
+		if (interviewSessionGeneration !== sessionGeneration) return;
+		messages[messageIdx] = {
+			...messages[messageIdx],
+			metadata: buildMetadata(resultMetadata, providerConfig.model),
+			status: 'complete',
+		};
+		currentActivity = null;
 
 		// Persist messages to DB when in interview mode
-		if (actPlotInterview && interviewActLineId) {
-			await persistInterviewMessages(userMessage, getCurrentMessage());
+		if (sessionIsActPlot && sessionActLineId) {
+			await persistInterviewMessages(userMessage, getCurrentMessage(), sessionActLineId, sessionGeneration);
 		}
 	} catch (err: unknown) {
+		if (interviewSessionGeneration !== sessionGeneration) return;
 		if (isAbortLikeError(err)) {
-			// Persist partial content on abort in interview mode
-			if (actPlotInterview && interviewActLineId) {
-				const partial = getCurrentMessage();
-				if (partial?.content) {
-					await persistInterviewMessages(userMessage, partial);
+			const partial = getCurrentMessage();
+			messages[messageIdx] = { ...partial, status: 'stopped' };
+			currentActivity = 'stopped';
+			// Persist partial content or reasoning on abort in interview mode
+			if (sessionIsActPlot && sessionActLineId) {
+				if (partial && (partial.content || partial.reasoning)) {
+					await persistInterviewMessages(userMessage, partial, sessionActLineId, sessionGeneration);
 				}
 			}
 			return;
 		}
+		currentActivity = 'error';
 		error = getUserFacingErrorMessage(err);
 		messages = messages.filter((m) => m.id !== responseMessage.id);
 	} finally {
-		isStreaming = false;
-		abortController = null;
+		if (interviewSessionGeneration === sessionGeneration && abortController === controller) {
+			isStreaming = false;
+			abortController = null;
+		}
 	}
 }
 
 async function persistInterviewMessages(
 	userMessage: WorldBuilderMessage | undefined,
-	assistantMessage: WorldBuilderMessage
+	assistantMessage: WorldBuilderMessage,
+	actLineId: string,
+	sessionGeneration: number
 ): Promise<void> {
-	if (!interviewActLineId) return;
+	if (!actLineId || sessionGeneration !== interviewSessionGeneration) return;
 
 	try {
 		if (userMessage) {
 			await dbMessages.createMessage({ id: userMessage.id, role: userMessage.role, content: userMessage.content });
-			const userSeq = await dbActLines.getNextPremisesSequence(interviewActLineId);
-			await dbActLines.addMessageToPremises(interviewActLineId, userMessage.id, userSeq);
+			const userSeq = await dbActLines.getNextPremisesSequence(actLineId);
+			await dbActLines.addMessageToPremises(actLineId, userMessage.id, userSeq);
 		}
 
-		if (assistantMessage.content) {
-			await dbMessages.createMessage({ id: assistantMessage.id, role: 'assistant', content: assistantMessage.content });
-			const assistantSeq = await dbActLines.getNextPremisesSequence(interviewActLineId);
-			await dbActLines.addMessageToPremises(interviewActLineId, assistantMessage.id, assistantSeq);
+		if (assistantMessage.content || assistantMessage.reasoning) {
+			await dbMessages.createMessage({
+				id: assistantMessage.id,
+				role: 'assistant',
+				content: assistantMessage.content,
+				reasoning: assistantMessage.reasoning,
+				metadata: assistantMessage.metadata ? JSON.stringify(assistantMessage.metadata) : undefined,
+			});
+			const assistantSeq = await dbActLines.getNextPremisesSequence(actLineId);
+			await dbActLines.addMessageToPremises(actLineId, assistantMessage.id, assistantSeq);
 		}
 	} catch (err) {
 		await log.error('interview', 'Failed to persist interview messages', err);
@@ -630,36 +862,54 @@ async function persistInterviewMessages(
  * doesn't pollute the interview transcript used for act-plot generation.
  */
 export async function removeLastInterviewAssistantMessage(): Promise<void> {
-	if (!interviewActLineId) return;
+	const actLineId = interviewActLineId;
+	if (!actLineId) return;
 
 	const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
 	if (!lastAssistant) return;
 
-	await dbActLines.removeMessagesFromPremises(interviewActLineId, [lastAssistant.id]);
+	await dbActLines.removeMessagesFromPremises(actLineId, [lastAssistant.id]);
 }
 
 async function streamWorldBuilderChat(
 	history: MessageBase[],
 	onUpdate: (state: StreamState) => void,
 	abortSignal: AbortSignal,
-	providerConfig: ProviderConfig
+	providerConfig: ProviderConfig,
+	sessionGeneration: number
 ): Promise<StreamAccumulator> {
-	const fullSystemPrompt =
-		actPlotInterview && cachedInterviewSystemPrompt ? cachedInterviewSystemPrompt : await buildFullWorldBuildPrompt();
-	const llmHistory = actPlotInterview ? [...interviewHiddenContext, ...history] : history;
+	const sessionIsActPlot = actPlotInterview;
+	const cachedSystemPrompt = sessionIsActPlot ? cachedInterviewSystemPrompt : cachedWorldBuilderPrompt;
+	const phase = wbPhase;
+	const templateId = selectedTemplateId;
+	const requirementContext = formatRequirementsContextFromLines(requirementsBlock);
+	const hiddenContext = [...interviewHiddenContext];
+	const capturedInterviewStory = interviewStory;
+	const logFilename = logFilePath;
+	const fullSystemPrompt = sessionIsActPlot && cachedSystemPrompt ? cachedSystemPrompt : await buildFullWorldBuildPrompt(phase, templateId);
+	if (interviewSessionGeneration !== sessionGeneration) {
+		throw new DOMException('World Builder session changed', 'AbortError');
+	}
+	const llmHistory = sessionIsActPlot
+		? [...hiddenContext, ...(requirementContext ? [{ role: 'user' as const, content: requirementContext }] : []), ...history]
+		: history;
 
-	const requirementTools = buildRequirementTools(handleRecordRequirement);
-	const interviewNameTools = actPlotInterview && interviewStory ? buildSuggestCharacterNameTools({ story: interviewStory }) : {};
+	const requirementTools = buildRequirementTools((category, requirement) =>
+		handleRecordRequirement(category, requirement, sessionGeneration)
+	);
+	const worldBuilderTools = buildWorldBuilderTools((templateId) => handleTemplateSelected(templateId, sessionGeneration));
+	const interviewNameTools =
+		sessionIsActPlot && capturedInterviewStory ? buildSuggestCharacterNameTools({ story: capturedInterviewStory }) : {};
 	const tools: ToolSet =
-		!actPlotInterview && wbPhase === 'pre-template'
-			? { ...buildWorldBuilderTools(handleTemplateSelected), ...requirementTools }
+		!sessionIsActPlot && phase === 'pre-template'
+			? { ...worldBuilderTools, ...requirementTools }
 			: { ...requirementTools, ...interviewNameTools };
 
 	const [, accumulator] = await Promise.all([
 		logWorldBuilderChat({
 			systemPrompt: fullSystemPrompt,
 			messages: llmHistory,
-			logFilename: logFilePath ?? undefined,
+			logFilename: logFilename ?? undefined,
 		}),
 		streamChatResponse(fullSystemPrompt, llmHistory, abortSignal, onUpdate, () => {}, providerConfig, tools),
 	]);

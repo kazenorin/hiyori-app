@@ -34,6 +34,7 @@
 	import SettingsDialog from '#lib/features/settings/SettingsDialog.svelte';
 	import PhaseDialog from '#lib/components/chat/PhaseDialog.svelte';
 	import ContextDialog from '#lib/components/chat/ContextDialog.svelte';
+	import WorldBuilderContextDialog from '#lib/components/chat/WorldBuilderContextDialog.svelte';
 	import { isSettingsDialogOpen } from '#lib/features/settings/settings-dialog-state.svelte.ts';
 	import { t } from '#lib/i18n/index.ts';
 
@@ -522,6 +523,9 @@
 
 <!-- Context Dialog (narrow screens) -->
 <ContextDialog />
+
+<!-- World Builder Context Dialog -->
+<WorldBuilderContextDialog />
 
 <!-- App-wide Toast container -->
 <Toast.Group {toaster}>
