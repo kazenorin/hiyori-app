@@ -86,6 +86,11 @@ export const sciFiTemplateLoader = createLoader('world/world-template-sci-fi.md'
 export const urbanFantasyTemplateLoader = createLoader('world/world-template-urban-fantasy.md');
 export const worldBuilderSystemPromptLoader = createLoader('world/world-builder-system-prompt.md');
 
+// === Ask about this ===
+
+export const askSystemPromptLoader = createLoader('ask/ask-system-prompt.md');
+export const askContextTemplateLoader = createLoader('ask/ask-context-template.md');
+
 // === Act plot ===
 
 export const guidanceActPlotTemplateLoader = createLoader('act/guidance-act-plot-template.md');

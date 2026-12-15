@@ -100,3 +100,8 @@ body {
 [data-scope="combobox"][data-part="positioner"] {
 	z-index: 60 !important;
 }
+
+::highlight(ask-sentence) {
+	background-color: var(--color-primary-500);
+	color: var(--color-primary-contrast-50);
+}

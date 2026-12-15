@@ -313,6 +313,17 @@ src:
             hash: 0f25f4e7da4a4594eeb776e3b1874028f82785f975660c398fb9eda7e1e3dc18
             oldHashes: []
             updatedAt: "2026-09-13T16:39:07.089Z"
+          ask:
+            ask-context-template.md:
+              configPath: en/prompt-templates/ask/ask-context-template.md
+              hash: dc4d67a760ce847b8845fbf5f619f5082c267fc4fd4f815f0abdfadf2dfad821
+              oldHashes: []
+              updatedAt: "2026-12-15T08:47:44.192Z"
+            ask-system-prompt.md:
+              configPath: en/prompt-templates/ask/ask-system-prompt.md
+              hash: bd3a5c76cddc97485cdd349a7a8e28c3ad88feabb397b2cdcf00afe2ddfad116
+              oldHashes: []
+              updatedAt: "2026-12-15T08:47:44.192Z"
         view-templates:
           story-message-template.md:
             configPath: en/view-templates/story-message-template.md
@@ -703,6 +714,17 @@ src:
             hash: bd4ce2ade4c884514d442ee819c22381574fbf09146b1f9f5561416c0b0164da
             oldHashes: []
             updatedAt: "2026-09-13T16:39:07.089Z"
+          ask:
+            ask-context-template.md:
+              configPath: zh-Hant-HK/prompt-templates/ask/ask-context-template.md
+              hash: c853a6bf8a04d4324357d90966f2f97dbe001b180cbd1f7988861762683eea88
+              oldHashes: []
+              updatedAt: "2026-12-15T08:47:44.192Z"
+            ask-system-prompt.md:
+              configPath: zh-Hant-HK/prompt-templates/ask/ask-system-prompt.md
+              hash: 842c622e9c923839d38fe8674e46aa259f5281422cbae549eab2aaecbbdb7068
+              oldHashes: []
+              updatedAt: "2026-12-15T08:47:44.192Z"
         view-templates:
           story-message-template.md:
             configPath: zh-Hant-HK/view-templates/story-message-template.md
@@ -779,7 +801,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: fcd5b1e39ffd19d41d2302a7e1a44e92c75a8885ef8fb4f52d9dbcbf73ed72ee
+          hash: df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
           oldHashes:
             - 17a1c3b028ca2355aa9e36b623e3005c24146f1e76033b59ecaf25514d0367dd
             - a3e6efe71a3f052cad2612a6c8456057b84d520811faffd76ce550474d74cf65
@@ -798,10 +820,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-11-28T05:26:19.245Z"
+          updatedAt: "2026-12-15T03:14:28.528Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: 818733c58b215135c07da23d6192d7c687da22e9be4cdb7fa309328a2e4c5a3b
+          hash: fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
           oldHashes:
             - f740088a22aad11eef4ae646014a74fc05b7c6c16ffa347a640edcd96a1aeb5b
             - 9b91e7050c02abb3d6e41cbc9a38d7d6a53345ed61aa79da5df6609d97865757
@@ -820,4 +842,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-11-28T05:26:19.245Z"
+          updatedAt: "2026-12-15T03:03:16.257Z"

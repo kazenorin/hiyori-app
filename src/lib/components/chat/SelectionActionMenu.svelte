@@ -1,0 +1,44 @@
+<script lang="ts">
+	import { t } from '#lib/i18n/index.ts';
+	import Icon from '#lib/components/ui/Icon.svelte';
+	import { getSelectionActions } from '#lib/features/ask-about-this/selection-actions.ts';
+
+	interface Props {
+		x: number;
+		y: number;
+		messageId: string;
+		excerpt: string;
+		onDismiss: () => void;
+	}
+
+	let { x, y, messageId, excerpt, onDismiss }: Props = $props();
+	const actions = getSelectionActions();
+
+	function clearNativeSelection(): void {
+		window.getSelection()?.removeAllRanges();
+	}
+</script>
+
+<!-- svelte-ignore a11y_interactive_supports_focus -->
+<div
+	class="absolute z-40 min-w-44 py-1 rounded-lg bg-surface-100-900 border border-surface-200-800 shadow-xl"
+	style="left: {x}px; top: {y}px"
+	role="menu"
+	onmousedown={(e) => e.stopPropagation()}
+	onkeydown={(e) => e.key === 'Escape' && onDismiss()}
+>
+	{#each actions as action (action.id)}
+		<button
+			class="w-full flex items-center gap-2 px-3 py-2 text-sm text-surface-700-300 hover:bg-surface-200-800 transition-colors duration-150 cursor-pointer text-left"
+			type="button"
+			role="menuitem"
+			onclick={() => {
+				clearNativeSelection();
+				action.run({ messageId, excerpt, close: onDismiss });
+			}}
+		>
+			<Icon name={action.icon} class="w-4 h-4" />
+			<span>{t(action.labelKey)}</span>
+		</button>
+	{/each}
+</div>

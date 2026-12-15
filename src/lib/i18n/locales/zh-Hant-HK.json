@@ -586,7 +586,22 @@
 		"plotMode": "劇情模式",
 		"keepPlotMode": "保留劇情模式",
 		"switchToGuidance": "引導式",
-		"switchToPhaseEvent": "事件式"
+		"switchToPhaseEvent": "事件式",
+		"ask": {
+			"action": "問問這段",
+			"title": "問問這段",
+			"quotedFrom": "引用段落",
+			"placeholder": "就這段內容提問……",
+			"empty": "針對引用的段落提問。",
+			"disclaimer": "支線對話——不會推進故事。",
+			"error": "回覆生成失敗。",
+			"retry": "重試",
+			"close": "關閉",
+			"cancel": "取消",
+			"emptyScene": "就場景提問。",
+			"removeExcerpt": "移除引用段落",
+			"clearInput": "清除輸入"
+		}
 	},
 	"sidebar": {
 		"loading": "載入中…",

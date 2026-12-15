@@ -876,3 +876,8 @@ tools:
       tagsLabel: 'Tags'
       messages:
         empty: 'No unused names match the given criteria. Try broadening the filters (omit one or more), or pick a name yourself.'
+
+ask:
+  headers:
+    sceneContext: Scene context
+    quotedExcerpt: "### Reader's quoted excerpt:"

@@ -867,3 +867,8 @@ tools:
       tagsLabel: '標籤'
       messages:
         empty: '沒有符合條件的未使用名字。請嘗試放寬篩選條件（省略一或多項），或自行取名。'
+
+ask:
+  headers:
+    sceneContext: 場景背景
+    quotedExcerpt: '### 讀者引用段落：'

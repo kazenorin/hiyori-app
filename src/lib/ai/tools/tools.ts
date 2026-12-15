@@ -13,7 +13,7 @@ import { buildSuggestCharacterNameTools } from '#lib/ai/tools/suggest-character-
 import { buildUpdateCharacterProfileTools } from '#lib/ai/tools/update-character-profile.ts';
 import { getStory, type Story } from '#lib/db/stories.ts';
 import type { ActLineContext, AssistantContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
-import { getSceneCountInCurrentPhase, isActLineEnded } from '#lib/db/act-lines.ts';
+import { getActLine, getSceneCountInCurrentPhase, isActLineEnded } from '#lib/db/act-lines.ts';
 import { type Act, getAct } from '#lib/db/acts.ts';
 import { type ToolSet } from 'ai';
 import { formatPhaseName, type NarrativeOverrides, type PhaseName, type ActPhase } from '#lib/ai/narrative-types.ts';
@@ -123,6 +123,43 @@ export async function buildTools(
 	if (allowEndActTools(ended)) {
 		Object.assign(tools, buildEndActTools(actLine.id, actLine.plotMode, currentPhase, ended, assistant));
 	}
+
+	return Object.keys(tools).length > 0 ? tools : undefined;
+}
+
+/** Reviewer tool set for the ask-about-this lore assistant (read-only lookup tools). */
+export async function buildAskTools(storyId: string, actLine: { id: string; actId: string }): Promise<ToolSet | undefined> {
+	const story = await getStory(storyId);
+	if (!story) return undefined;
+
+	const act = await getAct(actLine.actId);
+	if (!act) return undefined;
+
+	const line = await getActLine(actLine.id);
+	if (!line) return undefined;
+
+	const ctx: ToolContext = {
+		story,
+		act,
+		actLine: {
+			...line,
+			currentActPhase: null,
+			actPhaseBoundaries: [],
+			lastPlotGeneration: null,
+			actNumber: act.actNumber,
+			currentActPhaseLengthEstimate: null,
+			currentScene: null,
+		},
+	};
+
+	const includeDistantScene = act.actNumber > 1;
+
+	const tools: ToolSet = {
+		...buildMemoryTools(storyId, actLine.id),
+		...buildInventoryTools(storyId, actLine.id, act.actNumber),
+		...buildSceneTools(ctx, includeDistantScene),
+		...buildCharacterDetailsTools(ctx),
+	};
 
 	return Object.keys(tools).length > 0 ? tools : undefined;
 }
