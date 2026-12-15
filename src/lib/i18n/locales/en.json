@@ -586,7 +586,22 @@
 		"plotMode": "Plot Mode",
 		"keepPlotMode": "Keep Plot Mode",
 		"switchToGuidance": "Guidance",
-		"switchToPhaseEvent": "Event"
+		"switchToPhaseEvent": "Event",
+		"ask": {
+			"action": "Ask about this",
+			"title": "Ask about this",
+			"quotedFrom": "Quoted passage",
+			"placeholder": "Ask about this passage…",
+			"empty": "Ask a question about the quoted passage.",
+			"disclaimer": "Side conversation — the story will not advance.",
+			"error": "The reply failed to generate.",
+			"retry": "Retry",
+			"close": "Close",
+			"cancel": "Cancel",
+			"emptyScene": "Ask a question about the scene.",
+			"removeExcerpt": "Remove quoted passage",
+			"clearInput": "Clear input"
+		}
 	},
 	"sidebar": {
 		"loading": "Loading...",

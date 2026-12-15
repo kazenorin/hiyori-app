@@ -97,6 +97,7 @@ export const ICONS = {
 		'<path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />'
 	),
 	check: stroke('<path d="M5 13l4 4L19 7" />'),
+	x: stroke('<path d="M18 6 6 18" /><path d="m6 6 12 12" />'),
 	document: stroke(
 		'<path d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />'
 	),
@@ -180,6 +181,9 @@ export const ICONS = {
 	),
 	compass: stroke(
 		'<circle cx="12" cy="12" r="10" /><path d="m16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z" />'
+	),
+	'message-circle-question': stroke(
+		'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" />'
 	),
 } as const satisfies Record<string, IconDef>;
 

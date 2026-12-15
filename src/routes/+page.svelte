@@ -76,6 +76,7 @@
 		saveEditMainChatMessage,
 		saveEditWorldBuilderMessage,
 	} from '#lib/features/message-editor.svelte.ts';
+	import { getSelectionWithin, sentenceRangeAt } from '#lib/features/ask-about-this/selection.ts';
 	import { getActiveActLineId, getActiveDirectorNotes, getActiveStory, getIsSelectingStory } from '#lib/stores/stories.svelte.ts';
 	import { settings, isDirectorModeEnabled, isPlotPlannerEnabled, getTTSVoiceByLocale, getTTSSpeed } from '#lib/stores/settings.svelte.ts';
 	import { isTTSSupportedLocale } from '#lib/kokoro/locale-mapping.ts';
@@ -97,6 +98,8 @@
 	import ChoicesSheet from '#lib/components/ChoicesSheet.svelte';
 	import PhaseStrip from '#lib/components/chat/PhaseStrip.svelte';
 	import WorldBuilderPhaseStrip from '#lib/components/chat/WorldBuilderPhaseStrip.svelte';
+	import SelectionActionMenu from '#lib/components/chat/SelectionActionMenu.svelte';
+	import SelectionActionSheet from '#lib/components/chat/SelectionActionSheet.svelte';
 	import { openContext, openPhaseDialog } from '#lib/components/chat/phase-dialog-state.svelte.ts';
 	import { openWorldBuilderDialog } from '#lib/components/chat/world-builder-dialog-state.svelte.ts';
 	import { getAvailableContexts, refreshAvailableContexts } from '#lib/features/context-availability.svelte.ts';
@@ -129,6 +132,69 @@
 	let characterNames = $derived(getCharacterNames());
 	let storyMessageTemplate = $state<string>('');
 	let showDiscussButton = $state(false);
+	let selectionMenu = $state<{ x: number; y: number; messageId: string; excerpt: string } | null>(null);
+	let mobileSelection = $state<{ messageId: string; excerpt: string } | null>(null);
+
+	function dismissSelectionMenu(): void {
+		selectionMenu = null;
+		window.getSelection()?.removeAllRanges();
+	}
+
+	function handleStoryMouseUp(e: MouseEvent, messageId: string): void {
+		if (e.button !== 0) return;
+		if (mobileFeatures.isPhone || getIsBusy()) return;
+		const container = e.currentTarget as HTMLElement;
+		const captured = getSelectionWithin(container);
+		const scrollParent = chatContainer;
+		if (!captured || !scrollParent) {
+			selectionMenu = null;
+			return;
+		}
+		const parentRect = scrollParent.getBoundingClientRect();
+		selectionMenu = {
+			x: Math.min(
+				Math.max(captured.rect.x - parentRect.left + scrollParent.scrollLeft - 70, 8),
+				Math.max(scrollParent.scrollWidth - 190, 8)
+			),
+			y: Math.max(captured.rect.y - parentRect.top + scrollParent.scrollTop - 44, 8),
+			messageId,
+			excerpt: captured.text,
+		};
+	}
+
+	function clearSentenceHighlight(): void {
+		if (window.CSS?.highlights) window.CSS.highlights.delete('ask-sentence');
+	}
+
+	function handleStoryTap(e: MouseEvent, messageId: string): void {
+		if (!mobileFeatures.isPhone || getIsBusy()) return;
+		const container = e.currentTarget as HTMLElement;
+		const found = sentenceRangeAt(container, e.clientX, e.clientY);
+		if (!found) return;
+		clearSentenceHighlight();
+		const HighlightCtor = (window as unknown as { Highlight?: new (range: Range) => unknown }).Highlight;
+		if (window.CSS?.highlights && HighlightCtor) {
+			window.CSS.highlights.set('ask-sentence', new HighlightCtor(found.range) as never);
+		}
+		mobileSelection = { messageId, excerpt: found.text };
+	}
+
+	function closeMobileSelection(): void {
+		clearSentenceHighlight();
+		mobileSelection = null;
+	}
+
+	$effect(() => {
+		if (!selectionMenu) return;
+		const onDown = () => dismissSelectionMenu();
+		const onKey = (e: KeyboardEvent) => e.key === 'Escape' && dismissSelectionMenu();
+		window.addEventListener('mousedown', onDown);
+		window.addEventListener('keydown', onKey);
+		return () => {
+			window.removeEventListener('mousedown', onDown);
+			window.removeEventListener('keydown', onKey);
+		};
+	});
 
 	$effect(() => {
 		const currentTtsVoice = getCurrentTtsVoice();
@@ -603,7 +669,11 @@
 		<!-- Middle column: scrollable chat + pinned controls -->
 		<div class="flex-1 flex flex-col min-h-0 min-w-0">
 			<!-- Chat messages area -->
-			<div bind:this={chatContainer} class="flex-1 overflow-y-auto p-3 md:p-4 lg:p-6 min-w-0">
+			<div
+				bind:this={chatContainer}
+				class="flex-1 overflow-y-auto p-3 md:p-4 lg:p-6 min-w-0 relative"
+				onscroll={() => (selectionMenu = null)}
+			>
 				<div class="px-2 md:px-4 lg:px-8 space-y-3 md:space-y-4">
 					{#if getMessages().length === 0}
 						<div class="flex flex-col items-center justify-center py-24 text-center gap-6">
@@ -702,7 +772,13 @@
 											oncancel={cancelEdit}
 										/>
 									{:else if message.variables && hasTemplateMetadata(message.variables)}
-										<div class="leading-relaxed text-surface-800-200">
+										<!-- svelte-ignore a11y_click_events_have_key_events -->
+										<!-- svelte-ignore a11y_no_static_element_interactions -->
+										<div
+											class="leading-relaxed text-surface-800-200"
+											onmouseup={(e) => handleStoryMouseUp(e, message.id)}
+											onclick={(e) => handleStoryTap(e, message.id)}
+										>
 											{#if storyMessageTemplate}
 												<MarkdownContent
 													content={renderTemplate(
@@ -934,7 +1010,15 @@
 						</div>
 					{/if}
 				</div>
+
+				{#if selectionMenu}
+					<SelectionActionMenu {...selectionMenu} onDismiss={dismissSelectionMenu} />
+				{/if}
 			</div>
+
+			{#if mobileSelection}
+				<SelectionActionSheet messageId={mobileSelection.messageId} excerpt={mobileSelection.excerpt} onClose={closeMobileSelection} />
+			{/if}
 
 			<ScrollToFAB {chatContainer} />
 
