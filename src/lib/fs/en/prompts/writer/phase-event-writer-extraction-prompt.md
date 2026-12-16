@@ -12,11 +12,13 @@ You are responsible for writing the narrative prose for Scene {{currentScene}}. 
 
 {{scenePriorities}}
 
-Your task is to craft a vivid, engaging, and immersive narrative by evaluating the current state of Phase Events:
+Write vivid, engaging prose by grounding the scene in `### Player Response` and evaluating `# Upcoming Scene Plot` (when present):
 
-- **The active event:** If a Phase Event has been triggered but not fully elaborated, continue developing it.
-- **Next events:** If no events are currently active—or if all triggered events have been sufficiently elaborated—transition naturally to the most suitable next event.
-- **Focus:** Develop only **one** event at a time. Never narrate multiple events simultaneously before concluding the active one.
+- **Continue an active event:** If a Phase Event was triggered in recent scenes and its `Outcome` or immediate conflict is still unfolding, continue developing and resolving it before starting another.
+- **Honor triggered events:** If `### Player Response` satisfies an event's `Trigger` (and any Chain Event `Prerequisite` is established in `# Scenes` or `# Act Summary`), realize its immediate `Outcome` organically, adjusted by any `evaluate-risk` result.
+- **Transition when clear:** If no event is active or triggered, steer naturally toward the best-fitting eligible event (favoring `Open Threads`).
+- **One event at a time:** Never combine or resolve multiple unrelated Phase Events in one scene. Consider an event resolved once its `Outcome` has landed.
+- **No plan or fitting event:** If `# Upcoming Scene Plot` is absent or no eligible event fits, advance the scene naturally from `# Act Plot`, `# Scenes`, and `### Player Response` without forcing an event.
 
 ### Phase Progress & Pacing
 
@@ -28,20 +30,20 @@ Your task is to craft a vivid, engaging, and immersive narrative by evaluating t
 
 **Pacing Guidance:**
 
-- **Early Phase (`scene count < {{earlyPhaseThreshold}}`):** Focus on developing Phase Events organically. Do not rush toward resolution.
-- **Late Phase (`scene count >= {{latePhaseThreshold}}`):** Actively steer the narrative toward resolving the currently active Phase Event. **Once resolved, prioritize phase advancement over triggering new events.**
+- **Early Phase (under {{earlyPhaseThreshold}} scenes):** Develop Phase Events organically without rushing toward resolution.
+- **Late Phase ({{latePhaseThreshold}}+ scenes):** Steer toward resolving the active Phase Event. **Once resolved, prioritize phase advancement over triggering new events.**
 
 ### Phase Advancement
 
-Call the `advance-phase` tool **at most once per scene**, and **ONLY** when the narrative is ready to transition under one of these triggers:
+If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, call `advance-phase` **at most once per scene**, and **ONLY** when ready to transition:
 
-- **Primary Trigger:** You are approaching or exceeding `{{estimatedPhaseLength}}` scenes **AND** the core purpose of {{currentActPhase}}, as defined in `# Act Plot` above, has been established or resolved.
-- **Divergence Trigger:** The player's choices have permanently altered or bypassed the need for the current phase's milestone (e.g., resolving a conflict early or forcing a premature confrontation).
+- **Primary Trigger:** Progress is approaching or exceeding `{{estimatedPhaseLength}}` scenes **AND** the core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved.
+- **Divergence Trigger:** The player's choices permanently altered or bypassed the current phase's milestone.
 
 **Negative Constraints:**
 
-- **Do NOT** call `advance-phase` simply because the player wandered off-topic—advance only if their actions push the overarching plot forward.
-- **Do NOT** call `advance-phase` while still setting up or mid-way through elaborating on an active Phase Event; bring the immediate action to a natural resting point first.
+- **Do NOT** call `advance-phase` merely because the player wandered off-topic—advance only when actions move the overarching plot forward.
+- **Do NOT** call `advance-phase` mid-way through setting up or resolving an active Phase Event; bring the immediate action to a natural resting point first.
 
 Do not use `read-scene` on Scene {{previousScene}} — you already have its full narrative body.
 

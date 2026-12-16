@@ -134,10 +134,11 @@ src:
               updatedAt: "2026-09-19T14:16:57.157Z"
             phase-event-game-master-extraction-prompt.md:
               configPath: en/prompt-templates/game-master/phase-event-game-master-extraction-prompt.md
-              hash: 21303de5288a59e26d1b902e6a11dfd66e6439e4363f10b5bca0285aa3699e62
+              hash: 701ba0c7194870215b7f51bd88fb539f4d91bd167e81e073a1bbc4a5c925844b
               oldHashes:
+                - 21303de5288a59e26d1b902e6a11dfd66e6439e4363f10b5bca0285aa3699e62
                 - 9f84efe94e606ec18b9d2a52e2e6fd9d994911f31ad8fb0d382194d41428cece
-              updatedAt: "2026-09-19T14:16:57.157Z"
+              updatedAt: "2026-12-16T16:01:00.435Z"
           general-instructions.md:
             configPath: en/prompt-templates/general-instructions.md
             hash: 1737fc28a400844b926494f96437230545809e42229bfe0ce70fc324fb6116cd
@@ -292,12 +293,13 @@ src:
               updatedAt: "2026-09-20T13:47:47.569Z"
             phase-event-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/phase-event-writer-extraction-prompt.md
-              hash: b7b72727d1c2b2f07e148ee40cc1106831d138e6a8e116ff43520e8738308962
+              hash: 22facb73c2670c763a58c67ff182836cf9e4df325dad55273e93c9da90bf8410
               oldHashes:
+                - b7b72727d1c2b2f07e148ee40cc1106831d138e6a8e116ff43520e8738308962
                 - b2d70e85f9ad45456de127214a546060d259671048fb8057ec0c3c41e543ec7c
                 - d51bbe7118a367180b54a117faa0dc56fac7f7302801e008792226ecfbbd58c7
                 - 8e1c308cb8d49da36ea6aa1e5dc6720d63392cce9d32b0b2b9ed316e27a85871
-              updatedAt: "2026-09-20T13:47:47.569Z"
+              updatedAt: "2026-12-16T16:01:00.435Z"
             epilogue-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/epilogue-writer-extraction-prompt.md
               hash: a46df3b9cc5bac4bad858cfb7e04eef4ee3b5aafa226c7dfca27d35465400f65
@@ -533,10 +535,11 @@ src:
               updatedAt: "2026-09-19T14:16:57.157Z"
             phase-event-game-master-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/game-master/phase-event-game-master-extraction-prompt.md
-              hash: 1025b0086e79f80b6752656a7bc494b4c6ebf1de4b7b550a72ca20687539b4e9
+              hash: 1bb3aa908a728d211d2f577162971d6510f35f36416ef31152daead1cc75d0d9
               oldHashes:
+                - 1025b0086e79f80b6752656a7bc494b4c6ebf1de4b7b550a72ca20687539b4e9
                 - 49fa8c48f2febeacb6bf4359b0630a4b6f9f382f95edd3bb5681a3783fb43ffd
-              updatedAt: "2026-09-19T14:16:57.157Z"
+              updatedAt: "2026-12-16T16:01:00.435Z"
           general-instructions.md:
             configPath: zh-Hant-HK/prompt-templates/general-instructions.md
             hash: cf6af787e5d80f992a401b19e5b4eb5f5a5ee51136a782c9d462ad378ddd5fcf
@@ -694,12 +697,13 @@ src:
               updatedAt: "2026-09-20T13:47:47.569Z"
             phase-event-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/phase-event-writer-extraction-prompt.md
-              hash: 2720e45b2ece310f2033ad95341dcc67f35a5f2bf1eb0a7b347227987cbc0052
+              hash: 2b5cfb9ce74476f8837ff9f9838f81da3f83b94e8946ef0d59b60430b69a915a
               oldHashes:
+                - 2720e45b2ece310f2033ad95341dcc67f35a5f2bf1eb0a7b347227987cbc0052
                 - 5796e3021598a5229e5f303de633629433c675e08a518293c8f8587d268c0aba
                 - e4936d2212d62621967aa3382769d2f8c35362a9198eb0926caa33fd9897a60a
                 - 5f744f34fe1ccf41fe1b55dec77717369b0baf6d6fc81b09faf9eeb6c5407671
-              updatedAt: "2026-09-20T13:47:47.569Z"
+              updatedAt: "2026-12-16T16:01:00.435Z"
             epilogue-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/epilogue-writer-extraction-prompt.md
               hash: d5d5cd2ab8cfb7a0b091f14369f5138a3241b3e5512e871c12783d5ea1359234

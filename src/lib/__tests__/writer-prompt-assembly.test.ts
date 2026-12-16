@@ -459,4 +459,21 @@ describe('writer prompt assembly', () => {
 		expect(epilogueTail).not.toContain('`end-act`');
 		expect(epilogueTail).not.toContain('`advance-phase`');
 	});
+
+	/**
+	 * Phase-event writer scenes must connect the player's chosen response back to the planner's
+	 * event contract (`Trigger` / `Prerequisite` / `Outcome`), fall back cleanly when no plan
+	 * exists, and defer phase advancement only when the Writer chooses to conclude the act.
+	 */
+	it.each(LOCALES)('%s: phase-event prompt handles event contract, no-plan fallback, and act-closing choice', async (locale) => {
+		const tail = await renderTail({ locale, plotMode: 'phaseEvent', currentActPhase: 'rising-action' });
+		const requiredSnippets =
+			locale === 'en'
+				? ['### Player Response', '`Trigger`', '`Prerequisite`', '`Outcome`', 'No plan or fitting event:', 'choose to conclude the act']
+				: ['### 玩家回應', '`觸發條件`', '`前置條件`', '`結果`', '無規劃或無契合事件:', '決定結束本章節'];
+
+		for (const snippet of requiredSnippets) {
+			expect(tail, snippet).toContain(snippet);
+		}
+	});
 });
