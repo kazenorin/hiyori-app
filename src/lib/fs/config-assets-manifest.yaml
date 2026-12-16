@@ -305,9 +305,10 @@ src:
               updatedAt: "2026-09-20T13:50:09.732Z"
             writer-role.md:
               configPath: en/prompt-templates/writer/writer-role.md
-              hash: cdfca430d88c86343956ddf89b8f5c6f440a5286fffde32b3524c925a756e6e8
-              oldHashes: []
-              updatedAt: "2026-09-20T13:50:09.732Z"
+              hash: c9bd41af864730a059aeade4b887c1b5365fe5157b8361aaa8d514a7b7280338
+              oldHashes:
+                - cdfca430d88c86343956ddf89b8f5c6f440a5286fffde32b3524c925a756e6e8
+              updatedAt: "2026-12-16T14:37:06.256Z"
           main-chat-system-prompt.md:
             configPath: en/prompt-templates/main-chat-system-prompt.md
             hash: 0f25f4e7da4a4594eeb776e3b1874028f82785f975660c398fb9eda7e1e3dc18
@@ -706,9 +707,10 @@ src:
               updatedAt: "2026-09-20T13:50:09.732Z"
             writer-role.md:
               configPath: zh-Hant-HK/prompt-templates/writer/writer-role.md
-              hash: bed6cdde107b6f0c308cbbb8d0b3888ef80aace78711b6e3df16769b1f7dac6b
-              oldHashes: []
-              updatedAt: "2026-09-20T13:50:09.732Z"
+              hash: f364b4ef0d3354b1caa04ff4d74f3cf532421df467d9cfb932fc0652aa16a1d5
+              oldHashes:
+                - bed6cdde107b6f0c308cbbb8d0b3888ef80aace78711b6e3df16769b1f7dac6b
+              updatedAt: "2026-12-16T14:37:06.256Z"
           main-chat-system-prompt.md:
             configPath: zh-Hant-HK/prompt-templates/main-chat-system-prompt.md
             hash: bd4ce2ade4c884514d442ee819c22381574fbf09146b1f9f5561416c0b0164da

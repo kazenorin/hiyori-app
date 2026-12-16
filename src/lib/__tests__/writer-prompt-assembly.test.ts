@@ -34,13 +34,14 @@ import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings } from '#lib/localization/index.ts';
 import { runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
 import {
+	writerClosingSceneRules,
 	writerDirectorNotesReinforcementPhrase,
 	writerScenePrioritiesHeader,
 	writerTurnOfEventsReinforcementPhrase,
 } from '#lib/definitions/pipeline-prompts.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
-import { createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
+import { createNarrativeOverrides, type ActPhase } from '#lib/ai/narrative-types.ts';
 
 const executeStreamingPhaseMock = vi.mocked(executeStreamingPhase);
 
@@ -102,6 +103,7 @@ function countOccurrences(haystack: string, needle: string): number {
 interface RenderOptions {
 	locale: Locale;
 	plotMode: 'guidance' | 'phaseEvent';
+	currentActPhase?: ActPhase | null;
 	epilogueEndingType?: string;
 	summarizationPoint?: number;
 	previousTurnOfEvents?: string;
@@ -160,7 +162,7 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 				isMainLine: true,
 				createdAt: 0,
 				plotMode: opts.plotMode,
-				currentActPhase: null,
+				currentActPhase: opts.currentActPhase ?? null,
 				actPhaseBoundaries: [],
 				lastPlotGeneration: null,
 				actNumber: 1,
@@ -404,5 +406,57 @@ describe('writer prompt assembly', () => {
 		expect(countOccurrences(tail, ROLE_HEADING[locale])).toBe(1);
 		expect(tail).toContain('bittersweet');
 		expect(tail).not.toMatch(/^[ \t]+$/m);
+	});
+
+	/**
+	 * Ordinary playable scenes must end decision-ready (unresolved move, no forced cliffhanger, no
+	 * choice list — GM creates options), while explicitly yielding to act-closing scenes,
+	 * epilogues, and Director's Notes.
+	 */
+	it.each(LOCALES)('%s: assembled normal scenes include the decision-ready ending rule and its exceptions', async (locale) => {
+		const heading = locale === 'en' ? '## Scene Endings' : '## 場景結尾';
+		const decisionPhrase = locale === 'en' ? 'decision-ready' : '可供決策的節點';
+		const gmPhrase = locale === 'en' ? 'Game Master' : 'GM';
+		const exceptionPhrase = locale === 'en' ? 'act-closing scene, an epilogue' : '章節收尾場景、尾聲';
+		for (const plotMode of ['guidance', 'phaseEvent'] as const) {
+			const tail = await renderTail({
+				locale,
+				plotMode,
+				currentActPhase: plotMode === 'phaseEvent' ? 'rising-action' : null,
+			});
+			expect(countOccurrences(tail, heading), plotMode).toBe(1);
+			expect(tail, plotMode).toContain(decisionPhrase);
+			expect(tail, plotMode).toContain(gmPhrase);
+			expect(tail, plotMode).toContain(exceptionPhrase);
+		}
+	});
+
+	/**
+	 * Preserves both act-closing finality paths (guidance unconditionally, phaseEvent from
+	 * falling-action onward) and keeps early phase-event scenes free of act-closing rules.
+	 */
+	it.each(LOCALES)('%s: act-closing and epilogue prompts retain closure and no-cliffhanger rules', async (locale) => {
+		const closingRuleSnippet = writerClosingSceneRules().split('\n')[0].trim();
+
+		const guidanceTail = await renderTail({ locale, plotMode: 'guidance' });
+		expect(guidanceTail).toContain('`end-act`');
+		expect(guidanceTail).toContain(closingRuleSnippet);
+
+		const earlyPhaseTail = await renderTail({ locale, plotMode: 'phaseEvent', currentActPhase: 'introduction' });
+		expect(earlyPhaseTail).not.toContain('`end-act`');
+		expect(earlyPhaseTail).not.toContain(closingRuleSnippet);
+
+		for (const endPhase of ['falling-action', 'resolution'] as const) {
+			const latePhaseTail = await renderTail({ locale, plotMode: 'phaseEvent', currentActPhase: endPhase });
+			expect(latePhaseTail, endPhase).toContain('`end-act`');
+			expect(latePhaseTail, endPhase).toContain(closingRuleSnippet);
+		}
+
+		const epilogueTail = await renderTail({ locale, plotMode: 'guidance', epilogueEndingType: 'good' });
+		const epilogueNoCliffhanger =
+			locale === 'en' ? 'Do NOT introduce new conflicts, plot threads, or cliffhangers.' : '請勿引入新的衝突、劇情線索或懸念。';
+		expect(epilogueTail).toContain(epilogueNoCliffhanger);
+		expect(epilogueTail).not.toContain('`end-act`');
+		expect(epilogueTail).not.toContain('`advance-phase`');
 	});
 });
