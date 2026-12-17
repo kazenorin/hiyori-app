@@ -130,7 +130,7 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent', currentAct
 				actPhaseBoundaries: currentActPhase ? [{ phase: 'introduction', sceneNumber: 1 }] : [],
 				lastPlotGeneration: null,
 				actNumber: 1,
-				currentActPhaseLengthEstimate: null,
+				phasePacing: null,
 				currentScene: 8,
 			} as ActLineContext,
 		},

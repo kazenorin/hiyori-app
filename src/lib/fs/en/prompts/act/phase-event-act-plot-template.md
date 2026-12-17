@@ -8,7 +8,7 @@
 
 ### Act Phases
 
-The narrative progresses through five distinct phases. Based on the overall target scene count above, allocate and estimate the number of scenes for each phase to establish clear pacing bounds:
+The narrative progresses through five distinct phases. Based on the overall target scene count above, allocate a soft scene-count reference for each phase. These are pacing heuristics, not quotas or deadlines: a phase may take more or fewer scenes when the story calls for it. Write all five allocations in the existing numbered format, keeping the bracketed estimate on every phase:
 
 1. **Introduction phase [Estimated: X scenes]:** [Establish the setting, main characters, and the central conflict while hinting at what is at stake.]
 2. **Rising-action phase [Estimated: X scenes]:** [Introduce escalating challenges, deepen tensions, and reveal complications that push the characters toward a major turning point.]

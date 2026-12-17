@@ -523,7 +523,7 @@ async function loadActPlotToolContext(params: GenerateActPlotParams): Promise<To
 		actPhaseBoundaries: [],
 		lastPlotGeneration: null,
 		actNumber,
-		currentActPhaseLengthEstimate: null,
+		phasePacing: null,
 		currentScene: null,
 	};
 	return { story, actLine: actLineContext, act };

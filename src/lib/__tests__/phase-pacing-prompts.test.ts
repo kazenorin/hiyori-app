@@ -1,0 +1,394 @@
+import { describe, expect, it, beforeAll } from 'vitest';
+import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { getLocalizedActPhase, sceneCountLabel } from '#lib/definitions/pipeline-prompts.ts';
+import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
+import type { PhasePacing, PhasePacingStatus } from '#lib/ai/act-phase-pacing.ts';
+
+const LOCALES = ['en', 'zh-Hant-HK'] as const;
+type Locale = (typeof LOCALES)[number];
+
+const PROMPTS = import.meta.glob('../fs/*/prompts/*/*.md', {
+	eager: true,
+	query: '?raw',
+	import: 'default',
+}) as Record<string, string>;
+
+type PromptCategory = 'writer' | 'game-master' | 'plot-planner' | 'act';
+
+function prompt(locale: Locale, category: PromptCategory, name: string): string {
+	const key = `../fs/${locale}/prompts/${category}/${name}.md`;
+	const text = PROMPTS[key];
+	if (text === undefined) throw new Error(`bundled prompt not found: ${key}`);
+	return text;
+}
+
+const PHASE_EVENT_WRITER = 'phase-event-writer-extraction-prompt';
+const PHASE_EVENT_GM = 'phase-event-game-master-extraction-prompt';
+const PHASE_EVENT_PLANNER = 'phase-event-plot-planner-prompt';
+const ACT_PLOT_GENERATION_PROMPT = 'phase-event-act-plot-generation-prompt';
+const ACT_PLOT_TEMPLATE = 'phase-event-act-plot-template';
+
+/** Locale-specific evidence that each guidance branch says what the shared policy requires. */
+const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', string[]>> = {
+	en: {
+		shared: ['not a quota or deadline', 'allowed and expected'],
+		within: ["Follow the player's direction", 'No pressure to resolve or advance'],
+		over: ['This alone is not a reason to redirect, rush, or advance the phase'],
+		review: [
+			'overrun alone is not a reason to advance',
+			'identify the last meaningful change in the recent scenes',
+			'meaningful development, new stakes, or lasting change',
+			'do not rush a phase change',
+			'circle a decision or negotiation',
+			'in-fiction events, consequences, opportunities, or choices',
+			'do not force a choice',
+			"invalidate the player's action",
+			'reveal hidden plan details',
+			'advance the phase solely because of the count',
+		],
+		unavailable: ['Do not invent a value or use a default', 'follow ordinary story guidance'],
+	},
+	'zh-Hant-HK': {
+		shared: ['不是配額或期限', '超出分配是允許的，也在預期之內'],
+		within: ['請依循玩家的方向發展', '無需感到壓力去解決或推進階段'],
+		over: ['僅此一點不足以成為改道、催促或推進階段的理由'],
+		review: [
+			'並不是推進或催促轉換階段的理由',
+			'請先指出近期場景中最後一次有意義的改變',
+			'有意義的發展、新的利害關係或持久的改變',
+			'不必急於轉換階段',
+			'反覆圍繞同一個決定或談判',
+			'故事內的事件、後果、機會或選擇',
+			'不要強迫玩家選擇',
+			'否定玩家的行動',
+			'揭露隱藏的計劃細節',
+			'僅因場景數而推進階段',
+		],
+		unavailable: ['請勿自行編造數值或套用預設值', '請依循一般故事指引'],
+	},
+};
+
+const NUMERIC_CASES: PhasePacing[] = [
+	{ phase: 'introduction', referenceScenes: 5, scenesInPhase: 2, overBy: 0, graceScenes: 2, status: 'within' },
+	{ phase: 'rising-action', referenceScenes: 12, scenesInPhase: 13, overBy: 1, graceScenes: 3, status: 'over' },
+	{ phase: 'climax', referenceScenes: 8, scenesInPhase: 12, overBy: 4, graceScenes: 2, status: 'review' },
+];
+
+const UNAVAILABLE_CASES: PhasePacing[] = [
+	{ phase: null, referenceScenes: null, scenesInPhase: null, overBy: null, graceScenes: null, status: 'unavailable' },
+	{ phase: 'climax', referenceScenes: 8, scenesInPhase: null, overBy: null, graceScenes: 2, status: 'unavailable' },
+];
+
+function countOccurrences(haystack: string, needle: string): number {
+	return haystack.split(needle).length - 1;
+}
+
+for (const locale of LOCALES) {
+	describe(`phase pacing prompts (${locale})`, () => {
+		beforeAll(async () => {
+			await loadLocaleStrings(locale);
+		});
+
+		it('adds the shared phasePacing block to the phase-event Writer, GM, and Planner prompts', () => {
+			for (const name of [PHASE_EVENT_WRITER, PHASE_EVENT_GM, PHASE_EVENT_PLANNER]) {
+				const category: PromptCategory =
+					name === PHASE_EVENT_WRITER ? 'writer' : name === PHASE_EVENT_GM ? 'game-master' : 'plot-planner';
+				expect(countOccurrences(prompt(locale, category, name), '{{phasePacing}}'), name).toBe(1);
+			}
+		});
+
+		it('writer no longer carries the estimate/threshold pacing template and advances on content, not count', () => {
+			const writer = prompt(locale, 'writer', PHASE_EVENT_WRITER);
+			for (const placeholder of [
+				'{{currentActPhaseProgress}}',
+				'{{estimatedPhaseLength}}',
+				'{{earlyPhaseThreshold}}',
+				'{{latePhaseThreshold}}',
+			]) {
+				expect(writer, placeholder).not.toContain(placeholder);
+			}
+
+			const removedWording =
+				locale === 'en'
+					? [
+							'Phase Progress & Pacing',
+							'Loose target for phase length',
+							'Early Phase',
+							'Late Phase',
+							'Pacing Guidance',
+							'prioritize phase advancement',
+						]
+					: ['階段進度與節奏', '彈性目標', '階段前期', '階段後期', '節奏指引', '優先考慮推進階段'];
+			for (const wording of removedWording) expect(writer, wording).not.toContain(wording);
+
+			const contentLed =
+				locale === 'en'
+					? ['natural resting point', 'materially diverge', 'The scene count alone is never a reason to advance']
+					: ['自然的暫停點', '實質偏離', '僅憑場景數絕不是推進階段的理由'];
+			for (const snippet of contentLed) expect(writer, snippet).toContain(snippet);
+		});
+
+		it('GM makes the shared review policy take precedence over event steering and keeps real alternatives', () => {
+			const gm = prompt(locale, 'game-master', PHASE_EVENT_GM);
+			const precedence =
+				locale === 'en'
+					? [
+							'When the Phase Pacing status is `review`, its shared policy takes precedence over this event steering',
+							'do not turn every choice toward an event or plan',
+							'keep genuine alternatives available',
+							'never force an option',
+							'Event Steering',
+						]
+					: [
+							'當階段節奏狀態為「需檢視」時，其共享政策優先於這項事件引導',
+							'不要將每個選項都導向事件或計劃',
+							'保留真正可行的替代方案',
+							'絕不強迫玩家選擇任何選項',
+							'事件引導',
+						];
+			for (const snippet of precedence) expect(gm, snippet).toContain(snippet);
+		});
+
+		it('advance-phase description is content-led and explicitly rejects the scene count as a trigger', () => {
+			const phase = (id: 'introduction' | 'rising-action' | 'climax' | 'falling-action' | 'resolution') =>
+				`\`${id}\`: ${getLocalizedActPhase(id)}`;
+			const description = ls('tools.advancePhase.description', {
+				introduction: phase('introduction'),
+				risingAction: phase('rising-action'),
+				climax: phase('climax'),
+				fallingAction: phase('falling-action'),
+				resolution: phase('resolution'),
+			});
+
+			expect(description).not.toMatch(/\{\{\w+\}\}/);
+			expect(description).not.toContain('target number of scenes');
+			expect(description).not.toContain('Primary Trigger');
+			expect(description).not.toContain('**AND**');
+			expect(description).not.toMatch(/\bAND\b/);
+			expect(description).not.toContain('目標場景數量');
+			expect(description).not.toContain('主要觸發條件');
+			expect(description).not.toContain('**且**');
+
+			const contentLed =
+				locale === 'en'
+					? [
+							'at most once per scene',
+							'natural resting point',
+							'core narrative purpose of the current act phase has been established or resolved',
+							"materially diverged from or bypassed the current phase's milestone",
+							'scene count is **not** a trigger',
+							'count alone is never a reason to advance',
+						]
+					: [
+							'最多只能使用一次',
+							'自然的暫停點',
+							'核心敘事目的已確立或解決',
+							'已實質偏離或繞過目前階段的里程碑',
+							'場景數**不是**觸發條件',
+							'僅憑場景數絕不是推進階段的理由',
+						];
+			for (const snippet of contentLed) expect(description, snippet).toContain(snippet);
+		});
+
+		it('advance-phase justification asks for a content-led trigger rather than the retired milestone conditions', () => {
+			const actWithNumber = ls('common.labels.actWithNumber', { actNumber: 1 });
+			const justification = ls('tools.advancePhase.parameters.justification', { actWithNumber });
+			expect(justification).not.toMatch(/\{\{\w+\}\}/);
+			expect(justification).not.toContain('(a)(i)');
+			expect(justification).not.toContain('(b)');
+			expect(justification).not.toContain('milestone condition');
+			expect(justification).not.toContain('里程碑條件');
+
+			const snippets =
+				locale === 'en'
+					? ['content-led trigger', 'natural resting point', 'scene count is not a trigger']
+					: ['以內容為準的觸發條件', '自然的暫停點', '場景數不是觸發條件'];
+			for (const snippet of snippets) expect(justification, snippet).toContain(snippet);
+			expect(justification, 'act label').toContain(actWithNumber);
+		});
+
+		it('Planner preserves active events, scales the slate down, supports off-plan exploration, and forbids a count estimate', () => {
+			const planner = prompt(locale, 'plot-planner', PHASE_EVENT_PLANNER);
+			const guidance =
+				locale === 'en'
+					? [
+							'Continue existing unresolved or active Phase Events',
+							'instead of always producing a fresh slate',
+							'support that direction in your events rather than correcting it',
+							'plan a limited route from what is actually happening back toward the next relevant planned beat',
+							'Do not require a phase advance',
+							'There is no required number of events',
+							'one useful event may be enough',
+							'Avoid opening new long chains',
+							'Always keep at least one useful event and the existing event fields',
+							'Do not add a scene-count estimate to your output',
+							'Scale events to the useful horizon',
+						]
+					: [
+							'延續現有未解決或進行中的階段事件',
+							'而非每次都規劃一批全新事件',
+							'請以事件支持該方向，而不是將它糾正回來',
+							'規劃一條有限的路線，從實際正在發生的事情引回下一個相關的預定節拍',
+							'不要要求推進階段',
+							'事件數量沒有硬性要求',
+							'一個有用的事件便已足夠',
+							'避免開啟新的長連鎖',
+							'務必保留至少一個有用的事件，並沿用現有的事件欄位',
+							'請勿在輸出中加入場景數量估算',
+							'按有用範圍調整事件數量',
+						];
+			for (const snippet of guidance) expect(planner, snippet).toContain(snippet);
+
+			const removedCounts = locale === 'en' ? ['3 to 6', 'between 5 and 10', '## Estimated length'] : ['3 到 6', '5 到 10', '## Estimated length'];
+			for (const wording of removedCounts) expect(planner, wording).not.toContain(wording);
+
+			const formatHeadings =
+				locale === 'en'
+					? [
+							'# Phase Events',
+							'## Standalone Events',
+							'## Chain Events',
+							'## Open Threads',
+							'**Event:**',
+							'**Trigger:**',
+							'**Outcome:**',
+							'**Ending Alignment:**',
+							'**Prerequisite:**',
+						]
+					: [
+							'# 階段事件',
+							'## 獨立事件',
+							'## 連鎖事件',
+							'## 未解線索',
+							'**事件:**',
+							'**觸發條件:**',
+							'**結果:**',
+							'**結局傾向:**',
+							'**前置條件:**',
+						];
+			for (const heading of formatHeadings) expect(planner, heading).toContain(heading);
+		});
+
+		it('Act Plot instructions keep the five bracketed allocations while calling them soft pacing references', () => {
+			const generationPrompt = prompt(locale, 'act', ACT_PLOT_GENERATION_PROMPT);
+			const template = prompt(locale, 'act', ACT_PLOT_TEMPLATE);
+
+			for (const text of [generationPrompt, template]) {
+				expect(text).toContain(locale === 'en' ? 'not quotas or deadlines' : '不是配額或期限');
+				expect(text).not.toMatch(locale === 'en' ? /pacing bounds/i : /明確的故事節奏/);
+			}
+			expect(generationPrompt).toContain(locale === 'en' ? '`[Estimated: 5 scenes]`' : '`[預計: 5 個場景]`');
+
+			const allocationPattern =
+				locale === 'en' ? /^[1-5]\. .*\[Estimated: X scenes\]:/ : /^[1-5]\. .*\[預計: X 個場景\]:/;
+			const allocations = template.split('\n').filter((line) => allocationPattern.test(line));
+			expect(allocations).toHaveLength(5);
+		});
+
+		it('formats null pacing as an empty string', () => {
+			expect(formatPhasePacingSection(null)).toBe('');
+		});
+
+		it('renders the shared heuristic and every fact for within/over/review', () => {
+			for (const pacing of NUMERIC_CASES) {
+				const output = formatPhasePacingSection(pacing);
+				expect(output).toContain(`### ${ls('pipeline.phasePacing.heading')}`);
+				expect(output, pacing.status).toContain(ls('pipeline.phasePacing.guidance.shared'));
+				expect(output, pacing.status).toContain(
+					ls('pipeline.phasePacing.labels.status', {
+						status: ls(`pipeline.phasePacing.statuses.${pacing.status}`),
+					})
+				);
+				expect(output, pacing.status).toContain(
+					ls('pipeline.phasePacing.labels.currentPhase', {
+						phase: getLocalizedActPhase(pacing.phase!),
+					})
+				);
+				expect(output, pacing.status).toContain(
+					ls('pipeline.phasePacing.labels.referenceAllocation', {
+						scenes: sceneCountLabel(pacing.referenceScenes!),
+					})
+				);
+				expect(output, pacing.status).toContain(
+					ls('pipeline.phasePacing.labels.scenesInPhase', {
+						scenes: sceneCountLabel(pacing.scenesInPhase!),
+					})
+				);
+				expect(output, pacing.status).toContain(
+					ls('pipeline.phasePacing.labels.overBy', {
+						scenes: sceneCountLabel(pacing.overBy!),
+					})
+				);
+				expect(output, pacing.status).toContain(
+					ls('pipeline.phasePacing.labels.grace', {
+						scenes: sceneCountLabel(pacing.graceScenes!),
+					})
+				);
+				expect(output, pacing.status).toContain(ls(`pipeline.phasePacing.guidance.${pacing.status}`).trim());
+				expect(output, pacing.status).not.toMatch(/\bnull\b/i);
+			}
+		});
+
+		it('renders unavailable fields without null and still shows the facts that are known', () => {
+			for (const pacing of UNAVAILABLE_CASES) {
+				const output = formatPhasePacingSection(pacing);
+				const unavailable = ls('pipeline.phasePacing.labels.unavailable');
+				expect(output).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
+				expect(output).toContain(ls('pipeline.phasePacing.statuses.unavailable'));
+				expect(output).not.toMatch(/\bnull\b/i);
+
+				if (pacing.phase === null) {
+					expect(output).toContain(ls('pipeline.phasePacing.labels.currentPhase', { phase: unavailable }));
+				} else {
+					expect(output).toContain(
+						ls('pipeline.phasePacing.labels.currentPhase', {
+							phase: getLocalizedActPhase(pacing.phase),
+						})
+					);
+				}
+				if (pacing.referenceScenes === null) {
+					expect(output).toContain(
+						ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: unavailable })
+					);
+				} else {
+					expect(output).toContain(
+						ls('pipeline.phasePacing.labels.referenceAllocation', {
+							scenes: sceneCountLabel(pacing.referenceScenes),
+						})
+					);
+				}
+				if (pacing.scenesInPhase === null) {
+					expect(output).toContain(ls('pipeline.phasePacing.labels.scenesInPhase', { scenes: unavailable }));
+				}
+				if (pacing.overBy === null) {
+					expect(output).toContain(ls('pipeline.phasePacing.labels.overBy', { scenes: unavailable }));
+				}
+				if (pacing.graceScenes === null) {
+					expect(output).toContain(ls('pipeline.phasePacing.labels.grace', { scenes: unavailable }));
+				}
+			}
+		});
+
+		it('each status guidance states its policy in this locale', () => {
+			for (const status of ['within', 'over', 'review', 'unavailable'] as const) {
+				const guidance = ls(`pipeline.phasePacing.guidance.${status}`);
+				expect(guidance, status).not.toBe(`pipeline.phasePacing.guidance.${status}`);
+				expect(guidance.length, status).toBeGreaterThan(0);
+				for (const snippet of POLICY_SNIPPETS[locale][status]) {
+					expect(guidance, `${status}: ${snippet}`).toContain(snippet);
+				}
+			}
+			for (const snippet of POLICY_SNIPPETS[locale].shared) {
+				expect(ls('pipeline.phasePacing.guidance.shared')).toContain(snippet);
+			}
+		});
+
+		it('the formatted review block carries the full shared review policy', () => {
+			const review = NUMERIC_CASES.find((pacing) => pacing.status === 'review')!;
+			const output = formatPhasePacingSection(review);
+			for (const snippet of [...POLICY_SNIPPETS[locale].shared, ...POLICY_SNIPPETS[locale].review]) {
+				expect(output, snippet).toContain(snippet);
+			}
+		});
+	});
+}

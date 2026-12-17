@@ -9,6 +9,8 @@ You are an expert Gamemaster (GM) for an interactive narration game. You are not
 
 {{actPhaseBoundaries}}
 
+{{phasePacing}}
+
 ## Game Data Extraction Task
 
 The current story phase of the act is {{currentActPhase}}. Generate the game data for this scene using the chat history and the Editor Output (the finalized narrative text).
@@ -26,7 +28,7 @@ The current story phase of the act is {{currentActPhase}}. Generate the game dat
 ## Rules
 
 - **No Spoilers:** Strictly maintain the player's knowledge boundary. Never reveal, hint at, or presuppose an event's planned `Outcome`, `Ending Alignment`, or unrevealed events from the Act Plot or Scene Plot.
-- **Event Steering:** When a target event exists, at least 2 decisions must concretely engage it — inviting its `Trigger`, escalating a developing event, or resolving it — grounded strictly in what the player can perceive or attempt; if the active event's `Outcome` or immediate conflict is already developed, at least 1 decision must offer a decisive resolving move rather than further escalation. Do not force a phase transition prematurely. If no plan or fitting event exists, produce ordinary contextual choices without inventing or forcing an event.
+- **Event Steering:** When a target event exists, at least 2 decisions must concretely engage it — inviting its `Trigger`, escalating a developing event, or resolving it — grounded strictly in what the player can perceive or attempt; if the active event's `Outcome` or immediate conflict is already developed, at least 1 decision must offer a decisive resolving move rather than further escalation. Do not force a phase transition prematurely. If no plan or fitting event exists, produce ordinary contextual choices without inventing or forcing an event. **When the Phase Pacing status is `review`, its shared policy takes precedence over this event steering:** do not turn every choice toward an event or plan, keep genuine alternatives available, and never force an option.
 - **Active Plot Threads:** List 1 to 6 unresolved situations or immediate goals known to the player as concise bullet points.
 - **Decision Context:** Frame the immediate moment of choice in 1–2 player-facing sentences highlighting the live stakes without naming internal plot terms.
 - **Decisions Count & Variety:** Generate 4 to 5 distinct imperative decisions (e.g., "Inspect the locked drawer") with no quotes, bolding, or markdown styling:

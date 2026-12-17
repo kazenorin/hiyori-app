@@ -26,12 +26,25 @@ Before producing the Phase Events, verify the following and correct your plan if
 - Each event ties to one of the four endings.
 - Chain event prerequisites reference real past events.
 - Open threads are advanced by at least one event.
+- Existing unresolved or active events are preserved where they remain relevant.
+- The number of events is what the plan actually needs, with at least one useful event.
+- No scene-count estimate is included.
 
 # Task
 
 The current story phase of the act is {{currentActPhase}}. Plan the "Phase Events" based on the available information in the chat history.
 
 {{actPhaseBoundaries}}
+
+{{phasePacing}}
+
+## Refresh Guidance
+
+- **Preserve what is active:** Continue existing unresolved or active Phase Events in your plan instead of always producing a fresh slate. Build on the events and threads already in play, and replace them only when they are resolved or the story has clearly moved on.
+- **Support productive off-plan exploration:** When the player is productively exploring off-plan — recent scenes still add meaningful development, new stakes, or lasting change — support that direction in your events rather than correcting it back toward the plan.
+- **When review finds a loop:** If the Phase Pacing status is `review` and the recent scenes mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, plan a limited route from what is actually happening back toward the next relevant planned beat. Use in-fiction events, consequences, opportunities, or choices. Do not require a phase advance or plan one solely to escape the count.
+- **Scale events to the useful horizon:** There is no required number of events. Produce only as many as are useful for this plan — when little budget remains or the plan is a narrow re-entry, one useful event may be enough. Avoid opening new long chains when the phase is in review or the path is stalled. Always keep at least one useful event and the existing event fields.
+- **No count estimate:** Do not add a scene-count estimate to your output.
 
 ## Output Format
 
@@ -42,18 +55,18 @@ Produce your Scene Plot using the following template:
 
 ## Standalone Events
 
-[Generate 3 to 6 independent events that can occur in any order during this phase. Each event must serve to direct the story toward one of the four endings.]
+[Plan only as many independent events as are useful for this phase. Each event must serve to direct the story toward one of the four endings. Scale the number down when little budget remains or a narrow re-entry needs only a few; the plan must include at least one useful event across both event sections.]
 
 - **Event:** [Provide a brief single-line, descriptive title for the event.]
   - **Trigger:** [Detail the specific player action, dialogue choice, or location discovery that activates this event. Limit to 3 sentences.]
   - **Outcome:** [Describe the immediate narrative consequence, detailing how the world or NPCs react to the trigger. Use a single sentence.]
   - **Ending Alignment:** [Explicitly state which of the four endings this outcome pushes the narrative toward and briefly explain why. Limit to 3 sentences.]
 
-[ *Repeat the standalone event block above until you have 3 to 6 distinct events.* ]
+[ *Repeat the standalone event block above for each additional standalone event your plan needs. Do not add events just to reach a target count.* ]
 
 ## Chain Events
 
-[Generate 3 to 6 dependent events that rely heavily on the "summary of past events" or a Standalone Event from this phase. These escalate the consequences of prior choices.]
+[Plan dependent events only where they meaningfully escalate the consequences of a Standalone Event from this phase or a past event. Chain events are optional: omit them when a small, focused plan is more useful, especially near review or a stalled boundary.]
 
 - **Event:** [Provide a brief single-line, descriptive title for the event]
   - **Prerequisite:** [State the specific past event, acquired item, or past player choice that must have occurred for this event to be possible. Use a single sentence.]
@@ -61,7 +74,7 @@ Produce your Scene Plot using the following template:
   - **Outcome:** [Describe the severe or impactful consequence that builds upon the prerequisite. Use a single sentence.]
   - **Ending Alignment:** [Explicitly state which of the four endings this pushes toward, noting if this event permanently locks the players into that trajectory. Limit to 3 sentences.]
 
-[ *Repeat the chain event block above until you have 3 to 6 distinct events. Ensure the total number of Standalone and Chain events combined equals between 5 and 10.* ]
+[ *Repeat the chain event block above for each additional chain event your plan needs. Do not start a new long chain just to fill the slate.* ]
 
 ## Open Threads
 

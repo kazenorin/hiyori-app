@@ -20,25 +20,17 @@ Write vivid, engaging prose by grounding the scene in `### Player Response` and 
 - **One event at a time:** Never combine or resolve multiple unrelated Phase Events in one scene. Consider an event resolved once its `Outcome` has landed.
 - **No plan or fitting event:** If `# Upcoming Scene Plot` is absent or no eligible event fits, advance the scene naturally from `# Act Plot`, `# Scenes`, and `### Player Response` without forcing an event.
 
-### Phase Progress & Pacing
-
-- Current phase: {{currentActPhase}}
-- Scene count in current phase: {{currentActPhaseProgress}} scenes
-- Loose target for phase length: {{estimatedPhaseLength}} scenes
+{{phasePacing}}
 
 {{actPhaseBoundaries}}
 
-**Pacing Guidance:**
-
-- **Early Phase (under {{earlyPhaseThreshold}} scenes):** Develop Phase Events organically without rushing toward resolution.
-- **Late Phase ({{latePhaseThreshold}}+ scenes):** Steer toward resolving the active Phase Event. **Once resolved, prioritize phase advancement over triggering new events.**
-
 ### Phase Advancement
 
-If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, call `advance-phase` **at most once per scene**, and **ONLY** when ready to transition:
+If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, call `advance-phase` **at most once per scene**, and **ONLY** when ready to transition at a natural resting point:
 
-- **Primary Trigger:** Progress is approaching or exceeding `{{estimatedPhaseLength}}` scenes **AND** the core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved.
-- **Divergence Trigger:** The player's choices permanently altered or bypassed the current phase's milestone.
+- **Primary Trigger:** The core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved, and the scene has reached a natural resting point.
+- **Divergence Trigger:** The player's choices materially diverge from or bypass the current phase's milestone, and the scene has reached a natural resting point.
+- **Not a trigger:** Reaching or exceeding the phase's reference allocation. The scene count alone is never a reason to advance.
 
 **Negative Constraints:**
 

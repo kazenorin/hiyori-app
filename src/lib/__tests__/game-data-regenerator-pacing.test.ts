@@ -1,0 +1,186 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+
+const PHASE_EVENT_GM_PROMPT = 'PHASE EVENT GM\n\n{{currentScene}}\n{{currentActPhase}}\n{{phasePacing}}\n{{actPhaseBoundaries}}';
+const GUIDANCE_GM_PROMPT = 'GUIDANCE GM\n\n{{currentScene}}\n{{phasePacing}}';
+
+vi.mock('#lib/stores/settings.svelte.ts', () => ({
+	getDefaultPlotMode: () => 'phaseEvent',
+	isReviewerEnabled: () => true,
+	isQuickReview: () => false,
+	isPlotPlannerEnabled: () => true,
+	getReevaluationFrequency: () => 5,
+	isMemoryAvailable: () => false,
+	isInventoryAvailable: () => false,
+	isPhraseHighlightingEnabled: () => false,
+}));
+
+vi.mock('#lib/logging/logger.ts', () => ({
+	log: { info: vi.fn(async () => {}), error: vi.fn(async () => {}), warn: vi.fn(async () => {}), debug: vi.fn(async () => {}) },
+	fileLog: vi.fn(async () => {}),
+}));
+
+vi.mock('#lib/ai/tools/tools.ts', () => ({
+	guardToolsForPhase: (tools: unknown) => tools,
+}));
+
+vi.mock('#lib/ai/chat/pipeline-config.ts', () => ({
+	buildPipelineProviderConfigs: () => ({
+		plotPlanner: undefined,
+		writer: undefined,
+		reviewer: undefined,
+		editor: undefined,
+		gameMaster: { model: 'gm-test-model' },
+		summarizer: undefined,
+		minorTaskAgent: undefined,
+	}),
+}));
+
+vi.mock('#lib/ai/chat/pipeline-callbacks.ts', () => ({
+	createOptionalCallbacks: (overrides: Record<string, unknown> = {}) => ({
+		onPhaseStart: () => {},
+		onPhaseStream: () => {},
+		onPhaseRetry: () => {},
+		onPhaseComplete: () => {},
+		onPhaseFailed: () => {},
+		onError: () => {},
+		onAllComplete: () => {},
+		...overrides,
+	}),
+}));
+
+vi.mock('#lib/ai/pipeline/prompt-loader.ts', () => ({
+	loadPrompts: async () => ({
+		generalInstructions: '',
+		mainChatSystemPrompt: '',
+		guidanceGameMasterExtractionPrompt: GUIDANCE_GM_PROMPT,
+		phaseEventGameMasterExtractionPrompt: PHASE_EVENT_GM_PROMPT,
+	}),
+}));
+
+vi.mock('#lib/db/act-lines.ts', () => ({
+	getActPhase: async () => 'rising-action',
+	getActPhaseBoundaries: async () => [
+		{ phase: 'introduction', sceneNumber: 1 },
+		{ phase: 'rising-action', sceneNumber: 6 },
+	],
+}));
+
+vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/ai/pipeline/phase-executor.ts')>();
+	return { ...actual, executeStreamingPhase: vi.fn() };
+});
+
+import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
+import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
+import { runGameMasterRegeneration } from '#lib/ai/game-data-regenerator.ts';
+import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
+import type { PipelineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
+import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
+import type { ActLineMeta, ActPhaseBoundary } from '#lib/db/act-lines.ts';
+import type { Story } from '#lib/db/stories.ts';
+
+const executeStreamingPhaseMock = vi.mocked(executeStreamingPhase);
+
+const BOUNDARIES: ActPhaseBoundary[] = [
+	{ phase: 'introduction', sceneNumber: 1 },
+	{ phase: 'rising-action', sceneNumber: 6 },
+];
+
+const ACT_PLOT = [
+	'# Act Plot',
+	'',
+	'### Act Phases',
+	'',
+	'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
+	'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
+	'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
+	'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
+	'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
+].join('\n');
+
+function makeMetadata(): StreamResultMetadata {
+	return { finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 }, durationMs: 10, models: new Set(['m']) };
+}
+
+function makeContext(plotMode: 'guidance' | 'phaseEvent'): PipelineContext {
+	return {
+		worldContent: '',
+		actPlot: ACT_PLOT,
+		previousActSummaries: [],
+		summarizationPoint: 0,
+		characterProfiles: [],
+		actSummaryAtSP: '',
+		scenesSections: [],
+		plotMode,
+	};
+}
+
+async function regenerateGm(plotMode: 'guidance' | 'phaseEvent'): Promise<string> {
+	let prompt = '';
+	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
+		const messages = params.messages as { content: string }[];
+		prompt = messages[messages.length - 1].content;
+		return {
+			state: {
+				...state,
+				gameMasterOutput: 'Game Master output',
+				gameData: { activePlotThreads: [], decisionContext: null, decisions: ['Hold the gate.'] },
+			} as PipelineState,
+			streamState: { content: '', reasoning: null, variables: null },
+			metadata: makeMetadata(),
+		};
+	});
+
+	const result = await runGameMasterRegeneration({
+		story: { id: 'story-1', name: 'Story' } as Story,
+		actLine: {
+			id: 'line-1',
+			actId: 'act-1',
+			name: 'Main Line',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode,
+		} as ActLineMeta,
+		actNumber: 1,
+		sceneNumber: 21,
+		editorOutput: 'Edited scene text.',
+		context: makeContext(plotMode),
+		abortSignal: new AbortController().signal,
+	});
+
+	expect(result?.decisions).toEqual(['Hold the gate.']);
+	return prompt;
+}
+
+function reviewPacing() {
+	const pacing = resolvePhasePacing(parseActPlotPhaseBudgets(ACT_PLOT), 'rising-action', BOUNDARIES, 21);
+	expect(pacing.status).toBe('review');
+	return pacing;
+}
+
+describe('game-data regeneration phase pacing', () => {
+	beforeEach(async () => {
+		await loadLocaleStrings('en');
+		executeStreamingPhaseMock.mockReset();
+	});
+
+	it('passes the same formatted pacing facts to the regenerated GM prompt', async () => {
+		const prompt = await regenerateGm('phaseEvent');
+		const formatted = formatPhasePacingSection(reviewPacing());
+
+		expect(prompt).toContain('PHASE EVENT GM');
+		expect(prompt).toContain(formatted);
+		expect(prompt).toContain(ls('pipeline.phasePacing.guidance.review').trim());
+		expect(prompt).not.toContain('{{phasePacing}}');
+	});
+
+	it('does not attach pacing facts in guidance mode', async () => {
+		const prompt = await regenerateGm('guidance');
+		const formatted = formatPhasePacingSection(reviewPacing());
+
+		expect(prompt).toContain('GUIDANCE GM');
+		expect(prompt).not.toContain(formatted);
+		expect(prompt).not.toContain('{{phasePacing}}');
+	});
+});

@@ -5,13 +5,14 @@ import type { ToolSet } from 'ai';
 import type { PhaseMetadata, RetryConfig } from '../chat-stream';
 import type { ProviderConfig } from '#lib/stores/settings.svelte.ts';
 import type { ActLineMeta, ActPhaseBoundary } from '#lib/db/act-lines.ts';
+import type { PhasePacing } from '../act-phase-pacing';
 
 export interface ActLineContext extends ActLineMeta {
 	currentActPhase: ActPhase | null;
 	actPhaseBoundaries: ActPhaseBoundary[];
 	lastPlotGeneration: number | null;
 	actNumber: number;
-	currentActPhaseLengthEstimate: number | null;
+	phasePacing: PhasePacing | null;
 	currentScene: number | null;
 }
 

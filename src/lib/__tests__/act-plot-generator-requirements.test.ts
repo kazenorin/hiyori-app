@@ -73,7 +73,7 @@ const actLine = {
 	actPhaseBoundaries: [],
 	lastPlotGeneration: null,
 	actNumber: 1,
-	currentActPhaseLengthEstimate: null,
+	phasePacing: null,
 	currentScene: null,
 } as never;
 

@@ -166,7 +166,7 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 				actPhaseBoundaries: [],
 				lastPlotGeneration: null,
 				actNumber: 1,
-				currentActPhaseLengthEstimate: null,
+				phasePacing: null,
 				currentScene: 8,
 			} as ActLineContext,
 		},

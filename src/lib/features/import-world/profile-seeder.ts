@@ -47,7 +47,7 @@ export async function seedCharacterProfiles(params: SeedProfilesParams): Promise
 		actPhaseBoundaries: [],
 		lastPlotGeneration: null,
 		actNumber: params.actNumber,
-		currentActPhaseLengthEstimate: null,
+		phasePacing: null,
 		currentScene: params.currentScene,
 	};
 

@@ -40,7 +40,7 @@ function createMockContext(): ToolContext {
 			actPhaseBoundaries: [],
 			lastPlotGeneration: null,
 			actNumber: 1,
-			currentActPhaseLengthEstimate: null,
+			phasePacing: null,
 			currentScene: null,
 		},
 		act: {

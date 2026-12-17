@@ -2,6 +2,7 @@ import type { MessageBase } from '#lib/db/messages.ts';
 import type { GameDataFields, NarrativeOverrides, NarrativeVariables } from '../narrative-types';
 import { hasNarrativeOverrides } from '../narrative-types';
 import type { PipelineContext, PlayerContext } from './types';
+import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
 import type { StreamState } from '../chat-callbacks';
 import {
 	formatCharacterProfileAsMessage,
@@ -221,7 +222,8 @@ export function buildPhaseMessages(
 ): MessageBase[] {
 	const scenesMessage =
 		ctx.scenesSections.length > 0 ? (sectionFormat(scenesHeader(), 1) + ctx.scenesSections.join('\n')).trimEnd() : undefined;
-	const upcomingScenePlot = ctx.upcomingScenePlot;
+	const rawUpcomingScenePlot = ctx.upcomingScenePlot;
+	const upcomingScenePlot = hasContent(rawUpcomingScenePlot) ? stripLegacyScenePlotEstimate(rawUpcomingScenePlot) : undefined;
 	const upcomingScenePlotMessage = hasContent(upcomingScenePlot)
 		? (upcomingScenePlotSection(ctx.plotMode) + upcomingScenePlot).trimEnd()
 		: undefined;
