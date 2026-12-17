@@ -70,6 +70,19 @@ vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
 	return { ...actual, executeStreamingPhase: vi.fn() };
 });
 
+const loadLocaleStringsSpy = vi.fn(async (_locale: string, _storyId?: string, _storyName?: string) => {});
+
+vi.mock('#lib/localization/index.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/localization/index.ts')>();
+	return {
+		...actual,
+		loadLocaleStrings: async (locale: string, storyId?: string, storyName?: string) => {
+			loadLocaleStringsSpy(locale, storyId, storyName);
+			return actual.loadLocaleStrings(locale, storyId, storyName);
+		},
+	};
+});
+
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGameMasterRegeneration } from '#lib/ai/game-data-regenerator.ts';
@@ -167,6 +180,7 @@ function reviewPacing() {
 describe('game-data regeneration phase pacing', () => {
 	beforeEach(async () => {
 		await loadLocaleStrings('en');
+		loadLocaleStringsSpy.mockClear();
 		executeStreamingPhaseMock.mockReset();
 	});
 
@@ -174,6 +188,7 @@ describe('game-data regeneration phase pacing', () => {
 		const prompt = await regenerateGm('phaseEvent');
 		const formatted = formatPhasePacingSection(reviewPacing());
 
+		expect(loadLocaleStringsSpy).toHaveBeenCalledWith('en', 'story-1', 'Story');
 		expect(prompt).toContain('PHASE EVENT GM');
 		expect(prompt).toContain(formatted);
 		expect(prompt).toContain(ls('pipeline.phasePacing.guidance.review').trim());

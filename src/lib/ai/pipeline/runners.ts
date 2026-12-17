@@ -22,6 +22,7 @@ import {
 import type { ActPhase, EndingType, GameDataFields, NarrativeOverrides, NarrativeVariables, PlotMode } from '../narrative-types';
 import { getActPhaseIndex } from '../narrative-types';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { shouldRefreshPlanForReview } from '../act-phase-pacing';
 import { sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
 import {
 	writerProvidedSummary,
@@ -306,6 +307,13 @@ export async function runWriterPhase(
 	const directorNotes = ctx.directorNotes;
 	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
 
+	const pacing = ctx.story.actLine.phasePacing;
+	const unavailableLabel = ls('pipeline.phasePacing.labels.unavailable');
+	const legacyProgress = pacing?.scenesInPhase != null ? String(pacing.scenesInPhase) : unavailableLabel;
+	const legacyEstimate = pacing?.referenceScenes != null ? String(pacing.referenceScenes) : unavailableLabel;
+	const legacyEarly = pacing?.referenceScenes != null ? String(Math.max(1, Math.floor(pacing.referenceScenes * 0.3))) : unavailableLabel;
+	const legacyLate = pacing?.referenceScenes != null ? String(Math.max(2, Math.floor(pacing.referenceScenes * 0.7))) : unavailableLabel;
+
 	const applyWriterSubstitutions = (template: string) =>
 		template
 			.replaceAll('{{previousScene}}', String(previousSceneNumber))
@@ -314,7 +322,11 @@ export async function runWriterPhase(
 			.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
 			.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
 			.replaceAll('{{currentActPhase}}', resolveCurrentActPhase(ctx))
-			.replaceAll('{{phasePacing}}', formatPhasePacingSection(ctx.story.actLine.phasePacing));
+			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing))
+			.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
+			.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
+			.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
+			.replaceAll('{{latePhaseThreshold}}', legacyLate);
 
 	const writerTaskPrompt = epilogueEndingType
 		? ctx.prompts.epilogueWriterExtractionPrompt
@@ -549,7 +561,8 @@ export async function runGamePhases(ctx: PipelineRunContext, state: PipelineStat
 		isPlotPlannerEnabled() &&
 		(ctx.story.actLine.plotMode === 'guidance' ||
 			ctx.story.actLine.lastPlotGeneration == null ||
-			ctx.completedScenes - ctx.story.actLine.lastPlotGeneration >= getReevaluationFrequency());
+			ctx.completedScenes - ctx.story.actLine.lastPlotGeneration >= getReevaluationFrequency() ||
+			shouldRefreshPlanForReview(ctx.story.actLine.phasePacing, ctx.completedScenes, ctx.story.actLine.lastPlotGeneration));
 
 	const runPlotPlanner = plotPlannerPending && plotPlannerShouldRun;
 

@@ -10,6 +10,7 @@ import {
 	PHASE_PACING_REVIEW_RATIO,
 	parseActPlotPhaseBudgets,
 	resolvePhasePacing,
+	shouldRefreshPlanForReview,
 } from '#lib/ai/act-phase-pacing.ts';
 import { ACT_PHASE_ORDER, type ActPhase } from '#lib/ai/narrative-types.ts';
 import type { ActPhaseBoundary } from '#lib/db/act-lines.ts';
@@ -173,9 +174,22 @@ describe('parseActPlotPhaseBudgets', () => {
 			expect(parseActPlotPhaseBudgets(legacy)).toBeNull();
 		});
 
-		it('returns null for old prose-only phase allocation text', () => {
-			const oldProse = [
+		it('tolerates an optional trailing phase suffix on budget list labels', () => {
+			const suffix = locale === 'en' ? ' phase' : '階段';
+			const lines = ACT_PHASE_ORDER.map((phase) => `- **${getLocalizedActPhase(phase)}${suffix}:** ${EXPECTED_BUDGETS[phase]}`);
+			const actPlot = [phaseBudgetsHeading(), '', ...lines].join('\n');
+
+			expect(parseActPlotPhaseBudgets(actPlot)).toEqual(EXPECTED_BUDGETS);
+		});
+
+		it('does not fall back to legacy prose when a Phase Budgets heading is present but malformed', () => {
+			const actPlot = [
 				'# Act Plot',
+				'',
+				phaseBudgetsHeading(),
+				'',
+				`- **${getLocalizedActPhase('introduction')}:** 5`,
+				'',
 				'### Act Phases',
 				'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
 				'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
@@ -184,7 +198,38 @@ describe('parseActPlotPhaseBudgets', () => {
 				'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
 			].join('\n');
 
-			expect(parseActPlotPhaseBudgets(oldProse)).toBeNull();
+			expect(parseActPlotPhaseBudgets(actPlot)).toBeNull();
+		});
+
+		it('falls back to legacy prose phase allocations when no Phase Budgets heading exists', () => {
+			const oldProseEn = [
+				'# Act Plot',
+				'### Act Phases',
+				'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
+				'2. **Rising-action phase [12 scenes]:** [Escalation.]',
+				'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
+				'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
+				'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
+			].join('\n');
+
+			expect(parseActPlotPhaseBudgets(oldProseEn)).toEqual(EXPECTED_BUDGETS);
+
+			const oldProseZh = [
+				'# 章節劇情',
+				'### 章節階段',
+				'1. **鋪陳階段 [預計: 5 個場景]:** [建立世界。]',
+				'2. **發展階段 [12 個場景]:** [引入挑戰。]',
+				'3. **高潮階段 [預計: 6 個場景]:** [對峙。]',
+				'4. **收束階段 [預計: 4 個場景]:** [餘波。]',
+				'5. **結局階段 [預計: 3 個場景]:** [收尾。]',
+			].join('\n');
+
+			if (locale === 'zh-Hant-HK') {
+				expect(parseActPlotPhaseBudgets(oldProseZh)).toEqual(EXPECTED_BUDGETS);
+			}
+
+			const rangedProse = oldProseEn.replace('[Estimated: 5 scenes]', '[Estimated: 5-8 scenes]');
+			expect(parseActPlotPhaseBudgets(rangedProse)).toBeNull();
 		});
 
 		it('returns null when the localized Phase Budgets heading is missing', () => {
@@ -254,20 +299,35 @@ describe('resolvePhasePacing', () => {
 		});
 	});
 
-	it('applies the two-scene minimum grace to small reference allocations', () => {
+	it('counts seeded introduction boundaries inclusively from scene 1 and applies the two-scene minimum grace', () => {
 		const smallBoundaries: ActPhaseBoundary[] = [
-			{ phase: 'introduction', sceneNumber: 1 },
-			{ phase: 'rising-action', sceneNumber: 20 },
+			{ phase: 'introduction', sceneNumber: 1, isSeeded: true },
+			{ phase: 'rising-action', sceneNumber: 20, isSeeded: false },
 		];
 
-		expect(resolvePhasePacing(EXPECTED_BUDGETS, 'introduction', smallBoundaries, 7)).toMatchObject({
+		expect(resolvePhasePacing(EXPECTED_BUDGETS, 'introduction', smallBoundaries, 1)).toEqual({
+			phase: 'introduction',
+			referenceScenes: 5,
+			scenesInPhase: 1,
+			overBy: 0,
+			graceScenes: PHASE_PACING_REVIEW_MIN_SCENES,
+			status: 'within',
+		});
+		expect(resolvePhasePacing(EXPECTED_BUDGETS, 'introduction', smallBoundaries, 5)).toMatchObject({
+			referenceScenes: 5,
+			scenesInPhase: 5,
+			overBy: 0,
+			graceScenes: PHASE_PACING_REVIEW_MIN_SCENES,
+			status: 'within',
+		});
+		expect(resolvePhasePacing(EXPECTED_BUDGETS, 'introduction', smallBoundaries, 6)).toMatchObject({
 			referenceScenes: 5,
 			scenesInPhase: 6,
 			overBy: 1,
 			graceScenes: PHASE_PACING_REVIEW_MIN_SCENES,
 			status: 'over',
 		});
-		expect(resolvePhasePacing(EXPECTED_BUDGETS, 'introduction', smallBoundaries, 8)).toEqual({
+		expect(resolvePhasePacing(EXPECTED_BUDGETS, 'introduction', smallBoundaries, 7)).toEqual({
 			phase: 'introduction',
 			referenceScenes: 5,
 			scenesInPhase: 7,
@@ -275,6 +335,15 @@ describe('resolvePhasePacing', () => {
 			graceScenes: 2,
 			status: 'review',
 		});
+	});
+
+	it('differentiates seeded vs non-seeded boundaries at the same sceneNumber', () => {
+		expect(
+			resolvePhasePacing(EXPECTED_BUDGETS, 'rising-action', [{ phase: 'rising-action', sceneNumber: 5, isSeeded: true }], 5)
+		).toMatchObject({ scenesInPhase: 1, status: 'within' });
+		expect(
+			resolvePhasePacing(EXPECTED_BUDGETS, 'rising-action', [{ phase: 'rising-action', sceneNumber: 5, isSeeded: false }], 6)
+		).toMatchObject({ scenesInPhase: 1, status: 'within' });
 	});
 
 	it('treats a missing or invalid budget as unavailable instead of guessing DEFAULT_ESTIMATE', () => {
@@ -340,5 +409,48 @@ describe('resolvePhasePacing', () => {
 			graceScenes: null,
 			status: 'unavailable',
 		});
+	});
+});
+
+describe('shouldRefreshPlanForReview', () => {
+	it('triggers once when entering review if the last plan predates review start', () => {
+		const reviewAtScene20 = {
+			phase: 'rising-action' as const,
+			referenceScenes: 12,
+			scenesInPhase: 15,
+			overBy: 3,
+			graceScenes: 3,
+			status: 'review' as const,
+		};
+		expect(shouldRefreshPlanForReview(reviewAtScene20, 19, 15)).toBe(true);
+		expect(shouldRefreshPlanForReview(reviewAtScene20, 19, 19)).toBe(false);
+
+		const reviewNextTurn = { ...reviewAtScene20, scenesInPhase: 16, overBy: 4 };
+		expect(shouldRefreshPlanForReview(reviewNextTurn, 20, 19)).toBe(false);
+		expect(shouldRefreshPlanForReview(reviewNextTurn, 20, 15)).toBe(true);
+	});
+
+	it('returns false outside review or when lastPlotGeneration is null', () => {
+		expect(
+			shouldRefreshPlanForReview(
+				{ phase: 'rising-action', referenceScenes: 12, scenesInPhase: 14, overBy: 2, graceScenes: 3, status: 'over' },
+				18,
+				15
+			)
+		).toBe(false);
+		expect(
+			shouldRefreshPlanForReview(
+				{ phase: 'rising-action', referenceScenes: 12, scenesInPhase: 12, overBy: 0, graceScenes: 3, status: 'within' },
+				16,
+				5
+			)
+		).toBe(false);
+		expect(
+			shouldRefreshPlanForReview(
+				{ phase: 'rising-action', referenceScenes: 12, scenesInPhase: 15, overBy: 3, graceScenes: 3, status: 'review' },
+				19,
+				null
+			)
+		).toBe(false);
 	});
 });

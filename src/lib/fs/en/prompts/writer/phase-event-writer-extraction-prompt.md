@@ -28,7 +28,7 @@ Write vivid, engaging prose by grounding the scene in `### Player Response` and 
 
 If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, call `advance-phase` **at most once per scene**, and **ONLY** when ready to transition at a natural resting point:
 
-- **Primary Trigger:** The core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved, and the scene has reached a natural resting point.
+- **Primary Trigger:** The core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved, and the scene has reached a natural resting point. When Phase Pacing is `review` and the phase's core conflict or purpose has already been substantially realized across prior scenes, you do not need every secondary beat in `# Act Plot` to play out before advancing at a natural resting point—avoid stalling solely for checklist completeness.
 - **Divergence Trigger:** The player's choices materially diverge from or bypass the current phase's milestone, and the scene has reached a natural resting point.
 - **Not a trigger:** Reaching or exceeding the phase's reference allocation. The scene count alone is never a reason to advance.
 

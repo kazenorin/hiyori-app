@@ -102,7 +102,7 @@ pipeline:
       referenceAllocation: 'Reference allocation from the Act Plot: {{scenes}}'
       scenesInPhase: 'Scenes in this phase: {{scenes}}'
       overBy: 'Over reference by: {{scenes}}'
-      grace: 'Review grace (overrun beyond reference): {{scenes}}'
+      grace: 'Review threshold (overrun that triggers review): {{scenes}}'
       unavailable: unavailable
     statuses:
       unavailable: unavailable
@@ -115,10 +115,10 @@ pipeline:
       over: "The phase is over its reference allocation but still within its review grace. This alone is not a reason to redirect, rush, or advance the phase; follow the player's direction."
       review: |
         The phase is substantially over its reference allocation. The overrun alone is not a reason to advance or rush a phase change.
-        Before judging, identify the last meaningful change in the recent scenes.
+        Before judging, silently identify the last scene that materially changed the stakes, relationships, or situation.
         Then judge the recent scenes:
         - If they still add meaningful development, new stakes, or lasting change, continue the current path and do not rush a phase change.
-        - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, make the relevant planned direction easier to reach through in-fiction events, consequences, opportunities, or choices.
+        - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, gently steer the story back toward the plan in-fiction: have an NPC close an exhausted exchange, introduce an external interruption, consequence, or deadline, or bring an eligible Phase Event's trigger (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path.
         Preserve the player's agency: do not force a choice, invalidate the player's action, reveal hidden plan details, or advance the phase solely because of the count.
       unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow ordinary story guidance.'
   layoutSlots:

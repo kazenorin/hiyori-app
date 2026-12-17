@@ -16,6 +16,8 @@ export type ActLineEventType =
 export interface ActPhaseBoundary {
 	phase: ActPhase;
 	sceneNumber: number;
+	/** True when seeded without a message (`message_id IS NULL`), meaning the phase starts on `sceneNumber` rather than after it. */
+	isSeeded?: boolean;
 }
 
 export interface ActLineEvent {
@@ -398,6 +400,7 @@ export async function getActPhaseBoundaries(actLineId: string): Promise<ActPhase
 		.map((row) => ({
 			phase: row.value as ActPhase,
 			sceneNumber: row.scene_number ?? 1,
+			isSeeded: row.scene_number === null,
 		}));
 }
 

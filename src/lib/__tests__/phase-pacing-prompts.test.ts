@@ -35,11 +35,12 @@ const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', strin
 		over: ['This alone is not a reason to redirect, rush, or advance the phase'],
 		review: [
 			'overrun alone is not a reason to advance',
-			'identify the last meaningful change in the recent scenes',
+			'silently identify the last scene that materially changed the stakes, relationships, or situation',
 			'meaningful development, new stakes, or lasting change',
 			'do not rush a phase change',
 			'circle a decision or negotiation',
-			'in-fiction events, consequences, opportunities, or choices',
+			'gently steer the story back toward the plan in-fiction',
+			'close an exhausted exchange',
 			'do not force a choice',
 			"invalidate the player's action",
 			'reveal hidden plan details',
@@ -53,11 +54,12 @@ const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', strin
 		over: ['僅此一點不足以成為改道、催促或推進階段的理由'],
 		review: [
 			'並不是推進或催促轉換階段的理由',
-			'請先指出近期場景中最後一次有意義的改變',
+			'請先在內心確認近期場景中最後一次實質改變利害關係、人物關係或局勢的場景',
 			'有意義的發展、新的利害關係或持久的改變',
 			'不必急於轉換階段',
 			'反覆圍繞同一個決定或談判',
-			'故事內的事件、後果、機會或選擇',
+			'請在故事內溫和地將情節引回計劃方向',
+			'結束已無進展的對話',
 			'不要強迫玩家選擇',
 			'否定玩家的行動',
 			'揭露隱藏的計劃細節',
@@ -121,27 +123,36 @@ for (const locale of LOCALES) {
 
 			const contentLed =
 				locale === 'en'
-					? ['natural resting point', 'materially diverge', 'The scene count alone is never a reason to advance']
-					: ['自然的暫停點', '實質偏離', '僅憑場景數絕不是推進階段的理由'];
+					? [
+							'natural resting point',
+							'materially diverge',
+							'The scene count alone is never a reason to advance',
+							'avoid stalling solely for checklist completeness',
+						]
+					: ['自然的暫停點', '實質偏離', '僅憑場景數絕不是推進階段的理由', '避免僅為了逐項打勾而停滯不前'];
 			for (const snippet of contentLed) expect(writer, snippet).toContain(snippet);
 		});
 
-		it('GM makes the shared review policy take precedence over event steering and keeps real alternatives', () => {
+		it('GM review rule distinguishes productive off-plan exploration from looping while keeping real alternatives', () => {
 			const gm = prompt(locale, 'game-master', PHASE_EVENT_GM);
 			const precedence =
 				locale === 'en'
 					? [
-							'When the Phase Pacing status is `review`, its shared policy takes precedence over this event steering',
-							'do not turn every choice toward an event or plan',
-							'keep genuine alternatives available',
-							'never force an option',
+							'When the Phase Pacing status is `review`:',
+							'if recent scenes are adding meaningful off-plan development',
+							'keep genuine alternatives open alongside any planned option',
+							'If recent scenes are looping without changing the situation',
+							'prioritize offering 2–3 concrete, appealing choices',
+							'never forcing a choice',
 							'Event Steering',
 						]
 					: [
-							'當階段節奏狀態為「需檢視」時，其共享政策優先於這項事件引導',
-							'不要將每個選項都導向事件或計劃',
+							'當階段節奏狀態為「需檢視」時：',
+							'若近期場景正在計劃外帶來有意義的發展',
 							'保留真正可行的替代方案',
-							'絕不強迫玩家選擇任何選項',
+							'若近期場景正在原地打轉而未改變局勢',
+							'優先提供 2–3 個具體且具吸引力的選項',
+							'絕不強迫玩家選擇',
 							'事件引導',
 						];
 			for (const snippet of precedence) expect(gm, snippet).toContain(snippet);
@@ -205,31 +216,32 @@ for (const locale of LOCALES) {
 			expect(justification, 'act label').toContain(actWithNumber);
 		});
 
-		it('Planner preserves active events, scales the slate down, supports off-plan exploration, and forbids a count estimate', () => {
+		it('Planner preserves active events, keeps a baseline for fresh phases while scaling down in review, supports off-plan exploration, and forbids a count estimate', () => {
 			const planner = prompt(locale, 'plot-planner', PHASE_EVENT_PLANNER);
 			const guidance =
 				locale === 'en'
 					? [
-							'Continue existing unresolved or active Phase Events',
+							'Continue active or still-relevant Phase Events',
 							'instead of always producing a fresh slate',
 							'support that direction in your events rather than correcting it',
 							'plan a limited route from what is actually happening back toward the next relevant planned beat',
 							'Do not require a phase advance',
-							'There is no required number of events',
-							'one useful event may be enough',
-							'Avoid opening new long chains',
+							'typically 3–5 standalone events',
+							'Scale down to 1–2 focused events',
+							'avoid opening new long chains',
 							'Always keep at least one useful event and the existing event fields',
 							'Do not add a scene-count estimate to your output',
 							'Scale events to the useful horizon',
 						]
 					: [
-							'延續現有未解決或進行中的階段事件',
+							'延續現有進行中或仍相關的階段事件',
 							'而非每次都規劃一批全新事件',
+							'富成效地探索計劃外的方向',
 							'請以事件支持該方向，而不是將它糾正回來',
 							'規劃一條有限的路線，從實際正在發生的事情引回下一個相關的預定節拍',
 							'不要要求推進階段',
-							'事件數量沒有硬性要求',
-							'一個有用的事件便已足夠',
+							'通常為 3–5 個獨立事件',
+							'縮減為 1–2 個聚焦的事件',
 							'避免開啟新的長連鎖',
 							'務必保留至少一個有用的事件，並沿用現有的事件欄位',
 							'請勿在輸出中加入場景數量估算',

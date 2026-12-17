@@ -291,7 +291,7 @@ describe('phase pacing runtime wiring', () => {
 	});
 
 	it.each(LOCALES)(
-		'%s: a legacy prose-only Act Plot with allocations but no localized Markdown budget section produces unavailable pacing',
+		'%s: a legacy prose-only Act Plot with single-integer phase allocations falls back to valid pacing',
 		async (locale) => {
 			await loadLocaleStrings(locale);
 			const legacyProse = [
@@ -307,29 +307,23 @@ describe('phase pacing runtime wiring', () => {
 			].join('\n');
 
 			expect(legacyProse).not.toContain(`### ${ls('pipeline.headers.phaseBudgets')}`);
-			expect(parseActPlotPhaseBudgets(legacyProse)).toBeNull();
-			const pacing = resolvePhasePacing(parseActPlotPhaseBudgets(legacyProse), 'rising-action', BOUNDARIES, 21);
+			const budgets = parseActPlotPhaseBudgets(legacyProse);
+			expect(budgets).toEqual(PHASE_BUDGETS);
+			const pacing = resolvePhasePacing(budgets, 'rising-action', BOUNDARIES, 21);
 			expect(pacing).toMatchObject({
 				phase: 'rising-action',
-				referenceScenes: null,
+				referenceScenes: 12,
 				scenesInPhase: 15,
-				overBy: null,
-				graceScenes: null,
-				status: 'unavailable',
+				overBy: 3,
+				graceScenes: 3,
+				status: 'review',
 			});
-
-			const formatted = formatPhasePacingSection(pacing);
-			expect(formatted).toContain(
-				ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: ls('pipeline.phasePacing.labels.unavailable') })
-			);
-			expect(formatted).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
 
 			const captured = await capturePhasePrompts(locale, 'phaseEvent', pacing, 'rising-action');
 			for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
 				const prompt = captured[phase]?.prompt;
 				expect(prompt, phase).toBeDefined();
-				expect(prompt, phase).toContain(formatted);
-				expect(prompt, phase).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
+				expect(prompt, phase).toContain(ls('pipeline.phasePacing.guidance.review').trim());
 			}
 		}
 	);
@@ -361,5 +355,68 @@ describe('phase pacing runtime wiring', () => {
 		expect(
 			planner.buildStateUpdate({ content: '## Standalone Events\n\n- **Event:** A.', reasoning: null, variables: null } as StreamState)
 		).toEqual({ scenePlot: '## Standalone Events\n\n- **Event:** A.' });
+	});
+
+	it('triggers the Plot Planner once when entering review even before reevaluationFrequency elapses', async () => {
+		await loadLocaleStrings('en');
+		const pacing = resolvePhasePacing(PHASE_BUDGETS, 'rising-action', BOUNDARIES, 21);
+		expect(pacing.status).toBe('review');
+		expect(pacing.overBy).toBe(3);
+		expect(pacing.graceScenes).toBe(3);
+
+		executeStreamingPhaseMock.mockImplementation(async (params, state) => {
+			const patch: Partial<PipelineState> =
+				params.phaseName === 'GAME_MASTER'
+					? { gameMasterOutput: 'gm output' }
+					: params.phaseName === 'PLOT_PLANNER'
+						? { scenePlot: 'refreshed review plot' }
+						: {};
+			return {
+				state: { ...state, ...patch } as PipelineState,
+				streamState: { content: '', reasoning: null, variables: null },
+				metadata: makeMetadata(),
+			};
+		});
+
+		const trackPhase: TrackPhase = (_phaseName, result) => result.state;
+
+		const enteringReviewCtx = makeCtx('en', 'phaseEvent', pacing, 'rising-action');
+		enteringReviewCtx.completedScenes = 20;
+		enteringReviewCtx.story.actLine.lastPlotGeneration = 18;
+		const enteringResult = await runGamePhases(enteringReviewCtx, {}, trackPhase);
+		expect(enteringResult.scenePlot).toBe('refreshed review plot');
+		expect(executeStreamingPhaseMock.mock.calls.map(([p]) => p.phaseName)).toContain('PLOT_PLANNER');
+
+		executeStreamingPhaseMock.mockClear();
+
+		const nextScenePacing = resolvePhasePacing(PHASE_BUDGETS, 'rising-action', BOUNDARIES, 22);
+		const nextSceneCtx = makeCtx('en', 'phaseEvent', nextScenePacing, 'rising-action');
+		nextSceneCtx.completedScenes = 21;
+		nextSceneCtx.story.actLine.lastPlotGeneration = 20;
+		const nextResult = await runGamePhases(nextSceneCtx, {}, trackPhase);
+		expect(nextResult.scenePlot).toBe('previous plot');
+		expect(executeStreamingPhaseMock.mock.calls.map(([p]) => p.phaseName)).not.toContain('PLOT_PLANNER');
+	});
+
+	it('substitutes removed legacy Writer placeholders in customized prompts instead of leaking raw tokens', async () => {
+		await loadLocaleStrings('en');
+		const pacing = reviewPacing();
+		let writerPrompt = '';
+		executeStreamingPhaseMock.mockImplementation(async (params, state) => {
+			const messages = params.messages as { content: string }[];
+			writerPrompt = messages[messages.length - 1].content;
+			return {
+				state,
+				streamState: { content: '', reasoning: null, variables: null },
+				metadata: makeMetadata(),
+			};
+		});
+		const ctx = makeCtx('en', 'phaseEvent', pacing, 'rising-action');
+		ctx.prompts.phaseEventWriterExtractionPrompt =
+			'Legacy custom: {{currentActPhaseProgress}} / {{estimatedPhaseLength}} / {{earlyPhaseThreshold}} / {{latePhaseThreshold}}';
+		await runWriterPhase(ctx, {}, (_phaseName, result) => result.state);
+
+		expect(writerPrompt).not.toMatch(/\{\{\w+\}\}/);
+		expect(writerPrompt).toContain('Legacy custom: 15 / 12 / 3 / 8');
 	});
 });

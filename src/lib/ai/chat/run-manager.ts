@@ -446,7 +446,7 @@ async function prepareRun(params: PrepareRunParams): Promise<{ session: Internal
 	}
 
 	await awaitPendingBackgroundPhases(actLineId);
-	await loadLocaleStrings(story.locale);
+	await loadLocaleStrings(story.locale, story.id, story.name);
 	setActiveLocale(story.locale);
 
 	let userMessage: UIMessage | undefined;
