@@ -242,13 +242,13 @@ describe('buildPhaseMessages', () => {
 	});
 	it('strips legacy estimate footers from the Upcoming Scene Plot sent to every phase', () => {
 		const body = '## Standalone Events\n\n- **Event:** Hold the bridge for 3 scenes.\n- **Outcome:** The road stays closed for 12 scenes.';
-		for (const footer of ['## Estimated length\n\n7', '## 預計長度\n\n7']) {
+		for (const heading of ['## Arbitrary heading', '## 任意標題']) {
+			const footer = `${heading}\n\n7`;
 			const msgs = buildPhaseMessages({ ...ctx, upcomingScenePlot: `${body}\n\n${footer}`, plotMode: 'phaseEvent' }, [], 'TASK', '');
 			const joined = msgs.map((m) => m.content).join('\n');
 
 			expect(joined).toContain(body);
-			expect(joined).not.toContain('Estimated length');
-			expect(joined).not.toContain('預計長度');
+			expect(joined).not.toContain(heading);
 		}
 	});
 	it('does not add an estimate footer or default number when the Scene Plot has none', () => {

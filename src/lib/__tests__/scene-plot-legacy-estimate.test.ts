@@ -16,74 +16,67 @@ const BODY = [
 ].join('\n');
 
 describe('stripLegacyScenePlotEstimate', () => {
-	it('removes an English legacy footer without touching the plan body', () => {
-		const result = stripLegacyScenePlotEstimate(`${BODY}\n\n## Estimated length\n\n7`);
+	it('removes a trailing Markdown section with a single-integer body regardless of heading wording', () => {
+		for (const heading of ['## Arbitrary heading', '## 任意標題', '### A completely invented label', '#### Deep notes ##']) {
+			const result = stripLegacyScenePlotEstimate(`${BODY}\n\n${heading}\n\n7`);
 
-		expect(result).toBe(BODY);
-		expect(result).toContain('for 3 scenes');
-		expect(result).toContain('twice in 12 scenes');
+			expect(result, heading).toBe(BODY);
+			expect(result).toContain('for 3 scenes');
+			expect(result).toContain('twice in 12 scenes');
+		}
 	});
 
-	it('removes a zh-Hant-HK legacy footer without touching the plan body', () => {
-		expect(stripLegacyScenePlotEstimate(`${BODY}\n\n## 預計長度\n\n7`)).toBe(BODY);
+	it('allows whitespace around the integer body and trailing blank lines', () => {
+		expect(stripLegacyScenePlotEstimate(`${BODY}\n\n## Whatever\n\n  2  \n\n\n`)).toBe(BODY);
+		expect(stripLegacyScenePlotEstimate(`${BODY}\n\n## Whatever\n7`)).toBe(BODY);
 	});
 
-	it('removes legacy sections from the middle and the start without eating neighboring headings', () => {
-		const following = '## Open Threads\n\n- **Thread:** Keep the door open.';
-		expect(stripLegacyScenePlotEstimate(`${BODY}\n\n## Estimated length\n\n7\n\n${following}`)).toBe(`${BODY}\n\n${following}`);
-		expect(stripLegacyScenePlotEstimate(`## Estimated length\n\n12\n\n${BODY}`)).toBe(BODY);
-	});
-
-	it('removes every repeated legacy section', () => {
-		const repeated = `${BODY}\n\n## Estimated length\n\n7\n\n## 預計長度\n\n9\n\n## Estimated length: 12`;
+	it('removes every repeated trailing numeric section', () => {
+		const repeated = `${BODY}\n\n## First arbitrary heading\n\n7\n\n## 第二個任意標題\n\n9\n\n## Third\n\n12`;
 
 		expect(stripLegacyScenePlotEstimate(repeated)).toBe(BODY);
 	});
 
 	it.each([
-		'## Estimated length: 7',
-		'- **Estimated length:** 7',
-		'- Estimated length: 7',
-		'**Estimated length:** 7',
-		'Estimated length: 7',
-		'## 預計長度: 7',
-		'- **預計長度:** 7',
-		'## Estimated length: about 10-15 scenes',
-		'- **Estimated length:** about 10–15 scenes',
-		'- Estimated length: 5 場景',
-		'## 預計長度: 5 場景',
-	])('removes inline legacy form %s', (footer) => {
-		expect(stripLegacyScenePlotEstimate(`${BODY}\n\n${footer}`)).toBe(BODY);
+		['prose body', `${BODY}\n\n## Arbitrary heading\n\nThis section explains the ending in 9 scenes.`],
+		['nonnumeric body', `${BODY}\n\n## Arbitrary heading\n\nseven`],
+		['numeric body with extra text', `${BODY}\n\n## Arbitrary heading\n\n2 scenes`],
+		['multiple numeric lines', `${BODY}\n\n## Arbitrary heading\n\n7\n9`],
+		['an empty body', `${BODY}\n\n## Arbitrary heading`],
+	])('preserves a trailing heading whose body is not a single plain integer (%s)', (_name, text) => {
+		expect(stripLegacyScenePlotEstimate(text)).toBe(text);
 	});
 
-	it('leaves a plot with no estimate footer byte-identical and adds no default number', () => {
-		expect(stripLegacyScenePlotEstimate(BODY)).toBe(BODY);
+	it('does not remove a plain trailing integer when no Markdown heading introduces it', () => {
+		const text = `${BODY}\n\n7`;
+		expect(stripLegacyScenePlotEstimate(text)).toBe(text);
 	});
 
-	it('leaves prose that merely starts with the label untouched', () => {
-		const prose = '## Estimated length of the siege\n\nThe wall stands for 9 scenes.';
-		expect(stripLegacyScenePlotEstimate(prose)).toBe(prose);
+	it('only removes sections at EOF, leaving earlier numeric sections intact', () => {
+		const text = `${BODY}\n\n## An earlier numeric appendix\n\n4\n\n## Closing thoughts\n\nStill narrative prose.`;
+		expect(stripLegacyScenePlotEstimate(text)).toBe(text);
 	});
 
-	it.each([
-		'## Estimated length of the siege in 9 scenes',
-		'- Estimated length of the expedition: 3 days',
-		'- Estimated length: 3 days',
-		'## Estimated length: 3 scenes of the siege',
-	])('leaves descriptive prose that starts with the label untouched: %s', (line) => {
-		const prose = `${BODY}\n\n${line}`;
-		expect(stripLegacyScenePlotEstimate(prose)).toBe(prose);
-	});
-
-	it('only treats a Markdown heading as the start of a multiline legacy section', () => {
-		for (const label of ['- **Estimated length:**', '**Estimated length:**', 'Estimated length:', '- Estimated length:']) {
-			const prose = `${BODY}\n\n${label}\n\n7`;
-			expect(stripLegacyScenePlotEstimate(prose), label).toBe(prose);
+	it('does not special-case old inline labeled forms or headings that merely mention a label', () => {
+		for (const footer of [
+			'- **Estimated length:** 7',
+			'Estimated length: 7',
+			'## Estimated length: 7',
+			'## 預計長度: 7',
+			'## Estimated length of the siege in 9 scenes',
+			'- Estimated length of the expedition: 3 days',
+		]) {
+			const text = `${BODY}\n\n${footer}`;
+			expect(stripLegacyScenePlotEstimate(text), footer).toBe(text);
 		}
+	});
+
+	it('leaves a plot with no trailing numeric section byte-identical', () => {
+		expect(stripLegacyScenePlotEstimate(BODY)).toBe(BODY);
 	});
 
 	it('handles CRLF line endings', () => {
 		const crlfBody = BODY.replaceAll('\n', '\r\n');
-		expect(stripLegacyScenePlotEstimate(`${crlfBody}\r\n\r\n## Estimated length\r\n\r\n7`)).toBe(crlfBody);
+		expect(stripLegacyScenePlotEstimate(`${crlfBody}\r\n\r\n## Arbitrary heading\r\n\r\n7`)).toBe(crlfBody);
 	});
 });

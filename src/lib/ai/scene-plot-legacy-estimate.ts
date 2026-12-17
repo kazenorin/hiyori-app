@@ -1,49 +1,27 @@
 /**
- * Legacy Scene Plot estimate footer emitted by the removed Planner estimate channel.
- * Matches the labels the old parser read (`Estimated length`, `預計長度`) with optional
- * markdown heading/list/bold wrapping. A multiline section is recognized only when the
- * label line is a Markdown heading; an inline value must be a bare numeric estimate.
+ * The removed Planner estimate channel appended a trailing Markdown section whose body was
+ * only a plain integer (typically `## <heading>\n\n2`). Detect that structure at EOF without
+ * reading the heading text, and leave every other plan section untouched.
  */
-const LEGACY_ESTIMATE_LINE =
-	/^([ \t]*#{1,6}[ \t]+)?(?:[-*+][ \t]+)?(?:\*\*|__)?[ \t]*(?:Estimated length|預計長度)[ \t]*[:：]?[ \t]*(?:\*\*|__)?[ \t]*[:：]?[ \t]*(.*)$/i;
+const ATX_HEADING = /^[ \t]{0,3}#{1,6}[ \t]+\S/;
+const PLAIN_INTEGER = /^\d+$/;
 
-/** A bare estimate such as `42`, `about 10-15 scenes`, or `5 場景` — not descriptive prose. */
-const LEGACY_ESTIMATE_VALUE =
-	/^(?:(?:about|around|roughly|approximately|approx\.?)[ \t]+|[~≈]|約|大約|大约)?[ \t]*\d+(?:[ \t]*[-–—~][ \t]*\d+)?[ \t]*(?:scenes?|(?:個|个)?(?:場景|场景))?[ \t]*[.。]?[ \t]*$/i;
+function trailingEstimateHeadingIndex(lines: string[]): number | null {
+	let bodyIndex = lines.length - 1;
+	while (bodyIndex >= 0 && lines[bodyIndex].trim().length === 0) bodyIndex--;
+	if (bodyIndex < 0 || !PLAIN_INTEGER.test(lines[bodyIndex].trim())) return null;
 
-const HEADING_LINE = /^[ \t]*#{1,6}[ \t]/;
+	let headingIndex = bodyIndex - 1;
+	while (headingIndex >= 0 && lines[headingIndex].trim().length === 0) headingIndex--;
+	if (headingIndex < 0 || !ATX_HEADING.test(lines[headingIndex])) return null;
 
-interface LegacyEstimateRange {
-	index: number;
-	endIndex: number;
-}
-
-function findLegacyEstimateRange(lines: string[]): LegacyEstimateRange | null {
-	for (let index = 0; index < lines.length; index++) {
-		const match = LEGACY_ESTIMATE_LINE.exec(lines[index].replace(/\r$/, ''));
-		if (!match) continue;
-
-		const isHeading = match[1] !== undefined;
-		const trailing = match[2].trim();
-		if (trailing.length > 0) {
-			// Inline forms like `- **Estimated length:** 42` only own their line, and only
-			// when the value is an actual estimate rather than descriptive prose.
-			if (!LEGACY_ESTIMATE_VALUE.test(trailing)) continue;
-			return { index, endIndex: index + 1 };
-		}
-		if (!isHeading) continue;
-
-		let endIndex = index + 1;
-		while (endIndex < lines.length && !HEADING_LINE.test(lines[endIndex].replace(/\r$/, ''))) endIndex++;
-		return { index, endIndex };
-	}
-	return null;
+	return headingIndex;
 }
 
 /**
- * Remove legacy `Estimated length` / `預計長度` sections from a persisted Scene Plot.
- * Sections are removed without reading or emitting their number; prose outside them is
- * returned unchanged. Repeated footers are removed one after another.
+ * Remove trailing Markdown section(s) at EOF whose body is a single plain integer. The
+ * heading text is never inspected, so this is locale-independent and does not recognize
+ * inline labeled forms. Repeated trailing estimate sections are removed one after another.
  */
 export function stripLegacyScenePlotEstimate(scenePlot: string): string {
 	if (!scenePlot) return scenePlot;
@@ -51,11 +29,8 @@ export function stripLegacyScenePlotEstimate(scenePlot: string): string {
 	let prose = scenePlot;
 	for (;;) {
 		const lines = prose.split('\n');
-		const range = findLegacyEstimateRange(lines);
-		if (!range) return prose;
-
-		const before = lines.slice(0, range.index).join('\n').trim();
-		const after = lines.slice(range.endIndex).join('\n').trim();
-		prose = [before, after].filter(Boolean).join('\n\n');
+		const headingIndex = trailingEstimateHeadingIndex(lines);
+		if (headingIndex === null) return prose;
+		prose = lines.slice(0, headingIndex).join('\n').trimEnd();
 	}
 }
