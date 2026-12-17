@@ -34,7 +34,7 @@ import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGamePhases, runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
-import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
+import { getLocalizedActPhase, sceneCountLabel } from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, type PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamState } from '#lib/ai/chat-callbacks.ts';
@@ -278,7 +278,10 @@ describe('phase pacing runtime wiring', () => {
 
 		const unavailable = ls('pipeline.phasePacing.labels.unavailable');
 		const formatted = formatPhasePacingSection(pacing);
-		expect(formatted).toContain(ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: unavailable }));
+		expect(formatted).toContain(ls('pipeline.phasePacing.statuses.unavailable'));
+		expect(formatted).toContain(ls('pipeline.phasePacing.labels.scenesInPhase', { scenes: sceneCountLabel(15) }));
+		expect(formatted).not.toContain(ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: unavailable }));
+		expect(formatted).not.toContain(ls('pipeline.phasePacing.guidance.shared'));
 		expect(formatted).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
 
 		const captured = await capturePhasePrompts(locale, 'phaseEvent', pacing, 'rising-action');

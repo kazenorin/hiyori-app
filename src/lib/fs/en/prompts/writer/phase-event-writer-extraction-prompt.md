@@ -22,19 +22,21 @@ Write vivid, engaging prose by grounding the scene in `### Player Response` and 
 
 {{phasePacing}}
 
+- **When `review` finds a loop:** Gently steer back toward the plan in-fiction — have an NPC close an exhausted exchange, introduce an external interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path.
+
 {{actPhaseBoundaries}}
 
 ### Phase Advancement
 
-If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, call `advance-phase` **at most once per scene**, and **ONLY** when ready to transition at a natural resting point:
+If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, when the `advance-phase` tool is available, call it **at most once per scene**, and **ONLY** when ready to transition at a natural resting point (either Scene {{previousScene}} already concluded the active beat, or this scene will bring it to a natural resting point before the transition takes effect next turn):
 
 - **Primary Trigger:** The core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved, and the scene has reached a natural resting point. When Phase Pacing is `review` and the phase's core conflict or purpose has already been substantially realized across prior scenes, you do not need every secondary beat in `# Act Plot` to play out before advancing at a natural resting point—avoid stalling solely for checklist completeness.
-- **Divergence Trigger:** The player's choices materially diverge from or bypass the current phase's milestone, and the scene has reached a natural resting point.
+- **Divergence Trigger:** The player's choices have already bypassed or resolved the current phase's milestone (rather than merely exploring off-plan within the same phase), and the scene has reached a natural resting point.
 - **Not a trigger:** Reaching or exceeding the phase's reference allocation. The scene count alone is never a reason to advance.
 
 **Negative Constraints:**
 
-- **Do NOT** call `advance-phase` merely because the player wandered off-topic—advance only when actions move the overarching plot forward.
+- **Do NOT** call `advance-phase` merely because the player wandered off-topic or is engaged in productive off-plan exploration whose actions have not bypassed or resolved the current phase's milestone—stay in the current phase and advance only when actions actually cross or resolve the phase boundary and move the overarching plot forward.
 - **Do NOT** call `advance-phase` mid-way through setting up or resolving an active Phase Event; bring the immediate action to a natural resting point first.
 
 Do not use `read-scene` on Scene {{previousScene}} — you already have its full narrative body.

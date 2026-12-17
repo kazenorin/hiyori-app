@@ -40,10 +40,10 @@ The current story phase of the act is {{currentActPhase}}. Plan the "Phase Event
 
 ## Refresh Guidance
 
-- **Preserve what is active:** Continue active or still-relevant Phase Events in your plan instead of always producing a fresh slate. Build on the events and threads already in play, and replace them only when they are resolved or the story has clearly moved on.
-- **Support productive off-plan exploration:** When the player is productively exploring off-plan — recent scenes still add meaningful development, new stakes, or lasting change — support that direction in your events rather than correcting it back toward the plan.
+- **Preserve what is active:** Continue active or still-relevant Phase Events in your plan instead of always producing a fresh slate. Build on the events and threads already in play, and replace them only when they are resolved or the story has clearly moved on (or trim non-active stale beats during a narrow loop re-entry).
+- **Support productive off-plan exploration:** When recent scenes add meaningful development, new stakes, or lasting change off-plan, support that direction in your events rather than pulling back toward the plan; in `Ending Alignment`, note how that arc shifts or defers the Act Plot's ending trajectories.
 - **When review finds a loop:** If the Phase Pacing status is `review` and the recent scenes mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, plan a limited route from what is actually happening back toward the next relevant planned beat. Use in-fiction events, consequences, opportunities, or choices. Do not require a phase advance or plan one solely to escape the count.
-- **Scale events to the useful horizon:** When starting a phase or plenty of budget remains, plan enough distinct events (typically 3–5 standalone events, plus chain events where escalation adds value) to sustain multiple turns between refreshes. Scale down to 1–2 focused events when little budget remains or when `review` calls for a narrow re-entry; avoid opening new long chains when the phase is in review or the path is stalled. Always keep at least one useful event and the existing event fields.
+- **Scale events to the useful horizon:** When starting a phase or when the phase still has substantial room to unfold, plan enough distinct events (typically 3–5 standalone events, plus chain events where escalation adds value) to sustain multiple turns between refreshes. Scale down to 1–2 focused events when the phase is nearing a natural conclusion or when `review` finds a loop requiring a narrow re-entry, and avoid opening new long chains when stalled in a loop. Always keep at least one useful event and all existing event fields.
 - **No count estimate:** Do not add a scene-count estimate to your output.
 
 ## Output Format
@@ -55,18 +55,18 @@ Produce your Scene Plot using the following template:
 
 ## Standalone Events
 
-[Plan enough distinct independent events to sustain the phase (typically 3–5 when starting a phase or plenty of budget remains), each directing the story toward one of the four endings. Scale down to 1–2 focused events when little budget remains or a narrow `review` re-entry needs only a few; the plan must include at least one useful event across both event sections.]
+[Plan enough distinct standalone events for the phase's current horizon (typically 3–5 when starting or with substantial room left; 1–2 focused events when nearing conclusion or during a `review` loop re-entry), each advancing toward one of the four endings, with at least one useful event across both sections.]
 
 - **Event:** [Provide a brief single-line, descriptive title for the event.]
   - **Trigger:** [Detail the specific player action, dialogue choice, or location discovery that activates this event. Limit to 3 sentences.]
   - **Outcome:** [Describe the immediate narrative consequence, detailing how the world or NPCs react to the trigger. Use a single sentence.]
   - **Ending Alignment:** [Explicitly state which of the four endings this outcome pushes the narrative toward and briefly explain why. Limit to 3 sentences.]
 
-[ *Repeat the standalone event block above for each additional standalone event your plan needs. Do not add events just to reach a target count.* ]
+[ *Repeat for each additional standalone event needed; do not pad to reach a count.* ]
 
 ## Chain Events
 
-[Plan dependent events only where they meaningfully escalate the consequences of a Standalone Event from this phase or a past event. Chain events are optional: omit them when a small, focused plan is more useful, especially near review or a stalled boundary.]
+[Optional: add only when escalating a Standalone or past event meaningfully adds value; omit when a focused plan fits better, especially when nearing conclusion, in a `review` loop, or at a stalled juncture.]
 
 - **Event:** [Provide a brief single-line, descriptive title for the event]
   - **Prerequisite:** [State the specific past event, acquired item, or past player choice that must have occurred for this event to be possible. Use a single sentence.]

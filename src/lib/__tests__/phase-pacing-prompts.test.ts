@@ -30,42 +30,48 @@ const ACT_PLOT_TEMPLATE = 'phase-event-act-plot-template';
 /** Locale-specific evidence that each guidance branch says what the shared policy requires. */
 const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', string[]>> = {
 	en: {
-		shared: ['not a quota or deadline', 'allowed and expected'],
-		within: ["Follow the player's direction", 'No pressure to resolve or advance'],
-		over: ['This alone is not a reason to redirect, rush, or advance the phase'],
-		review: [
-			'overrun alone is not a reason to advance',
-			'silently identify the last scene that materially changed the stakes, relationships, or situation',
-			'meaningful development, new stakes, or lasting change',
-			'do not rush a phase change',
-			'circle a decision or negotiation',
-			'gently steer the story back toward the plan in-fiction',
-			'close an exhausted exchange',
-			'do not force a choice',
-			"invalidate the player's action",
-			'reveal hidden plan details',
-			'advance the phase solely because of the count',
+		shared: ['not a quota or deadline', 'Exceeding it is allowed and expected'],
+		within: ["Follow the player's direction", 'No pressure to resolve or wrap up the phase'],
+		over: [
+			'Do not force the player back if the current path is engaging',
+			'keep momentum',
+			'avoid dragging out exhausted exchanges',
+			'let active beats move toward concrete outcomes',
 		],
-		unavailable: ['Do not invent a value or use a default', 'follow ordinary story guidance'],
+		review: [
+			'strictly as a repetition check, not a quota violation',
+			'identify the last scene that materially changed the stakes, relationships, or situation',
+			'meaningful development, new stakes, or lasting change',
+			'without rushing the phase',
+			'circle a decision or negotiation',
+			"gently steer back toward the planned direction using your role's output",
+			'do not force choices',
+			'invalidate player actions',
+			'reveal hidden plan details',
+		],
+		unavailable: ['Do not invent a value or use a default', 'follow the rest of the phase instructions'],
 	},
 	'zh-Hant-HK': {
-		shared: ['不是配額或期限', '超出分配是允許的，也在預期之內'],
-		within: ['請依循玩家的方向發展', '無需感到壓力去解決或推進階段'],
-		over: ['僅此一點不足以成為改道、催促或推進階段的理由'],
-		review: [
-			'並不是推進或催促轉換階段的理由',
-			'請先在內心確認近期場景中最後一次實質改變利害關係、人物關係或局勢的場景',
-			'有意義的發展、新的利害關係或持久的改變',
-			'不必急於轉換階段',
-			'反覆圍繞同一個決定或談判',
-			'請在故事內溫和地將情節引回計劃方向',
-			'結束已無進展的對話',
-			'不要強迫玩家選擇',
-			'否定玩家的行動',
-			'揭露隱藏的計劃細節',
-			'僅因場景數而推進階段',
+		shared: ['不是配額或期限', '超出分配是允許的, 也在預期之內'],
+		within: ['請依循玩家的方向發展', '無需急於解決或收束階段'],
+		over: [
+			'若目前路線仍引人入勝, 請勿強行拉回玩家',
+			'維持敘事節奏',
+			'避免拖長已無進展的對話',
+			'讓進行中的節拍朝具體結果推進',
 		],
-		unavailable: ['請勿自行編造數值或套用預設值', '請依循一般故事指引'],
+		review: [
+			'嚴格視為重複停滯檢查, 而非配額違規',
+			'請先找出最後一個實質改變利害關係、人物關係或局勢的場景',
+			'有意義的發展、新的利害關係或持久的改變',
+			'不必急於收束階段',
+			'反覆圍繞同一個決定或談判',
+			'請透過你所在角色的職責與輸出, 溫和地引回預定方向',
+			'不要強迫選擇',
+			'否定玩家行動',
+			'揭露隱藏的計劃細節',
+		],
+		unavailable: ['請勿自行編造數值或套用預設值', '請依循其餘階段指引'],
 	},
 };
 
@@ -124,12 +130,23 @@ for (const locale of LOCALES) {
 			const contentLed =
 				locale === 'en'
 					? [
+							'When `review` finds a loop:',
+							'close an exhausted exchange',
+							'when the `advance-phase` tool is available',
 							'natural resting point',
-							'materially diverge',
+							"bypassed or resolved the current phase's milestone",
 							'The scene count alone is never a reason to advance',
 							'avoid stalling solely for checklist completeness',
 						]
-					: ['自然的暫停點', '實質偏離', '僅憑場景數絕不是推進階段的理由', '避免僅為了逐項打勾而停滯不前'];
+					: [
+							'當「需檢視」發現原地打轉時:',
+							'結束已無進展的對話',
+							'當 `advance-phase` 工具可用時',
+							'自然的暫停點',
+							'繞過或解決目前階段的里程碑',
+							'僅憑場景數絕不是推進階段的理由',
+							'避免僅為了逐項打勾而停滯不前',
+						];
 			for (const snippet of contentLed) expect(writer, snippet).toContain(snippet);
 		});
 
@@ -140,22 +157,26 @@ for (const locale of LOCALES) {
 					? [
 							'When the Phase Pacing status is `review`:',
 							'if recent scenes are adding meaningful off-plan development',
-							'keep genuine alternatives open alongside any planned option',
+							'overrides the 2-decision target-event minimum',
+							'genuine off-plan alternatives stay open alongside any planned option',
 							'If recent scenes are looping without changing the situation',
 							'prioritize offering 2–3 concrete, appealing choices',
 							'never forcing a choice',
 							'Event Steering',
 						]
 					: [
-							'當階段節奏狀態為「需檢視」時：',
+							'當階段節奏狀態為「需檢視」時:',
 							'若近期場景正在計劃外帶來有意義的發展',
-							'保留真正可行的替代方案',
+							'此原則優先於上方「至少 2 個選項切入目標事件」的要求',
+							'連同預定方向的選項一併保留真正可行的替代方案',
 							'若近期場景正在原地打轉而未改變局勢',
-							'優先提供 2–3 個具體且具吸引力的選項',
+							'優先提供 2–3 個立足於玩家目前能察覺或嘗試範圍的具體且具吸引力的選項',
 							'絕不強迫玩家選擇',
 							'事件引導',
 						];
 			for (const snippet of precedence) expect(gm, snippet).toContain(snippet);
+			expect(gm).not.toContain('Do not force a phase transition prematurely');
+			expect(gm).not.toContain('不可過早強迫轉換故事階段');
 		});
 
 		it('advance-phase description is content-led and explicitly rejects the scene count as a trigger', () => {
@@ -210,44 +231,55 @@ for (const locale of LOCALES) {
 
 			const snippets =
 				locale === 'en'
-					? ['content-led trigger', 'natural resting point', 'scene count is not a trigger']
-					: ['以內容為準的觸發條件', '自然的暫停點', '場景數不是觸發條件'];
+					? ['content-led trigger', 'natural resting point', 'scene count is not a trigger', 'Explain how the trigger is met']
+					: ['以劇情內容為依據的觸發條件', '自然的暫停點', '場景數不是觸發條件', '說明該觸發條件如何成立'];
 			for (const snippet of snippets) expect(justification, snippet).toContain(snippet);
 			expect(justification, 'act label').toContain(actWithNumber);
+
+			const divergenceScore = ls('tools.advancePhase.parameters.playerDivergenceScore');
+			expect(divergenceScore).not.toContain('permanently altered');
+			expect(divergenceScore).not.toContain('永久改變');
+			expect(divergenceScore).toContain(locale === 'en' ? 'materially diverged from or bypassed' : '實質偏離或繞過');
 		});
 
-		it('Planner preserves active events, keeps a baseline for fresh phases while scaling down in review, supports off-plan exploration, and forbids a count estimate', () => {
+		it('Planner preserves active events, scales by narrative state, supports off-plan exploration, and forbids a count estimate', () => {
 			const planner = prompt(locale, 'plot-planner', PHASE_EVENT_PLANNER);
 			const guidance =
 				locale === 'en'
 					? [
 							'Continue active or still-relevant Phase Events',
 							'instead of always producing a fresh slate',
-							'support that direction in your events rather than correcting it',
+							'support that direction in your events rather than pulling back',
 							'plan a limited route from what is actually happening back toward the next relevant planned beat',
 							'Do not require a phase advance',
 							'typically 3–5 standalone events',
 							'Scale down to 1–2 focused events',
 							'avoid opening new long chains',
-							'Always keep at least one useful event and the existing event fields',
+							'Always keep at least one useful event and all existing event fields',
 							'Do not add a scene-count estimate to your output',
 							'Scale events to the useful horizon',
 						]
 					: [
+							'目前階段為收束或結局時',
 							'延續現有進行中或仍相關的階段事件',
 							'而非每次都規劃一批全新事件',
-							'富成效地探索計劃外的方向',
-							'請以事件支持該方向，而不是將它糾正回來',
-							'規劃一條有限的路線，從實際正在發生的事情引回下一個相關的預定節拍',
+							'正有意義地探索計劃外的方向',
+							'請以事件支持該方向, 而非強行拉回原訂計劃',
+							'規劃一條有限的路線, 從實際正在發生的事情引回下一個相關的預定節拍',
 							'不要要求推進階段',
+							'足夠且互不重疊的事件',
 							'通常為 3–5 個獨立事件',
 							'縮減為 1–2 個聚焦的事件',
-							'避免開啟新的長連鎖',
-							'務必保留至少一個有用的事件，並沿用現有的事件欄位',
+							'避免在陷入循環時開啟新的長連鎖',
+							'務必保留至少一個有用的事件, 並沿用所有現有的事件欄位',
 							'請勿在輸出中加入場景數量估算',
 							'按有用範圍調整事件數量',
 						];
 			for (const snippet of guidance) expect(planner, snippet).toContain(snippet);
+			expect(planner).not.toContain('little budget remains');
+			expect(planner).not.toContain('near review');
+			expect(planner).not.toContain('下降行動');
+			expect(planner).not.toContain('所餘預算');
 
 			const removedCounts =
 				locale === 'en' ? ['3 to 6', 'between 5 and 10', '## Estimated length'] : ['3 到 6', '5 到 10', '## Estimated length'];
@@ -348,23 +380,24 @@ for (const locale of LOCALES) {
 
 			const fillInstructions =
 				locale === 'en'
-					? ['positive integer', 'one per phase', 'phase purpose descriptions', 'do not add scene counts']
-					: ['正整數', '每階段一項', '階段目的描述', '不要加入場景數'];
+					? ['digits only', 'positive integer', 'one per phase', 'phase purpose descriptions', 'do not add scene counts']
+					: ['純數字', '正整數', '每階段一項', '階段目的描述', '不要加入場景數'];
 			for (const snippet of fillInstructions) expect(generationPrompt, snippet).toContain(snippet);
+			expect(generationPrompt).not.toMatch(/\blocalized\b/i);
+			expect(generationPrompt).not.toContain('本地化');
 
-			const templateInstructions =
+			const templateDocumentProse =
 				locale === 'en'
-					? [
-							'Replace each X in the budget list above with a positive integer for that phase (one entry per phase)',
-							'Keep the numbered phase purpose descriptions below separate from the budget',
-							'do not add scene counts to them',
-						]
-					: [
-							'請將上方預算清單中的每個 X 替換為該階段的正整數（每個階段一項）',
-							'請將下方編號的階段目的描述與預算分開保留',
-							'不要加入場景數',
-						];
-			for (const snippet of templateInstructions) expect(template, snippet).toContain(snippet);
+					? ['The narrative progresses through five distinct phases', 'soft pacing references, not quotas or deadlines']
+					: ['故事將循序漸進經歷五個不同階段', '上方的階段預算只是軟性的節奏參考, 不是配額或期限'];
+			for (const snippet of templateDocumentProse) expect(template, snippet).toContain(snippet);
+			expect(template).not.toContain('Replace each X');
+			expect(template).not.toContain('替換為該階段的正整數');
+
+			const reviewer = prompt(locale, 'act', 'act-plot-reviewer-prompt');
+			const editor = prompt(locale, 'act', 'act-plot-editor-prompt');
+			expect(reviewer).toContain(locale === 'en' ? 'Phase Budgets' : '階段預算');
+			expect(editor).toContain(locale === 'en' ? 'Phase Budgets' : '階段預算');
 
 			const purposePattern = /^[1-5]\. \*\*.+:\*\* \[.+\]$/;
 			const purposes = template.split('\n').filter((line) => purposePattern.test(line));
@@ -416,10 +449,11 @@ for (const locale of LOCALES) {
 			}
 		});
 
-		it('renders unavailable fields without null and still shows the facts that are known', () => {
+		it('renders unavailable pacing without the shared heuristic or null numeric bullets while keeping known facts', () => {
 			for (const pacing of UNAVAILABLE_CASES) {
 				const output = formatPhasePacingSection(pacing);
 				const unavailable = ls('pipeline.phasePacing.labels.unavailable');
+				expect(output).not.toContain(ls('pipeline.phasePacing.guidance.shared'));
 				expect(output).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
 				expect(output).toContain(ls('pipeline.phasePacing.statuses.unavailable'));
 				expect(output).not.toMatch(/\bnull\b/i);
@@ -434,7 +468,7 @@ for (const locale of LOCALES) {
 					);
 				}
 				if (pacing.referenceScenes === null) {
-					expect(output).toContain(ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: unavailable }));
+					expect(output).not.toContain(ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: unavailable }));
 				} else {
 					expect(output).toContain(
 						ls('pipeline.phasePacing.labels.referenceAllocation', {
@@ -443,13 +477,25 @@ for (const locale of LOCALES) {
 					);
 				}
 				if (pacing.scenesInPhase === null) {
-					expect(output).toContain(ls('pipeline.phasePacing.labels.scenesInPhase', { scenes: unavailable }));
+					expect(output).not.toContain(ls('pipeline.phasePacing.labels.scenesInPhase', { scenes: unavailable }));
+				} else {
+					expect(output).toContain(
+						ls('pipeline.phasePacing.labels.scenesInPhase', {
+							scenes: sceneCountLabel(pacing.scenesInPhase),
+						})
+					);
 				}
 				if (pacing.overBy === null) {
-					expect(output).toContain(ls('pipeline.phasePacing.labels.overBy', { scenes: unavailable }));
+					expect(output).not.toContain(ls('pipeline.phasePacing.labels.overBy', { scenes: unavailable }));
 				}
 				if (pacing.graceScenes === null) {
-					expect(output).toContain(ls('pipeline.phasePacing.labels.grace', { scenes: unavailable }));
+					expect(output).not.toContain(ls('pipeline.phasePacing.labels.grace', { scenes: unavailable }));
+				} else {
+					expect(output).toContain(
+						ls('pipeline.phasePacing.labels.grace', {
+							scenes: sceneCountLabel(pacing.graceScenes),
+						})
+					);
 				}
 			}
 		});

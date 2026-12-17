@@ -101,26 +101,26 @@ pipeline:
       currentPhase: 'Current phase: {{phase}}'
       referenceAllocation: 'Reference allocation from the Act Plot: {{scenes}}'
       scenesInPhase: 'Scenes in this phase: {{scenes}}'
-      overBy: 'Over reference by: {{scenes}}'
-      grace: 'Review threshold (overrun that triggers review): {{scenes}}'
+      overBy: 'Beyond reference: {{scenes}}'
+      grace: 'Review threshold (overrun that triggers check): {{scenes}}'
       unavailable: unavailable
     statuses:
       unavailable: unavailable
       within: within reference
-      over: over reference (within grace)
+      over: beyond reference (within grace)
       review: review
     guidance:
-      shared: 'The phase allocation is a soft pacing heuristic, not a quota or deadline. Overrunning it is allowed and expected.'
-      within: "Follow the player's direction. No pressure to resolve or advance the phase."
-      over: "The phase is over its reference allocation but still within its review grace. This alone is not a reason to redirect, rush, or advance the phase; follow the player's direction."
+      shared: 'The phase allocation is a soft pacing heuristic, not a quota or deadline. Exceeding it is allowed and expected.'
+      within: "Follow the player's direction. No pressure to resolve or wrap up the phase."
+      over: 'The phase is slightly beyond its reference allocation (still within grace). Do not force the player back if the current path is engaging, but keep momentum—avoid dragging out exhausted exchanges or padding minor detours, and let active beats move toward concrete outcomes.'
       review: |
-        The phase is substantially over its reference allocation. The overrun alone is not a reason to advance or rush a phase change.
-        Before judging, silently identify the last scene that materially changed the stakes, relationships, or situation.
+        Overrunning is expected; treat this strictly as a repetition check, not a quota violation.
+        Before judging, identify the last scene that materially changed the stakes, relationships, or situation.
         Then judge the recent scenes:
-        - If they still add meaningful development, new stakes, or lasting change, continue the current path and do not rush a phase change.
-        - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, gently steer the story back toward the plan in-fiction: have an NPC close an exhausted exchange, introduce an external interruption, consequence, or deadline, or bring an eligible Phase Event's trigger (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path.
-        Preserve the player's agency: do not force a choice, invalidate the player's action, reveal hidden plan details, or advance the phase solely because of the count.
-      unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow ordinary story guidance.'
+        - If they still add meaningful development, new stakes, or lasting change, continue the current direction without rushing the phase.
+        - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, gently steer back toward the planned direction using your role's output.
+        Preserve player agency: do not force choices, invalidate player actions, or reveal hidden plan details.
+      unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow the rest of the phase instructions.'
   layoutSlots:
     fullAnalyzeInputs:
       rich: 'Review the provided story material. If an Existing Act Summary is provided, treat it as authoritative over any earlier summary snapshot in the context. If an Upcoming Scene Plot section is present, ignore it — it describes events that have not happened yet.'
@@ -770,7 +770,7 @@ tools:
 
       Can be used at most once per scene. Cannot be used once the story has reached the resolution phase. This tool must be called during reasoning, before any narrative output is written. If any output has already been written, do not call this tool.
 
-      Call this tool **ONLY** at a natural resting point, and only when one of the following conditions is met:
+      Call this tool **ONLY** at a natural resting point (either the previous scene already concluded the active beat, or this scene will bring the immediate action to a natural resting point before the transition takes effect next turn), and only when one of the following conditions is met:
 
       - **Core purpose established or resolved:** The core narrative purpose of the current act phase has been established or resolved.
       - **Material divergence:** The player's choices have materially diverged from or bypassed the current phase's milestone.
@@ -785,15 +785,15 @@ tools:
       currentPhase: 'The current narrative phase the story is in.'
       nextPhase: 'The next narrative phase to advance to.'
       justification: >
-        Before calling this tool, explain which content-led trigger you are invoking — the core purpose of the current phase of {{actWithNumber}} being established or resolved, or the player's choices materially diverging from or bypassing that phase's milestone — and why the scene is at a natural resting point.
+        Before calling this tool, explain which content-led trigger you are invoking — the core purpose of the current phase of {{actWithNumber}} being established or resolved, or the player's choices materially diverging from or bypassing that phase's milestone — and why the scene is at (or will end at) a natural resting point.
         Reference the events of {{actWithNumber}} and the recent scenes.
-        State whether the trigger is met and briefly explain your reasoning.
+        Explain how the trigger is met and briefly explain your reasoning.
         The phase's scene count is not a trigger; do not justify advancement by the count.
       numberOfPhaseEventsElaborated: 'Number of Phase Events elaborated on within the current phase (across all scenes in this phase, not per-scene).'
       narrativeCompletionScore: >
         Rate how clearly the narrative has achieved the core narrative purpose of the current phase on a scale of 0 to 10, where 0 means no progress at all and 10 means fully achieved.
       playerDivergenceScore: >
-        Rate the degree to which the player's choices have permanently altered or bypassed the need for the current phase's milestone on a scale of 0 to 10, where 0 means the player is on-topic and 10 means their actions have permanently bypassed the milestone. Use this path only when the player has forced a premature confrontation or resolved the central conflict early.
+        Rate the degree to which the player's choices have materially diverged from or bypassed the current phase's milestone on a scale of 0 to 10, where 0 means the player is following the planned milestone and 10 means their actions have clearly diverged from or bypassed it (e.g., forcing a premature confrontation, resolving the central conflict early, or steering the act onto a new trajectory).
     messages:
       alreadyAdvanced: 'Phase has already been advanced this scene. It will take effect next turn.'
       success: 'Phase advanced from {{current}} to {{next}}. Takes effect next turn.'

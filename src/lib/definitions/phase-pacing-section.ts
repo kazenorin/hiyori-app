@@ -29,26 +29,29 @@ export function formatPhasePacingSection(pacing: PhasePacing | null): string {
 	if (!pacing) return '';
 
 	const unavailable = ls('pipeline.phasePacing.labels.unavailable');
-	const facts = {
-		phase: pacing.phase ? getLocalizedActPhase(pacing.phase) : unavailable,
-		reference: pacingCount(pacing.referenceScenes),
-		scenes: pacingCount(pacing.scenesInPhase),
-		overBy: pacingCount(pacing.overBy),
-		grace: pacingCount(pacing.graceScenes),
-	};
+	const isUnavailable = pacing.status === 'unavailable';
+	const phase = pacing.phase ? getLocalizedActPhase(pacing.phase) : unavailable;
 
-	return [
-		`### ${ls('pipeline.phasePacing.heading')}`,
-		'',
-		ls('pipeline.phasePacing.guidance.shared'),
-		'',
+	const numericFields: Array<[string, number | null]> = [
+		['pipeline.phasePacing.labels.referenceAllocation', pacing.referenceScenes],
+		['pipeline.phasePacing.labels.scenesInPhase', pacing.scenesInPhase],
+		['pipeline.phasePacing.labels.overBy', pacing.overBy],
+		['pipeline.phasePacing.labels.grace', pacing.graceScenes],
+	];
+
+	const bullets = [
 		`- ${ls('pipeline.phasePacing.labels.status', { status: ls(STATUS_KEYS[pacing.status]) })}`,
-		`- ${ls('pipeline.phasePacing.labels.currentPhase', { phase: facts.phase })}`,
-		`- ${ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: facts.reference })}`,
-		`- ${ls('pipeline.phasePacing.labels.scenesInPhase', { scenes: facts.scenes })}`,
-		`- ${ls('pipeline.phasePacing.labels.overBy', { scenes: facts.overBy })}`,
-		`- ${ls('pipeline.phasePacing.labels.grace', { scenes: facts.grace })}`,
-		'',
-		ls(GUIDANCE_KEYS[pacing.status]).trim(),
-	].join('\n');
+		`- ${ls('pipeline.phasePacing.labels.currentPhase', { phase })}`,
+		...numericFields
+			.filter(([, value]) => !isUnavailable || value !== null)
+			.map(([key, value]) => `- ${ls(key, { scenes: pacingCount(value) })}`),
+	];
+
+	const lines = [`### ${ls('pipeline.phasePacing.heading')}`, ''];
+	if (!isUnavailable) {
+		lines.push(ls('pipeline.phasePacing.guidance.shared'), '');
+	}
+	lines.push(...bullets, '', ls(GUIDANCE_KEYS[pacing.status]).trim());
+
+	return lines.join('\n');
 }

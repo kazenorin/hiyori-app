@@ -17,7 +17,7 @@ Your task is to check the provided Act Plot document from the Writer Output agai
 
 ## Review Rules
 
-- **Rule 1 (Structural Completeness):** Flag missing or incomplete sections. The Act Plot must include: Story Structure, Premise, Major Events, each Ending, Storytelling Style, and Presentation Notes.
+- **Rule 1 (Structural Completeness):** Flag missing or incomplete sections. The Act Plot must include: Story Structure, Premise, Major Events, each Ending, Storytelling Style, and Presentation Notes. If a Phase Budgets section is present, verify it keeps its heading, all five phase labels, and bare positive integers (no units, ranges, parenthetical notes, or extra Total row); do not require it when absent.
 - **Rule 2 (Ending Quality):** Flag endings that are unearned, arbitrary, or lack clear conditions. Each ending needs identifiable choice conditions.
 - **Rule 3 (Escalation):** Flag major events that do not escalate naturally. Each climactic event should raise stakes or change the story direction. Flag events that feel flat, repetitive, or anticlimactic.
 - **Rule 4 (Tone Match):** Flag elements that clash with the world's established tone and themes.

@@ -16,7 +16,7 @@
 
 ### Act Phases
 
-The narrative progresses through five distinct phases. Replace each X in the budget list above with a positive integer for that phase (one entry per phase); these are soft pacing references, not quotas or deadlines: a phase may take more or fewer scenes when the story calls for it. Keep the numbered phase purpose descriptions below separate from the budget, and do not add scene counts to them:
+The narrative progresses through five distinct phases (the budget numbers above are soft pacing references, not quotas or deadlines; a phase may take more or fewer scenes when the story calls for it):
 
 1. **Introduction phase:** [Establish the setting, main characters, and the central conflict while hinting at what is at stake.]
 2. **Rising-action phase:** [Introduce escalating challenges, deepen tensions, and reveal complications that push the characters toward a major turning point.]
