@@ -15,44 +15,42 @@ export interface PhasePacing {
 	status: PhasePacingStatus;
 }
 
-const ACT_PHASES_HEADING =
-	/^[ \t]*#{1,6}[ \t]+(?:Act[ \t]+Phases|章節階段)[ \t]*(?:[:：][ \t]*)?(?:\([^()\n]{1,40}\)|（[^（）\n]{1,40}）)?[ \t]*(?:[:：][ \t]*)?#*[ \t]*$/i;
-const MARKDOWN_HEADING = /^[ \t]*#{1,6}[ \t]+\S/;
-const PHASE_ALLOCATION_LINE = /^\s*(?:\d+[.)]|[-*+])[ \t]+.*?\[\s*(?:[^[\]\d:：\n]{1,32}[:：]\s*)?(\d+)\s*(?:scenes?|(?:個)?場景)\s*\]/i;
+const BUDGET_BLOCK_MARKER = /<!--[ \t]*act-phase-budgets(?![A-Za-z0-9_-])/g;
 
 /**
- * Read the five phase allocations from numbered or bulleted lines in the Act Phases section, such as
- * `1. **Introduction phase [Estimated: 5 scenes]:** ...`, `2. **Rising-action phase [12 scenes]: ...**`,
- * or `1. **鋪陳階段 [預計: 5 個場景]:** ...`. Scanning starts at the `### Act Phases` /
- * `### 章節階段` heading and stops at the next Markdown heading of any level. Returns null unless
- * exactly five positive integers appear there in phase order; anything else is unreadable.
+ * Read the five ActPhase allocations from the locale-independent `act-phase-budgets` HTML comment.
+ * The comment's first line starts with `<!-- act-phase-budgets`; its body must be exactly one JSON
+ * object followed by `-->`. Returns null unless there is exactly one block and its object has
+ * exactly the five ActPhase keys, each with a safe positive integer value.
  */
 export function parseActPlotPhaseBudgets(actPlot: string | null | undefined): Record<ActPhase, number> | null {
 	if (!actPlot) return null;
 
-	const allocations: number[] = [];
-	let inActPhases = false;
-	for (const line of actPlot.split(/\r?\n/)) {
-		if (!inActPhases) {
-			if (ACT_PHASES_HEADING.test(line)) inActPhases = true;
-			continue;
-		}
+	const markerMatches = [...actPlot.matchAll(BUDGET_BLOCK_MARKER)];
+	if (markerMatches.length !== 1) return null;
 
-		if (MARKDOWN_HEADING.test(line)) break;
+	const markerMatch = markerMatches[0];
+	const bodyStart = (markerMatch.index ?? 0) + markerMatch[0].length;
+	const bodyEnd = actPlot.indexOf('-->', bodyStart);
+	if (bodyEnd === -1) return null;
 
-		const match = PHASE_ALLOCATION_LINE.exec(line);
-		if (!match) continue;
-
-		const scenes = Number(match[1]);
-		if (!Number.isSafeInteger(scenes) || scenes <= 0) return null;
-		allocations.push(scenes);
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(actPlot.slice(bodyStart, bodyEnd).trim());
+	} catch {
+		return null;
 	}
 
-	if (!inActPhases || allocations.length !== ACT_PHASE_ORDER.length) return null;
+	if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
+	const record = parsed as Record<string, unknown>;
+	if (Object.keys(record).length !== ACT_PHASE_ORDER.length) return null;
 
 	const budgets = {} as Record<ActPhase, number>;
-	for (const [index, phase] of ACT_PHASE_ORDER.entries()) {
-		budgets[phase] = allocations[index];
+	for (const phase of ACT_PHASE_ORDER) {
+		if (!Object.prototype.hasOwnProperty.call(record, phase)) return null;
+		const value = record[phase];
+		if (typeof value !== 'number' || !isPositiveInteger(value)) return null;
+		budgets[phase] = value;
 	}
 	return budgets;
 }

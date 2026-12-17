@@ -8,6 +8,12 @@
 
 ### Act Phases
 
+The block below is required machine-readable data. It is not translated: keep the `act-phase-budgets` marker, the comment delimiters, the JSON keys, and their order exactly as shown. Replace each `X` with the same positive integer you write for that phase in the numbered list below. The block must appear exactly once. Keep the five numbered prose allocations below for human readability.
+
+<!-- act-phase-budgets
+{"introduction": X, "rising-action": X, "climax": X, "falling-action": X, "resolution": X}
+-->
+
 The narrative progresses through five distinct phases. Based on the overall target scene count above, allocate a soft scene-count reference for each phase. These are pacing heuristics, not quotas or deadlines: a phase may take more or fewer scenes when the story calls for it. Write all five allocations in the existing numbered format, keeping the bracketed estimate on every phase:
 
 1. **Introduction phase [Estimated: X scenes]:** [Establish the setting, main characters, and the central conflict while hinting at what is at stake.]

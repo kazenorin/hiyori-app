@@ -90,13 +90,9 @@ const BOUNDARIES: ActPhaseBoundary[] = [
 const ACT_PLOT = [
 	'# Act Plot',
 	'',
-	'### Act Phases',
-	'',
-	'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
-	'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
-	'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
-	'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
-	'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
+	'<!-- act-phase-budgets',
+	'{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3}',
+	'-->',
 ].join('\n');
 
 function makeMetadata(): StreamResultMetadata {

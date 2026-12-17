@@ -27,6 +27,11 @@ const PHASE_EVENT_GM = 'phase-event-game-master-extraction-prompt';
 const PHASE_EVENT_PLANNER = 'phase-event-plot-planner-prompt';
 const ACT_PLOT_GENERATION_PROMPT = 'phase-event-act-plot-generation-prompt';
 const ACT_PLOT_TEMPLATE = 'phase-event-act-plot-template';
+const ACT_PHASE_BUDGET_BLOCK = [
+	'<!-- act-phase-budgets',
+	'{"introduction": X, "rising-action": X, "climax": X, "falling-action": X, "resolution": X}',
+	'-->',
+].join('\n');
 
 /** Locale-specific evidence that each guidance branch says what the shared policy requires. */
 const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', string[]>> = {
@@ -91,8 +96,7 @@ for (const locale of LOCALES) {
 
 		it('adds the shared phasePacing block to the phase-event Writer, GM, and Planner prompts', () => {
 			for (const name of [PHASE_EVENT_WRITER, PHASE_EVENT_GM, PHASE_EVENT_PLANNER]) {
-				const category: PromptCategory =
-					name === PHASE_EVENT_WRITER ? 'writer' : name === PHASE_EVENT_GM ? 'game-master' : 'plot-planner';
+				const category: PromptCategory = name === PHASE_EVENT_WRITER ? 'writer' : name === PHASE_EVENT_GM ? 'game-master' : 'plot-planner';
 				expect(countOccurrences(prompt(locale, category, name), '{{phasePacing}}'), name).toBe(1);
 			}
 		});
@@ -239,7 +243,8 @@ for (const locale of LOCALES) {
 						];
 			for (const snippet of guidance) expect(planner, snippet).toContain(snippet);
 
-			const removedCounts = locale === 'en' ? ['3 to 6', 'between 5 and 10', '## Estimated length'] : ['3 到 6', '5 到 10', '## Estimated length'];
+			const removedCounts =
+				locale === 'en' ? ['3 to 6', 'between 5 and 10', '## Estimated length'] : ['3 到 6', '5 到 10', '## Estimated length'];
 			for (const wording of removedCounts) expect(planner, wording).not.toContain(wording);
 
 			const formatHeadings =
@@ -269,18 +274,45 @@ for (const locale of LOCALES) {
 			for (const heading of formatHeadings) expect(planner, heading).toContain(heading);
 		});
 
-		it('Act Plot instructions keep the five bracketed allocations while calling them soft pacing references', () => {
+		it('Act Plot instructions require one locale-independent phase-budget block matching the five prose allocations', () => {
 			const generationPrompt = prompt(locale, 'act', ACT_PLOT_GENERATION_PROMPT);
 			const template = prompt(locale, 'act', ACT_PLOT_TEMPLATE);
+
+			for (const [name, text] of [
+				['generation prompt', generationPrompt],
+				['template', template],
+			] as const) {
+				expect(text, name).toContain(ACT_PHASE_BUDGET_BLOCK);
+				expect(countOccurrences(text, '<!-- act-phase-budgets'), name).toBe(1);
+				expect(text, name).toContain(locale === 'en' ? 'not translated' : '不會被翻譯');
+				expect(text, name).toContain(locale === 'en' ? 'exactly as shown' : '原樣保留');
+				expect(text, name).toMatch(locale === 'en' ? /same positive integer/i : /相同正整數/);
+				expect(text, name).toMatch(locale === 'en' ? /exactly once/i : /恰好出現一次/);
+				expect(text, name).toContain(locale === 'en' ? 'human readability' : '人類閱讀');
+				// Keep the protocol's X placeholders rather than a fully filled, copyable numeric example.
+				expect(text, name).not.toMatch(/"introduction"\s*:\s*\d/);
+			}
+
+			// The same locale-independent protocol (marker, keys, order, X placeholders) appears in both locales.
+			expect(generationPrompt).toContain('<!-- act-phase-budgets\n{"introduction": X, "rising-action": X');
+			expect(template).toContain('<!-- act-phase-budgets\n{"introduction": X, "rising-action": X');
+
+			const blockAt = template.indexOf(ACT_PHASE_BUDGET_BLOCK);
+			const storyHeading = template.indexOf(locale === 'en' ? '## Story Structure' : '## 故事結構');
+			const phasesHeading = template.indexOf(locale === 'en' ? '### Act Phases' : '### 章節階段');
+			const firstPhaseLine = template.search(/^1\. /m);
+			expect(storyHeading).toBeGreaterThanOrEqual(0);
+			expect(phasesHeading).toBeGreaterThan(storyHeading);
+			expect(blockAt).toBeGreaterThan(phasesHeading);
+			expect(blockAt).toBeLessThan(firstPhaseLine);
 
 			for (const text of [generationPrompt, template]) {
 				expect(text).toContain(locale === 'en' ? 'not quotas or deadlines' : '不是配額或期限');
 				expect(text).not.toMatch(locale === 'en' ? /pacing bounds/i : /明確的故事節奏/);
 			}
-			expect(generationPrompt).toContain(locale === 'en' ? '`[Estimated: 5 scenes]`' : '`[預計: 5 個場景]`');
+			expect(generationPrompt).toContain(locale === 'en' ? '`[Estimated: X scenes]`' : '`[預計: X 個場景]`');
 
-			const allocationPattern =
-				locale === 'en' ? /^[1-5]\. .*\[Estimated: X scenes\]:/ : /^[1-5]\. .*\[預計: X 個場景\]:/;
+			const allocationPattern = locale === 'en' ? /^[1-5]\. .*\[Estimated: X scenes\]:/ : /^[1-5]\. .*\[預計: X 個場景\]:/;
 			const allocations = template.split('\n').filter((line) => allocationPattern.test(line));
 			expect(allocations).toHaveLength(5);
 		});
@@ -347,9 +379,7 @@ for (const locale of LOCALES) {
 					);
 				}
 				if (pacing.referenceScenes === null) {
-					expect(output).toContain(
-						ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: unavailable })
-					);
+					expect(output).toContain(ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: unavailable }));
 				} else {
 					expect(output).toContain(
 						ls('pipeline.phasePacing.labels.referenceAllocation', {

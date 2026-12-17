@@ -13,215 +13,166 @@ function budgetsFrom(counts: number[]): Record<ActPhase, number> {
 }
 
 const EXPECTED_BUDGETS = budgetsFrom([5, 12, 6, 4, 3]);
+const BUDGET_JSON = '{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3}';
 
-const EN_TEMPLATE_LINES = [
-	'1. **Introduction phase [Estimated: 5 scenes]:** [Establish the setting, main characters, and the central conflict while hinting at what is at stake.]',
-	'2. **Rising-action phase [Estimated: 12 scenes]:** [Introduce escalating challenges, deepen tensions, and reveal complications that push the characters toward a major turning point.]',
-	'3. **Climax phase [Estimated: 6 scenes]:** [Present the story’s most intense moment, where the main conflict reaches a decisive confrontation or critical choice.]',
-	'4. **Falling-action phase [Estimated: 4 scenes]:** [Show the immediate consequences of the climax as tension begins to settle and the aftermath unfolds.]',
-	'5. **Resolution phase [Estimated: 3 scenes]:** [Tie up remaining loose ends, clarify the final state of the world and characters, and provide a sense of closure.]',
-];
-
-const OBSERVED_MODEL_LINES = [
-	'1. **Introduction phase [5 scenes]: Scenes 1–5**',
-	'2. **Rising-action phase [12 scenes]: Scenes 6–17**',
-	'3. **Climax phase [6 scenes]: Scenes 18–23**',
-	'4. **Falling-action phase [4 scenes]: Scenes 24–27**',
-	'5. **Resolution phase [3 scenes]: Scenes 28–30**',
-];
-
-const ZH_TEMPLATE_LINES = [
-	'1. **鋪陳階段 [預計: 5 個場景]:** [建立世界、主要角色和核心衝突，同時暗示利害關係。]',
-	'2. **發展階段 [預計: 12 個場景]:** [引入逐步升級的挑戰，加深張力，揭示將角色推向重大轉折點的複雜情況。]',
-	'3. **高潮階段 [預計: 6 個場景]:** [呈現故事最緊張的時刻，核心衝突達到決定性對峙或關鍵抉擇。]',
-	'4. **收束階段 [預計: 4 個場景]:** [展現高潮的直接後果，隨著張力開始平息，餘波隨之展開。]',
-	'5. **結局階段 [預計: 3 個場景]:** [收合剩餘的伏筆，釐清世界和角色的最終狀態，並提供收束感。]',
-];
-
-function withActPhasesSection(lines: string[], heading = '### Act Phases'): string {
-	return ['# Act Plot', '', heading, '', ...lines].join('\n');
+function budgetBlock(body: string = BUDGET_JSON, opening: string = '<!-- act-phase-budgets'): string {
+	return [opening, body, '-->'].join('\n');
 }
 
 describe('parseActPlotPhaseBudgets', () => {
-	it('reads the five numbered EN template allocations without picking up other counts', () => {
+	it('reads the five budgets from the structured HTML comment block', () => {
 		const actPlot = [
 			'# Act Plot',
 			'',
 			'## Story Structure',
 			'',
-			'- **Target Scenes:** [35-50 scenes recommended]',
-			'- **Target Word Count per Scene:** [400-500 words]',
-			'- **Estimated Total Words:** [14,000-25,000 words]',
+			'Some story prose that mentions 99 scenes and five phases.',
 			'',
-			'### Act Phases',
+			'<!-- a normal note about the story -->',
 			'',
-			...EN_TEMPLATE_LINES,
+			'<!-- act-phase-budgets',
+			BUDGET_JSON,
+			'-->',
+			'',
+			'## Premise',
+			'',
+			'Unrelated text.',
 		].join('\n');
 
 		expect(parseActPlotPhaseBudgets(actPlot)).toEqual(EXPECTED_BUDGETS);
 	});
 
-	it('ignores a plain target-scenes line and other allocation-like lines outside the section', () => {
+	it('accepts the documented block without any surrounding prose', () => {
+		expect(parseActPlotPhaseBudgets(budgetBlock())).toEqual(EXPECTED_BUDGETS);
+	});
+
+	it('tolerates whitespace around the comment, marker, JSON, and closing delimiter', () => {
+		const actPlot = [
+			'    <!--   act-phase-budgets   ',
+			'',
+			'  {',
+			'    "resolution": 3,',
+			'    "introduction": 5,',
+			'    "climax": 6,',
+			'    "falling-action": 4,',
+			'    "rising-action": 12',
+			'  }',
+			'',
+			'   -->  ',
+		].join('\n');
+
+		expect(parseActPlotPhaseBudgets(actPlot)).toEqual(EXPECTED_BUDGETS);
+		expect(parseActPlotPhaseBudgets(`<!-- act-phase-budgets ${BUDGET_JSON} -->`)).toEqual(EXPECTED_BUDGETS);
+	});
+
+	it('uses the block rather than old-style prose allocations elsewhere in the Act Plot', () => {
 		const actPlot = [
 			'# Act Plot',
 			'',
-			'## Story Structure',
-			'',
-			'- **Target Scenes:** [30 scenes]',
-			'1. **Prelude note [9 scenes]:** [Not a phase allocation.]',
-			'',
 			'### Act Phases',
 			'',
-			...EN_TEMPLATE_LINES,
+			'1. **Introduction phase [Estimated: 50 scenes]:** [Opening.]',
+			'2. **Rising-action phase [Estimated: 99 scenes]:** [Escalation.]',
+			'3. **Climax phase [Estimated: 77 scenes]:** [Confrontation.]',
+			'4. **Falling-action phase [Estimated: 33 scenes]:** [Aftermath.]',
+			'5. **Resolution phase [Estimated: 11 scenes]:** [Closing.]',
+			'',
+			budgetBlock(),
 		].join('\n');
 
 		expect(parseActPlotPhaseBudgets(actPlot)).toEqual(EXPECTED_BUDGETS);
 	});
 
-	it.each([
-		['same-level', '### Story Notes'],
-		['same-level with leading spaces', '   ### Story Notes'],
-		['higher-level', '## Premise'],
-		['lower-level', '#### Pacing notes'],
-	])('stops scanning at a %s heading after the Act Phases section', (_level, heading) => {
-		const actPlot = [
-			'# Act Plot',
-			'',
-			'### Act Phases',
-			'',
-			...EN_TEMPLATE_LINES,
-			'',
-			heading,
-			'',
-			'- **Target Scenes:** [30 scenes]',
-			'1. **Bonus episode [9 scenes]:** [Not a phase allocation.]',
-		].join('\n');
+	it('returns null for old prose-only Act Plots with no structured block', () => {
+		const prosePlots = [
+			[
+				'# Act Plot',
+				'### Act Phases',
+				'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
+				'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
+				'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
+				'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
+				'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
+			].join('\n'),
+			[
+				'# Act Plot',
+				'### Act Phases',
+				'1. **Introduction phase [5 scenes]: Scenes 1–5**',
+				'2. **Rising-action phase [12 scenes]: Scenes 6–17**',
+				'3. **Climax phase [6 scenes]: Scenes 18–23**',
+				'4. **Falling-action phase [4 scenes]: Scenes 24–27**',
+				'5. **Resolution phase [3 scenes]: Scenes 28–30**',
+			].join('\n'),
+			[
+				'# 章節劇情',
+				'### 章節階段',
+				'1. **鋪陳階段 [預計: 5 個場景]:** [建立世界。]',
+				'2. **發展階段 [預計: 12 個場景]:** [加深張力。]',
+				'3. **高潮階段 [預計: 6 個場景]:** [決定性對峙。]',
+				'4. **收束階段 [預計: 4 個場景]:** [餘波。]',
+				'5. **結局階段 [預計: 3 個場景]:** [收束。]',
+			].join('\n'),
+		];
 
-		expect(parseActPlotPhaseBudgets(actPlot)).toEqual(EXPECTED_BUDGETS);
-	});
-
-	it('stops scanning at a lower-level heading inside the Act Phases section', () => {
-		const actPlot = [
-			'# Act Plot',
-			'',
-			'### Act Phases',
-			'',
-			...EN_TEMPLATE_LINES.slice(0, 2),
-			'#### Pacing notes',
-			'',
-			...EN_TEMPLATE_LINES.slice(2),
-		].join('\n');
-
-		expect(parseActPlotPhaseBudgets(actPlot)).toBeNull();
-	});
-
-	it.each([
-		['leading spaces', '   ### Act Phases'],
-		['trailing colon', '### Act Phases:'],
-		['trailing hash suffix', '### Act Phases ###'],
-		['short parenthetical', '### Act Phases (pacing)'],
-		['parenthetical with trailing colon', '### Act Phases (pacing):'],
-		['colon then parenthetical', '### Act Phases: (pacing)'],
-		['combined suffix', '### Act Phases (pacing) ###'],
-		['zh full-width colon', '### 章節階段：'],
-		['zh parenthetical', '### 章節階段（節奏）'],
-	])('accepts the Act Phases heading variant: %s', (_name, heading) => {
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(EN_TEMPLATE_LINES, heading))).toEqual(EXPECTED_BUDGETS);
-	});
-
-	it('reads the observed bare `[N scenes]` model output in phase order', () => {
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(OBSERVED_MODEL_LINES))).toEqual(EXPECTED_BUDGETS);
-	});
-
-	it('reads the zh-Hant-HK template allocations', () => {
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(ZH_TEMPLATE_LINES, '### 章節階段'))).toEqual(EXPECTED_BUDGETS);
-	});
-
-	it('accepts bulleted phase lines with singular or plural scene units', () => {
-		const actPlot = withActPhasesSection([
-			'- **Introduction phase [Estimated: 3 scenes]:** [Opening.]',
-			'* **Rising-action phase [7 scenes]:** [Tension.]',
-			'+ **Climax phase [4 scenes]:** [Confrontation.]',
-			'- **Falling-action phase [2 scenes]:** [Aftermath.]',
-			'* **Resolution phase [1 scene]:** [Closing.]',
-		]);
-
-		expect(parseActPlotPhaseBudgets(actPlot)).toEqual(budgetsFrom([3, 7, 4, 2, 1]));
-	});
-
-	it('returns null rather than inventing counts for unfilled template placeholders', () => {
-		const onePlaceholder = EN_TEMPLATE_LINES.map((line) => (line === EN_TEMPLATE_LINES[1] ? line.replace('12 scenes', 'X scenes') : line));
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(onePlaceholder))).toBeNull();
-
-		const allPlaceholders = EN_TEMPLATE_LINES.map((line) => line.replace(/\d+(?= scenes)/, 'X'));
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(allPlaceholders))).toBeNull();
-	});
-
-	it('requires exactly five allocations', () => {
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(EN_TEMPLATE_LINES.slice(0, 4)))).toBeNull();
-
-		const sixLines = withActPhasesSection([...EN_TEMPLATE_LINES, '6. **Epilogue phase [2 scenes]:** [Extra.]']);
-		expect(parseActPlotPhaseBudgets(sixLines)).toBeNull();
-	});
-
-	it('returns null for a malformed or missing phase line even when an outside line could fill the gap', () => {
-		const malformed = [
-			withActPhasesSection(
-				EN_TEMPLATE_LINES.map((line) => (line === EN_TEMPLATE_LINES[1] ? line.replace('12 scenes', 'twelve scenes') : line))
-			),
-			'',
-			'## Notes',
-			'',
-			'1. **Extra episode [12 scenes]:** [Must not fill the gap.]',
-		].join('\n');
-		expect(parseActPlotPhaseBudgets(malformed)).toBeNull();
-
-		const missing = [
-			withActPhasesSection(EN_TEMPLATE_LINES.slice(0, 4)),
-			'',
-			'## Notes',
-			'',
-			'1. **Extra episode [3 scenes]:** [Must not fill the gap.]',
-		].join('\n');
-		expect(parseActPlotPhaseBudgets(missing)).toBeNull();
-	});
-
-	it('rejects zero, negative, and fractional allocations', () => {
-		for (const allocation of ['0 scenes', '-3 scenes', '2.5 scenes']) {
-			const actPlot = withActPhasesSection(
-				EN_TEMPLATE_LINES.map((line) => (line === EN_TEMPLATE_LINES[1] ? line.replace('12 scenes', allocation) : line))
-			);
+		for (const actPlot of prosePlots) {
 			expect(parseActPlotPhaseBudgets(actPlot)).toBeNull();
 		}
 	});
 
-	it('does not scan arbitrary numbers in prose or unrelated brackets', () => {
-		const prose = withActPhasesSection([
-			'The story needs about 12 scenes of rising action and 8 scenes of climax.',
-			'Scene 5 begins the climax; we may write 20 scenes in total.',
-			'',
-			'- **Target Scenes:** [35-50 scenes recommended]',
-			'- **Estimated Total Words:** [14,000-25,000 words]',
-		]);
-
-		expect(parseActPlotPhaseBudgets(prose)).toBeNull();
+	it('returns null for duplicate blocks', () => {
+		expect(parseActPlotPhaseBudgets([budgetBlock(), '', budgetBlock()].join('\n'))).toBeNull();
+		expect(parseActPlotPhaseBudgets([budgetBlock(), '', budgetBlock('{"introduction":5}')].join('\n'))).toBeNull();
 	});
 
-	it('only scans numbered or bulleted lines and requires a scene unit in the bracket', () => {
-		const unnumbered = withActPhasesSection(EN_TEMPLATE_LINES.map((line) => line.replace(/^\d+\.\s*/, '')));
-		expect(parseActPlotPhaseBudgets(unnumbered)).toBeNull();
-
-		const noSceneUnit = withActPhasesSection(EN_TEMPLATE_LINES.map((line) => line.replace(/ scenes?/, '')));
-		expect(parseActPlotPhaseBudgets(noSceneUnit)).toBeNull();
+	it('requires the marker at the start of the comment and as the exact marker word', () => {
+		expect(parseActPlotPhaseBudgets(['<!--', 'act-phase-budgets', BUDGET_JSON, '-->'].join('\n'))).toBeNull();
+		expect(parseActPlotPhaseBudgets(budgetBlock(BUDGET_JSON, '<!-- act-phase-budgets-extra'))).toBeNull();
+		expect(parseActPlotPhaseBudgets(budgetBlock(BUDGET_JSON, '<!-- something act-phase-budgets'))).toBeNull();
+		expect(parseActPlotPhaseBudgets(['act-phase-budgets', BUDGET_JSON].join('\n'))).toBeNull();
 	});
 
-	it('returns null when the Act Phases section heading is missing', () => {
-		expect(parseActPlotPhaseBudgets(EN_TEMPLATE_LINES.join('\n'))).toBeNull();
+	it('ignores other comments that only mention the marker in prose', () => {
+		const actPlot = ['# Act Plot', '<!-- note: act-phase-budgets goes below -->', '', budgetBlock()].join('\n');
+
+		expect(parseActPlotPhaseBudgets(actPlot)).toEqual(EXPECTED_BUDGETS);
 	});
 
-	it('returns null for an unrecognized Act Phases heading', () => {
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(EN_TEMPLATE_LINES, '### Act Phases Overview'))).toBeNull();
-		expect(parseActPlotPhaseBudgets(withActPhasesSection(EN_TEMPLATE_LINES, '### 章節階段備註'))).toBeNull();
+	it.each([
+		['empty body', ''],
+		['truncated object', '{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3'],
+		['missing value', '{"introduction":5,"rising-action":,"climax":6,"falling-action":4,"resolution":3}'],
+		['trailing comma', '{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3,}'],
+		['two JSON objects', `${BUDGET_JSON}\n${BUDGET_JSON}`],
+		['JSON array', '[5,12,6,4,3]'],
+		['JSON null', 'null'],
+	])('returns null for a malformed or non-object block body: %s', (_label, body) => {
+		expect(parseActPlotPhaseBudgets(budgetBlock(body))).toBeNull();
+	});
+
+	it('returns null when the block has no closing delimiter', () => {
+		expect(parseActPlotPhaseBudgets(['<!-- act-phase-budgets', BUDGET_JSON].join('\n'))).toBeNull();
+	});
+
+	it.each([
+		['a missing key', '{"introduction":5,"rising-action":12,"climax":6,"falling-action":4}'],
+		['a wrong key', '{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"ending":3}'],
+		['an extra key', '{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3,"epilogue":2}'],
+		['no keys', '{}'],
+	])('returns null for a budget object with %s', (_label, body) => {
+		expect(parseActPlotPhaseBudgets(budgetBlock(body))).toBeNull();
+	});
+
+	it.each([
+		['zero', 0],
+		['negative', -1],
+		['fractional', 1.5],
+		['string', '5'],
+		['boolean', true],
+		['null', null],
+		['unsafe integer', Number.MAX_SAFE_INTEGER + 1],
+	])('returns null for a %s budget value', (_label, value) => {
+		const body = JSON.stringify({ ...EXPECTED_BUDGETS, climax: value });
+		expect(parseActPlotPhaseBudgets(budgetBlock(body))).toBeNull();
 	});
 
 	it('returns null for missing input', () => {

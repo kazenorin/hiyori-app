@@ -85,15 +85,9 @@ const BOUNDARIES: ActPhaseBoundary[] = [
 ];
 
 const PHASE_BUDGET_LINES = [
-	'# Act Plot',
-	'',
-	'### Act Phases',
-	'',
-	'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
-	'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
-	'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
-	'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
-	'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
+	'<!-- act-phase-budgets',
+	'{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3}',
+	'-->',
 ];
 
 const LEGACY_ESTIMATE_LABEL: Record<Locale, string> = {
@@ -276,6 +270,49 @@ describe('phase pacing runtime wiring', () => {
 			expect(prompt, phase).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
 		}
 	});
+
+	it.each(LOCALES)(
+		'%s: a legacy prose-only Act Plot with allocations but no structured block produces unavailable pacing',
+		async (locale) => {
+			await loadLocaleStrings(locale);
+			const legacyProse = [
+				'# Act Plot',
+				'',
+				'### Act Phases',
+				'',
+				'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
+				'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
+				'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
+				'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
+				'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
+			].join('\n');
+
+			expect(parseActPlotPhaseBudgets(legacyProse)).toBeNull();
+			const pacing = resolvePhasePacing(parseActPlotPhaseBudgets(legacyProse), 'rising-action', BOUNDARIES, 21);
+			expect(pacing).toMatchObject({
+				phase: 'rising-action',
+				referenceScenes: null,
+				scenesInPhase: 15,
+				overBy: null,
+				graceScenes: null,
+				status: 'unavailable',
+			});
+
+			const formatted = formatPhasePacingSection(pacing);
+			expect(formatted).toContain(
+				ls('pipeline.phasePacing.labels.referenceAllocation', { scenes: ls('pipeline.phasePacing.labels.unavailable') })
+			);
+			expect(formatted).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
+
+			const captured = await capturePhasePrompts(locale, 'phaseEvent', pacing, 'rising-action');
+			for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
+				const prompt = captured[phase]?.prompt;
+				expect(prompt, phase).toBeDefined();
+				expect(prompt, phase).toContain(formatted);
+				expect(prompt, phase).toContain(ls('pipeline.phasePacing.guidance.unavailable').trim());
+			}
+		}
+	);
 
 	it.each(LOCALES)('%s: guidance-mode prompts are unchanged even when a pacing snapshot exists', async (locale) => {
 		await loadLocaleStrings(locale);
