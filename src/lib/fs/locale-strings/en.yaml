@@ -88,6 +88,7 @@ pipeline:
     characterProfiles: Character Profiles
     characterProfileUpdates: Character Profile Updates
     clearFields: Clear Fields
+    phaseBudgets: Phase Budgets
   sections:
     actPlotCharacterCards: Character Card
     actPlotActCards: Act Card

@@ -34,6 +34,7 @@ import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGamePhases, runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, type PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamState } from '#lib/ai/chat-callbacks.ts';
@@ -84,11 +85,29 @@ const BOUNDARIES: ActPhaseBoundary[] = [
 	{ phase: 'rising-action', sceneNumber: 6 },
 ];
 
-const PHASE_BUDGET_LINES = [
-	'<!-- act-phase-budgets',
-	'{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3}',
-	'-->',
-];
+const PHASE_BUDGETS: Record<ActPhase, number> = {
+	introduction: 5,
+	'rising-action': 12,
+	climax: 6,
+	'falling-action': 4,
+	resolution: 3,
+};
+
+function phaseBudgetSection(): string {
+	return [
+		`### ${ls('pipeline.headers.phaseBudgets')}`,
+		'',
+		`- **${getLocalizedActPhase('introduction')}:** ${PHASE_BUDGETS.introduction}`,
+		`- **${getLocalizedActPhase('rising-action')}:** ${PHASE_BUDGETS['rising-action']}`,
+		`- **${getLocalizedActPhase('climax')}:** ${PHASE_BUDGETS.climax}`,
+		`- **${getLocalizedActPhase('falling-action')}:** ${PHASE_BUDGETS['falling-action']}`,
+		`- **${getLocalizedActPhase('resolution')}:** ${PHASE_BUDGETS.resolution}`,
+	].join('\n');
+}
+
+function budgetedActPlot(): string {
+	return ['# Act Plot', '', phaseBudgetSection()].join('\n');
+}
 
 const LEGACY_ESTIMATE_LABEL: Record<Locale, string> = {
 	en: 'Estimated length',
@@ -219,7 +238,7 @@ async function capturePhasePrompts(
 }
 
 function reviewPacing(): PhasePacing {
-	const budgets = parseActPlotPhaseBudgets(PHASE_BUDGET_LINES.join('\n'));
+	const budgets = parseActPlotPhaseBudgets(budgetedActPlot());
 	const pacing = resolvePhasePacing(budgets, 'rising-action', BOUNDARIES, 21);
 	expect(pacing.status).toBe('review');
 	return pacing;
@@ -272,7 +291,7 @@ describe('phase pacing runtime wiring', () => {
 	});
 
 	it.each(LOCALES)(
-		'%s: a legacy prose-only Act Plot with allocations but no structured block produces unavailable pacing',
+		'%s: a legacy prose-only Act Plot with allocations but no localized Markdown budget section produces unavailable pacing',
 		async (locale) => {
 			await loadLocaleStrings(locale);
 			const legacyProse = [
@@ -287,6 +306,7 @@ describe('phase pacing runtime wiring', () => {
 				'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
 			].join('\n');
 
+			expect(legacyProse).not.toContain(`### ${ls('pipeline.headers.phaseBudgets')}`);
 			expect(parseActPlotPhaseBudgets(legacyProse)).toBeNull();
 			const pacing = resolvePhasePacing(parseActPlotPhaseBudgets(legacyProse), 'rising-action', BOUNDARIES, 21);
 			expect(pacing).toMatchObject({

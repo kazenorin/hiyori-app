@@ -6,21 +6,23 @@
 - **{{targetWordCountPerSceneLabel}}:** [400-500 words]
 - **Estimated Total Words:** [14,000-25,000 words]
 
+### {{phaseBudgetsHeader}}
+
+- **{{introductionPhaseLabel}}:** X
+- **{{risingActionPhaseLabel}}:** X
+- **{{climaxPhaseLabel}}:** X
+- **{{fallingActionPhaseLabel}}:** X
+- **{{resolutionPhaseLabel}}:** X
+
 ### Act Phases
 
-The block below is required machine-readable data. It is not translated: keep the `act-phase-budgets` marker, the comment delimiters, the JSON keys, and their order exactly as shown. Replace each `X` with the same positive integer you write for that phase in the numbered list below. The block must appear exactly once. Keep the five numbered prose allocations below for human readability.
+The narrative progresses through five distinct phases. Replace each X in the budget list above with a positive integer for that phase (one entry per phase); these are soft pacing references, not quotas or deadlines: a phase may take more or fewer scenes when the story calls for it. Keep the numbered phase purpose descriptions below separate from the budget, and do not add scene counts to them:
 
-<!-- act-phase-budgets
-{"introduction": X, "rising-action": X, "climax": X, "falling-action": X, "resolution": X}
--->
-
-The narrative progresses through five distinct phases. Based on the overall target scene count above, allocate a soft scene-count reference for each phase. These are pacing heuristics, not quotas or deadlines: a phase may take more or fewer scenes when the story calls for it. Write all five allocations in the existing numbered format, keeping the bracketed estimate on every phase:
-
-1. **Introduction phase [Estimated: X scenes]:** [Establish the setting, main characters, and the central conflict while hinting at what is at stake.]
-2. **Rising-action phase [Estimated: X scenes]:** [Introduce escalating challenges, deepen tensions, and reveal complications that push the characters toward a major turning point.]
-3. **Climax phase [Estimated: X scenes]:** [Present the story’s most intense moment, where the main conflict reaches a decisive confrontation or critical choice.]
-4. **Falling-action phase [Estimated: X scenes]:** [Show the immediate consequences of the climax as tension begins to settle and the aftermath unfolds.]
-5. **Resolution phase [Estimated: X scenes]:** [Tie up remaining loose ends, clarify the final state of the world and characters, and provide a sense of closure.]
+1. **Introduction phase:** [Establish the setting, main characters, and the central conflict while hinting at what is at stake.]
+2. **Rising-action phase:** [Introduce escalating challenges, deepen tensions, and reveal complications that push the characters toward a major turning point.]
+3. **Climax phase:** [Present the story’s most intense moment, where the main conflict reaches a decisive confrontation or critical choice.]
+4. **Falling-action phase:** [Show the immediate consequences of the climax as tension begins to settle and the aftermath unfolds.]
+5. **Resolution phase:** [Tie up remaining loose ends, clarify the final state of the world and characters, and provide a sense of closure.]
 
 ## Premise
 

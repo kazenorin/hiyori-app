@@ -88,6 +88,7 @@ pipeline:
     characterProfiles: 角色檔案
     characterProfileUpdates: 角色檔案更新
     clearFields: 清除欄位
+    phaseBudgets: 階段預算
   sections:
     actPlotCharacterCards: 角色卡片
     actPlotActCards: 章節卡片

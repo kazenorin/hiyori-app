@@ -74,6 +74,7 @@ import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGameMasterRegeneration } from '#lib/ai/game-data-regenerator.ts';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { PipelineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
@@ -87,13 +88,21 @@ const BOUNDARIES: ActPhaseBoundary[] = [
 	{ phase: 'rising-action', sceneNumber: 6 },
 ];
 
-const ACT_PLOT = [
-	'# Act Plot',
-	'',
-	'<!-- act-phase-budgets',
-	'{"introduction":5,"rising-action":12,"climax":6,"falling-action":4,"resolution":3}',
-	'-->',
-].join('\n');
+const PHASE_BUDGETS = { introduction: 5, 'rising-action': 12, climax: 6, 'falling-action': 4, resolution: 3 } as const;
+
+function budgetedActPlot(): string {
+	return [
+		'# Act Plot',
+		'',
+		`### ${ls('pipeline.headers.phaseBudgets')}`,
+		'',
+		`- **${getLocalizedActPhase('introduction')}:** ${PHASE_BUDGETS.introduction}`,
+		`- **${getLocalizedActPhase('rising-action')}:** ${PHASE_BUDGETS['rising-action']}`,
+		`- **${getLocalizedActPhase('climax')}:** ${PHASE_BUDGETS.climax}`,
+		`- **${getLocalizedActPhase('falling-action')}:** ${PHASE_BUDGETS['falling-action']}`,
+		`- **${getLocalizedActPhase('resolution')}:** ${PHASE_BUDGETS.resolution}`,
+	].join('\n');
+}
 
 function makeMetadata(): StreamResultMetadata {
 	return { finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 }, durationMs: 10, models: new Set(['m']) };
@@ -102,7 +111,7 @@ function makeMetadata(): StreamResultMetadata {
 function makeContext(plotMode: 'guidance' | 'phaseEvent'): PipelineContext {
 	return {
 		worldContent: '',
-		actPlot: ACT_PLOT,
+		actPlot: budgetedActPlot(),
 		previousActSummaries: [],
 		summarizationPoint: 0,
 		characterProfiles: [],
@@ -150,7 +159,7 @@ async function regenerateGm(plotMode: 'guidance' | 'phaseEvent'): Promise<string
 }
 
 function reviewPacing() {
-	const pacing = resolvePhasePacing(parseActPlotPhaseBudgets(ACT_PLOT), 'rising-action', BOUNDARIES, 21);
+	const pacing = resolvePhasePacing(parseActPlotPhaseBudgets(budgetedActPlot()), 'rising-action', BOUNDARIES, 21);
 	expect(pacing.status).toBe('review');
 	return pacing;
 }

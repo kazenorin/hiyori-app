@@ -1,5 +1,7 @@
 import { ACT_PHASE_ORDER, type ActPhase } from '#lib/ai/narrative-types.ts';
 import type { ActPhaseBoundary } from '#lib/db/act-lines.ts';
+import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
+import { ls } from '#lib/localization/index.ts';
 
 export const PHASE_PACING_REVIEW_MIN_SCENES = 2;
 export const PHASE_PACING_REVIEW_RATIO = 0.2;
@@ -15,41 +17,83 @@ export interface PhasePacing {
 	status: PhasePacingStatus;
 }
 
-const BUDGET_BLOCK_MARKER = /<!--[ \t]*act-phase-budgets(?![A-Za-z0-9_-])/g;
+const MARKDOWN_HEADING = /^[ \t]*#{1,6}(?:[ \t]+|$)/;
+const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(.*)$/;
+
+function escapeRegex(text: string): string {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function phaseBudgetsHeadingPattern(header: string): RegExp {
+	return new RegExp(
+		`^[ \\t]*#{1,6}[ \\t]+${escapeRegex(header)}[ \\t]*(?:[:：][ \\t]*)?(?:\\([^()\\n]{1,40}\\)|（[^（）\\n]{1,40}）)?[ \\t]*(?:[:：][ \\t]*)?(?:#+[ \\t]*)?(?:[:：][ \\t]*)?$`,
+		'i'
+	);
+}
 
 /**
- * Read the five ActPhase allocations from the locale-independent `act-phase-budgets` HTML comment.
- * The comment's first line starts with `<!-- act-phase-budgets`; its body must be exactly one JSON
- * object followed by `-->`. Returns null unless there is exactly one block and its object has
- * exactly the five ActPhase keys, each with a safe positive integer value.
+ * Read the five ActPhase allocations from the localized phase-budgets Markdown section.
+ * The section heading must contain the active-locale `pipeline.headers.phaseBudgets` text, and its
+ * list items must use the active-locale ActPhase labels. Scanning stops at the next Markdown
+ * heading. Returns null unless exactly one section lists every phase once as a safe positive integer.
  */
 export function parseActPlotPhaseBudgets(actPlot: string | null | undefined): Record<ActPhase, number> | null {
 	if (!actPlot) return null;
 
-	const markerMatches = [...actPlot.matchAll(BUDGET_BLOCK_MARKER)];
-	if (markerMatches.length !== 1) return null;
+	const header = ls('pipeline.headers.phaseBudgets').trim();
+	if (!header) return null;
 
-	const markerMatch = markerMatches[0];
-	const bodyStart = (markerMatch.index ?? 0) + markerMatch[0].length;
-	const bodyEnd = actPlot.indexOf('-->', bodyStart);
-	if (bodyEnd === -1) return null;
+	const lines = actPlot.split(/\r?\n/);
+	const headingPattern = phaseBudgetsHeadingPattern(header);
+	let headingIndex = -1;
+	for (let index = 0; index < lines.length; index++) {
+		if (!headingPattern.test(lines[index])) continue;
+		if (headingIndex !== -1) return null;
+		headingIndex = index;
+	}
+	if (headingIndex === -1) return null;
 
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(actPlot.slice(bodyStart, bodyEnd).trim());
-	} catch {
-		return null;
+	const phaseByLabel = new Map<string, ActPhase>();
+	for (const phase of ACT_PHASE_ORDER) {
+		const label = getLocalizedActPhase(phase).trim().toLowerCase();
+		if (!label) return null;
+		phaseByLabel.set(label, phase);
+	}
+	if (phaseByLabel.size !== ACT_PHASE_ORDER.length) return null;
+
+	const allocations = new Map<ActPhase, number>();
+	for (let index = headingIndex + 1; index < lines.length; index++) {
+		const line = lines[index];
+		if (MARKDOWN_HEADING.test(line)) break;
+
+		const item = LIST_ITEM.exec(line);
+		if (!item) continue;
+
+		const content = item[1].replace(/\*\*/g, '').trim();
+		const separator = content.search(/[:：]/);
+		if (separator === -1) continue;
+
+		const label = content.slice(0, separator).trim().toLowerCase();
+		const valueText = content.slice(separator + 1).trim();
+		const phase = phaseByLabel.get(label);
+		if (!phase) {
+			if (/^\d+$/.test(valueText)) return null;
+			continue;
+		}
+
+		if (allocations.has(phase)) return null;
+		if (!/^\d+$/.test(valueText)) return null;
+		const value = Number(valueText);
+		if (!isPositiveInteger(value)) return null;
+		allocations.set(phase, value);
 	}
 
-	if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return null;
-	const record = parsed as Record<string, unknown>;
-	if (Object.keys(record).length !== ACT_PHASE_ORDER.length) return null;
+	if (allocations.size !== ACT_PHASE_ORDER.length) return null;
 
 	const budgets = {} as Record<ActPhase, number>;
 	for (const phase of ACT_PHASE_ORDER) {
-		if (!Object.prototype.hasOwnProperty.call(record, phase)) return null;
-		const value = record[phase];
-		if (typeof value !== 'number' || !isPositiveInteger(value)) return null;
+		const value = allocations.get(phase);
+		if (value === undefined) return null;
 		budgets[phase] = value;
 	}
 	return budgets;

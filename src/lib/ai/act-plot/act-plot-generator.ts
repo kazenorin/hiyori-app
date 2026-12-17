@@ -34,7 +34,12 @@ import {
 } from '#lib/features/character-card-generator/index.ts';
 import { getLatestProfilesByActLine } from '#lib/db/character-profiles.ts';
 import { ACT_PLOT_SECTION, formatCharacterProfilesSection } from '#lib/definitions/pipeline-sections.ts';
-import { actPlotResumeNote, actPlotTailoredExperience } from '#lib/definitions/pipeline-prompts.ts';
+import {
+	actPlotResumeNote,
+	actPlotTailoredExperience,
+	getLocalizedActPhase,
+	phaseBudgetsHeader,
+} from '#lib/definitions/pipeline-prompts.ts';
 import { reviewerAcceptsAsIs } from '#lib/ai/reviewer-output-parser.ts';
 import { targetWordCountPerSceneHeader } from '#lib/definitions/common-headers.ts';
 import { ERR_EMPTY_ACT_PLOT_WRITER, ERR_NO_MAIN_PROVIDER } from '#lib/definitions/error-messages.ts';
@@ -47,6 +52,18 @@ import type { ToolContext } from '#lib/ai/tools/tools.ts';
 
 const LOG_TAG = 'act-plot-generator';
 const TOOL_MAX_STEPS = 10;
+
+/** Fill the localized placeholders in the Act Plot template so none can reach the prompt unresolved. */
+export function resolveActPlotTemplatePlaceholders(template: string): string {
+	return template
+		.replaceAll('{{targetWordCountPerSceneLabel}}', targetWordCountPerSceneHeader())
+		.replaceAll('{{phaseBudgetsHeader}}', phaseBudgetsHeader())
+		.replaceAll('{{introductionPhaseLabel}}', getLocalizedActPhase('introduction'))
+		.replaceAll('{{risingActionPhaseLabel}}', getLocalizedActPhase('rising-action'))
+		.replaceAll('{{climaxPhaseLabel}}', getLocalizedActPhase('climax'))
+		.replaceAll('{{fallingActionPhaseLabel}}', getLocalizedActPhase('falling-action'))
+		.replaceAll('{{resolutionPhaseLabel}}', getLocalizedActPhase('resolution'));
+}
 
 export type ActPlotPhase = 'summarizing' | 'writing' | 'reviewing' | 'editing';
 
@@ -307,9 +324,7 @@ export async function generateActPlot(params: GenerateActPlotParams): Promise<st
 		toolContext,
 		storyFolder,
 	] = await Promise.all([
-		actPlotTemplateLoader
-			.loadByStory(storyId, storyName)
-			.then((p) => p.replace('{{targetWordCountPerSceneLabel}}', targetWordCountPerSceneHeader())),
+		actPlotTemplateLoader.loadByStory(storyId, storyName).then(resolveActPlotTemplatePlaceholders),
 		actPlotGenerationPromptLoader.loadByStory(storyId, storyName).then((p) => p.replace('{{actNumber}}', actNumber.toString())),
 		actPlotSystemPromptLoader.loadByStory(storyId, storyName),
 		generalInstructionsLoader.loadByStory(storyId, storyName),
