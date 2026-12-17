@@ -686,6 +686,7 @@
 			"activePlotThreads": "現有劇情線索",
 			"decisionPoint": "回應點",
 			"decisions": "回應選項",
+			"decisionsUnavailable": "此場景沒有可用的回應選項。重新載入章節以嘗試重新生成。",
 			"decision_one": "{{count}} 個回應選項",
 			"decision_other": "共 {{count}} 個回應選項",
 			"thread_one": "{{count}} 條線索",

@@ -23,7 +23,7 @@ Resuming seeds `PipelineState` from the cache (`PipelineInput.initialState`) and
 | Reviewer               | `state.reviewerOutput !== undefined`                                                                |
 | Editor                 | `state.editorOutput !== undefined` (seeded from Writer when Reviewer is disabled or "accept as-is") |
 | Editor Template Fitter | existing gate re-evaluated (`editorHasTemplateMetadata(...)` or no `editorOutput`)                  |
-| Game Master            | `state.gameMasterOutput !== undefined`                                                              |
+| Game Master            | `state.gameMasterOutput` is non-blank, or cached blank output already has non-empty decisions       |
 | Plot Planner           | `state.scenePlot !== undefined` (GM-only carry-forward stores `''`)                                 |
 | GM Template Fitter     | existing gate re-evaluated                                                                          |
 
@@ -116,6 +116,7 @@ These phases start at the point chosen by `parallelRun` (see [Execution Flow](#e
 - **Editor** — skipped when `reviewerAcceptsAsIs()` returns true (violations = 0, recommendation = "accept as-is").
 - **Editor Template Fitter** — runs only when `editorHasTemplateMetadata()` is false (no `sceneTitle` in variables) AND `editorOutput` exists.
 - **GM Template Fitter** — runs only when `gameData.decisions` is empty AND `gameMasterOutput` exists.
+- **GM output validation** — blank GM output is rejected before the GM phase completes or is cached, and retried within the existing phase budget. Non-blank output with no parsed decisions still reaches the fitter. A fitter candidate with no decisions is then rejected and retried; if it still produces none, the main pipeline throws before finalization. On resume, a blank cached GM output without decisions is treated as pending and regenerated; valid cached decisions skip GM even when the cached raw output is blank.
 - **Plot Planner** — gated by `isPlotPlannerEnabled()`. Even when enabled, GM may run alone (carrying forward previous `scenePlot`) if the re-evaluation frequency hasn't elapsed. Runs concurrently with GM via `Promise.all` when it does run.
 - **Important Phrases Extraction** — fire-and-forget, gated by `isPhraseHighlightingEnabled()`.
 - **Background phases** — only run when `player.playerResponse` exists and `completedScenes > 0`; their start point follows `parallelRun` (see [Execution Flow](#execution-flow)). In the after-Writer and single-threaded modes they never start if the Writer fails; with-Writer starts them before the Writer runs.

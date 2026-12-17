@@ -63,7 +63,12 @@ vi.mock('#lib/ai/pipeline/runners.ts', () => ({
 	runEditorTemplateFitter: vi.fn(async (_ctx: unknown, state: Record<string, unknown>) => state),
 	runGamePhases: vi.fn(async (_ctx: unknown, state: Record<string, unknown>) => {
 		order.push('game');
-		return { ...state, gameMasterOutput: 'gm', scenePlot: 'plot' };
+		return {
+			...state,
+			gameMasterOutput: 'gm',
+			scenePlot: 'plot',
+			gameData: { activePlotThreads: [], decisionContext: null, decisions: ['Continue'] },
+		};
 	}),
 	runGmTemplateFitter: vi.fn(async (_ctx: unknown, state: Record<string, unknown>) => {
 		order.push('gm-fitter-start');
@@ -81,8 +86,9 @@ vi.mock('#lib/ai/pipeline/summarizer.ts', () => ({
 }));
 
 import { runPipeline } from '#lib/ai/pipeline/index.ts';
+import { GM_DECISIONS_MISSING_ERROR } from '#lib/ai/pipeline/gm-output-validation.ts';
 import { runBackgroundPhases } from '#lib/ai/pipeline/summarizer.ts';
-import { runWriterPhase } from '#lib/ai/pipeline/runners.ts';
+import { runGmTemplateFitter, runWriterPhase } from '#lib/ai/pipeline/runners.ts';
 import type { PipelineInput } from '#lib/ai/pipeline/types.ts';
 
 const runBackgroundPhasesMock = vi.mocked(runBackgroundPhases);
@@ -201,5 +207,18 @@ describe('runPipeline singleThreaded mode', () => {
 		await run;
 		expect(runBackgroundPhasesMock).toHaveBeenCalledTimes(1);
 		expect(order.indexOf('background-start')).toBeGreaterThan(order.indexOf('gm-fitter-end'));
+	});
+});
+
+describe('runPipeline Game Master decision guard', () => {
+	it('rejects the run instead of finalizing when no decisions were produced', async () => {
+		const input = makeInput();
+		vi.mocked(runGmTemplateFitter).mockImplementationOnce(async (_ctx, state) => ({ ...state, gameData: null }));
+
+		const run = runPipeline(input);
+		writerDeferred.resolve();
+
+		await expect(run).rejects.toThrow(GM_DECISIONS_MISSING_ERROR);
+		expect(input.execution.callbacks.onAllComplete).not.toHaveBeenCalled();
 	});
 });

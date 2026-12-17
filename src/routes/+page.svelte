@@ -11,9 +11,7 @@
 		getIsBusy,
 		getIsStreaming,
 		getStreamingPhases,
-		getLatestActivePlotThreads,
-		getLatestDecisionContext,
-		getLatestDecisions,
+		getCurrentGameData,
 		getMessages,
 		getStoryConcluded,
 		isUserMessage,
@@ -22,6 +20,7 @@
 		stopStreaming,
 		type UIMessage,
 	} from '#lib/ai/chat.svelte.ts';
+	import { hasGameDataDecisions } from '#lib/ai/chat/message-queries.ts';
 	import MetadataPanel from '#lib/components/MetadataPanel.svelte';
 	import {
 		deleteLastWorldBuilderExchange,
@@ -125,10 +124,14 @@
 	let wasChatStreaming = $state(false);
 	// eslint-disable-next-line svelte/prefer-writable-derived -- wasWbStreaming depends on its own previous value (stateful observer)
 	let wasWbStreaming = $state(false);
-	let latestDecisions = $derived(getLatestDecisions());
-	let latestActivePlotThreads = $derived(getLatestActivePlotThreads());
-	let latestDecisionContext = $derived(getLatestDecisionContext());
 	let lastMessageIdx = $derived(getMessages().findLastIndex((m: UIMessage) => m.role === 'assistant'));
+	let currentGameData = $derived(getCurrentGameData());
+	let currentDecisions = $derived(currentGameData?.decisions ?? []);
+	let currentActivePlotThreads = $derived(currentGameData?.activePlotThreads ?? []);
+	let currentDecisionContext = $derived(currentGameData?.decisionContext ?? null);
+	let decisionsUnavailable = $derived(
+		lastMessageIdx >= 0 && !hasGameDataDecisions(currentGameData) && !getIsBusy() && !getActEnded() && !getStoryConcluded()
+	);
 	let characterNames = $derived(getCharacterNames());
 	let storyMessageTemplate = $state<string>('');
 	let showDiscussButton = $state(false);
@@ -205,7 +208,7 @@
 
 	// Sync choices badge count for mobile bottom nav
 	$effect(() => {
-		mobileNav.choicesCount = latestDecisions.length;
+		mobileNav.choicesCount = currentDecisions.length;
 	});
 
 	// All three inputs are synchronous reads so the effect tracks them; the async lookup inside
@@ -1026,9 +1029,10 @@
 				<!-- Pinned control section -->
 				<div class="hidden md:block">
 					<ChatControls
-						decisions={latestDecisions}
-						activePlotThreads={latestActivePlotThreads}
-						decisionContext={latestDecisionContext}
+						decisions={currentDecisions}
+						activePlotThreads={currentActivePlotThreads}
+						decisionContext={currentDecisionContext}
+						{decisionsUnavailable}
 						isStreaming={getIsStreaming()}
 						isBusy={getIsBusy()}
 						actEnded={getActEnded()}
@@ -1043,9 +1047,10 @@
 
 				<!-- Mobile Choices Sheet -->
 				<ChoicesSheet
-					decisions={latestDecisions}
-					activePlotThreads={latestActivePlotThreads}
-					decisionContext={latestDecisionContext}
+					decisions={currentDecisions}
+					activePlotThreads={currentActivePlotThreads}
+					decisionContext={currentDecisionContext}
+					{decisionsUnavailable}
 					actEnded={getActEnded()}
 					storyConcluded={getStoryConcluded()}
 					isBusy={getIsBusy()}

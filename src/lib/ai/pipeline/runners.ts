@@ -73,6 +73,7 @@ import { guardToolsForPhase } from '#lib/ai/tools/tools.ts';
 import { formatActPhaseBoundariesSection, SECTION } from '#lib/definitions/pipeline-sections.ts';
 import { log } from '#lib/logging/logger.ts';
 import { reviewerAcceptsAsIs } from '../reviewer-output-parser';
+import { assertGmDecisions, assertGmOutput } from './gm-output-validation';
 import {
 	getEditorDescriptors,
 	getEditorTemplateFitterDescriptors,
@@ -597,8 +598,9 @@ function resolvePlotPlannerExtractionPromptForContext(ctx: PipelineRunContext): 
 }
 
 export async function runGamePhases(ctx: PipelineRunContext, state: PipelineState, trackPhase: TrackPhase): Promise<PipelineState> {
-	// Resume gates: outputs already present in state (fresh or cached) are skipped.
-	const gmPending = state.gameMasterOutput === undefined;
+	// Resume gates: outputs already present in state are skipped. A blank cached GM output
+	// without decisions is an invalid legacy cache, so the GM phase runs again.
+	const gmPending = state.gameMasterOutput === undefined || (!state.gameMasterOutput.trim() && !state.gameData?.decisions?.length);
 	const plotPlannerPending = state.scenePlot === undefined;
 	if (!gmPending && !plotPlannerPending) return state;
 
@@ -663,6 +665,7 @@ export async function runGmTemplateFitter(ctx: PipelineRunContext, state: Pipeli
 			messages: buildGmFitterMessages(state.editorOutput ?? '', state.gameMasterOutput ?? '', gmTemplateFitterExtractionPrompt()),
 			providerConfig: ctx.providerConfigs.minorTaskAgent,
 			buildStateUpdate: buildGmFitterStateUpdate(state.gameData ?? null),
+			validateState: assertGmDecisions,
 		},
 		state
 	);
@@ -685,6 +688,7 @@ export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 			),
 			providerConfig: ctx.providerConfigs.gameMaster,
 			buildStateUpdate: buildGmStateUpdate,
+			validateState: assertGmOutput,
 		},
 		state
 	);

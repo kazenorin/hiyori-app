@@ -2,7 +2,6 @@ import { parseContent } from '#lib/utils/chat-stream-parser/parser.ts';
 import type { OutputDescriptor } from '#lib/utils/chat-stream-parser/types.ts';
 import { summaryHeader } from '#lib/definitions/common-headers.ts';
 import { totalViolationsLabel, recommendationLabel, acceptAsIsLabel } from '#lib/definitions/pipeline-prompts.ts';
-import { stripCodeFences } from '#lib/utils/strings.ts';
 
 interface ReviewerOutputSummary {
 	totalViolations: string | undefined;
@@ -33,7 +32,7 @@ function getReviewerDescriptors(): OutputDescriptor[] {
 }
 
 function parseReviewerOutput(reviewerOutput: string): ReviewerOutputSummary {
-	return parseContent(stripCodeFences(reviewerOutput), getReviewerDescriptors());
+	return parseContent(reviewerOutput, getReviewerDescriptors());
 }
 
 /**

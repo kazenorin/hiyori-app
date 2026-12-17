@@ -2,7 +2,7 @@ import { ERR_INVALID_MESSAGE_ROLE, ERR_MESSAGE_SEQUENCE_NOT_FOUND } from '#lib/d
 import * as dbActLines from '#lib/db/act-lines.ts';
 import { parseCharacterAliases } from '../act-summary-parser';
 import type { UIMessage } from './types';
-import type { NarrativeVariables, PlotMode } from '../narrative-types';
+import type { GameDataFields, NarrativeVariables, PlotMode } from '../narrative-types';
 import type { PlayerContext } from '../pipeline/types';
 
 export function findLastNonNullSceneNumber(messages: UIMessage[]): number | undefined {
@@ -57,31 +57,15 @@ export function getPlayerContext(messages: UIMessage[]): PlayerContext | undefin
 	return undefined;
 }
 
-export function getLatestDecisions(messages: UIMessage[]): string[] {
-	for (let i = messages.length - 1; i >= 0; i--) {
-		if (messages[i].role === 'assistant' && messages[i].variables?.gameData?.decisions?.length) {
-			return messages[i].variables!.gameData!.decisions;
-		}
-	}
-	return [];
+export function hasGameDataDecisions(gameData: GameDataFields | null | undefined): boolean {
+	return (gameData?.decisions?.length ?? 0) > 0;
 }
 
-export function getLatestActivePlotThreads(messages: UIMessage[]): string[] {
-	for (let i = messages.length - 1; i >= 0; i--) {
-		if (messages[i].role === 'assistant' && messages[i].variables?.gameData?.activePlotThreads?.length) {
-			return messages[i].variables!.gameData!.activePlotThreads;
-		}
-	}
-	return [];
-}
-
-export function getLatestDecisionContext(messages: UIMessage[]): string | null {
-	for (let i = messages.length - 1; i >= 0; i--) {
-		if (messages[i].role === 'assistant' && messages[i].variables?.gameData?.decisionContext) {
-			return messages[i].variables!.gameData!.decisionContext;
-		}
-	}
-	return null;
+// Only the newest message can supply the current scene. A trailing user message marks a pending
+// or failed turn, so an earlier assistant's data must not be presented as current.
+export function getCurrentGameData(messages: UIMessage[]): GameDataFields | null {
+	const newest = messages.at(-1);
+	return newest?.role === 'assistant' ? (newest.variables?.gameData ?? null) : null;
 }
 
 export function getCharacterNames(messages: UIMessage[]): string[] {

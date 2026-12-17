@@ -42,13 +42,28 @@ vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
 
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { aggregateMetadataFromPhases } from '#lib/ai/pipeline/phase-executor.ts';
-import { runReviewerEditorPhases, runGamePhases, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
+import {
+	runReviewerEditorPhases,
+	runGamePhases,
+	executeGmPhase,
+	runGmTemplateFitter,
+	type PipelineRunContext,
+	type TrackPhase,
+} from '#lib/ai/pipeline/runners.ts';
+import {
+	assertGmDecisions,
+	assertGmOutput,
+	GM_DECISIONS_MISSING_ERROR,
+	GM_OUTPUT_MISSING_ERROR,
+} from '#lib/ai/pipeline/gm-output-validation.ts';
 import { reviewerAcceptsAsIs } from '#lib/ai/reviewer-output-parser.ts';
 import type { PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
 import type { PhaseMetadata } from '#lib/ai/chat-stream.ts';
 import type { ActLineContext } from '#lib/ai/pipeline/types.ts';
-import { createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
+import { assembleVariables, createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
+import { parseContent } from '#lib/utils/chat-stream-parser/parser.ts';
+import { decisionsHeader } from '#lib/definitions/common-headers.ts';
 
 const executeStreamingPhaseMock = vi.mocked(executeStreamingPhase);
 const reviewerAcceptsAsIsMock = vi.mocked(reviewerAcceptsAsIs);
@@ -341,6 +356,57 @@ describe('runGamePhases resume gates', () => {
 		expect(result.scenePlot).toBe('next plot');
 	});
 
+	it('reruns GM when cached raw output is blank and no decisions were saved', async () => {
+		flags.plotPlannerEnabled = false;
+		const ran = mockPhases({
+			GAME_MASTER: {
+				gameMasterOutput: 'fresh gm',
+				gameData: { activePlotThreads: [], decisionContext: null, decisions: ['Play on'] },
+			},
+		});
+		const { trackPhase, tracked } = makeTrackPhase();
+		const state: PipelineState = { gameMasterOutput: ' \n\t ' };
+
+		const result = await runGamePhases(makeCtx(), state, trackPhase);
+
+		expect(ran).toEqual(['GAME_MASTER']);
+		expect(tracked).toEqual(['GAME_MASTER']);
+		expect(result.gameMasterOutput).toBe('fresh gm');
+		expect(result.gameData?.decisions).toEqual(['Play on']);
+	});
+
+	it('does not rerun GM when cached raw output is blank but decisions are already valid', async () => {
+		flags.plotPlannerEnabled = false;
+		const ran = mockPhases({});
+		const { trackPhase, tracked } = makeTrackPhase();
+		const state: PipelineState = {
+			gameMasterOutput: '   ',
+			gameData: { activePlotThreads: [], decisionContext: null, decisions: ['Use the saved choice'] },
+		};
+
+		const result = await runGamePhases(makeCtx(), state, trackPhase);
+
+		expect(ran).toEqual([]);
+		expect(tracked).toEqual([]);
+		expect(result).toBe(state);
+	});
+
+	it('does not rerun GM for non-blank cached raw output whose decisions still need fitting', async () => {
+		flags.plotPlannerEnabled = false;
+		const ran = mockPhases({});
+		const { trackPhase, tracked } = makeTrackPhase();
+		const state: PipelineState = {
+			gameMasterOutput: 'non-blank unstructured GM response',
+			gameData: { activePlotThreads: [], decisionContext: null, decisions: [] },
+		};
+
+		const result = await runGamePhases(makeCtx(), state, trackPhase);
+
+		expect(ran).toEqual([]);
+		expect(tracked).toEqual([]);
+		expect(result).toBe(state);
+	});
+
 	it('carries forward the plot on resume when GM is cached but the re-evaluation frequency has not elapsed', async () => {
 		const ran = mockPhases({});
 		const { trackPhase } = makeTrackPhase();
@@ -388,3 +454,97 @@ describe('runGamePhases resume gates', () => {
 		expect(result).toBe(state);
 	});
 });
+
+describe('runGmTemplateFitter output validation', () => {
+	it('skips the fitter when the GM output already yielded decisions', async () => {
+		const { trackPhase, tracked } = makeTrackPhase();
+		const state: PipelineState = {
+			gameMasterOutput: 'GM response with a readable decisions list',
+			gameData: { activePlotThreads: [], decisionContext: null, decisions: ['Keep the appointment'] },
+		};
+
+		const result = await runGmTemplateFitter(makeCtx(), state, trackPhase);
+
+		expect(executeStreamingPhaseMock).not.toHaveBeenCalled();
+		expect(tracked).toEqual([]);
+		expect(result).toBe(state);
+	});
+
+	it('does not track the phase when validation rejects every attempt', async () => {
+		executeStreamingPhaseMock.mockRejectedValueOnce(new Error(GM_DECISIONS_MISSING_ERROR));
+		const { trackPhase, tracked } = makeTrackPhase();
+
+		await expect(
+			runGmTemplateFitter(
+				makeCtx(),
+				{ editorOutput: 'Edited scene.', gameMasterOutput: 'unrepairable GM response', gameData: null },
+				trackPhase
+			)
+		).rejects.toThrow(GM_DECISIONS_MISSING_ERROR);
+		expect(tracked).toEqual([]);
+	});
+
+	it('accepts a fenced repair response with decisions and rejects a candidate without them', async () => {
+		let validateState: ((candidate: PipelineState) => void) | undefined;
+		const fencedFitterResponse = ['```markdown', `## ${decisionsHeader()}`, '', '- Keep the appointment', '- Bring Sable', '```'].join(
+			'\n'
+		);
+
+		executeStreamingPhaseMock.mockImplementationOnce(async (params, state) => {
+			validateState = params.validateState;
+			const parsed = parseContent<Record<string, unknown>>(fencedFitterResponse, params.descriptors);
+			const streamState = {
+				content: fencedFitterResponse,
+				reasoning: null,
+				variables: assembleVariables(parsed),
+			};
+			const candidate = { ...state, ...params.buildStateUpdate(streamState) };
+			params.validateState?.(candidate);
+			return { state: candidate, streamState, metadata: makeMetadata() };
+		});
+		const { trackPhase, tracked } = makeTrackPhase();
+
+		const result = await runGmTemplateFitter(
+			makeCtx(),
+			{ editorOutput: 'Edited scene.', gameMasterOutput: 'unstructured raw GM response', gameData: null },
+			trackPhase
+		);
+
+		expect(validateState).toBe(assertGmDecisions);
+		expect(result.gameData?.decisions).toEqual(['Keep the appointment', 'Bring Sable']);
+		expect(tracked).toEqual(['GM_TEMPLATE_FITTER']);
+		expect(() => validateState?.(noDecisionsState())).toThrow(GM_DECISIONS_MISSING_ERROR);
+		expect(() => validateState?.({ gameData: { activePlotThreads: [], decisionContext: null, decisions: ['Proceed'] } })).not.toThrow();
+	});
+});
+
+describe('executeGmPhase output validation', () => {
+	it('passes a raw-output validator that rejects blank output but allows an unstructured reply to reach the fitter', async () => {
+		let validateState: ((candidate: PipelineState) => void) | undefined;
+		executeStreamingPhaseMock.mockImplementationOnce(async (params, state) => {
+			validateState = params.validateState;
+			return {
+				state: { ...state, gameMasterOutput: 'unstructured GM reply' },
+				streamState: { content: 'unstructured GM reply', reasoning: null, variables: null },
+				metadata: makeMetadata(),
+			};
+		});
+
+		await executeGmPhase(makeCtx(), { editorOutput: 'Edited scene.' });
+
+		expect(validateState).toBe(assertGmOutput);
+		expect(() => validateState?.({ gameMasterOutput: ' \n\t ' })).toThrow(GM_OUTPUT_MISSING_ERROR);
+		expect(() => validateState?.({ gameMasterOutput: undefined })).toThrow(GM_OUTPUT_MISSING_ERROR);
+		expect(() => validateState?.({ gameMasterOutput: 'unstructured GM reply', gameData: null })).not.toThrow();
+		expect(() =>
+			validateState?.({
+				gameMasterOutput: 'GM reply whose headers need fitting',
+				gameData: { activePlotThreads: ['An unresolved thread'], decisionContext: null, decisions: [] },
+			})
+		).not.toThrow();
+	});
+});
+
+function noDecisionsState(): PipelineState {
+	return { gameData: { activePlotThreads: [], decisionContext: null, decisions: [] } };
+}

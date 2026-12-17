@@ -32,6 +32,7 @@ import { buildPipelineProviderConfigs, resolveParallelRunMode } from '#lib/ai/ch
 import { settings } from '#lib/stores/settings.svelte.ts';
 import { buildTools } from '#lib/ai/tools/tools.ts';
 import { createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
+import { assertGmDecisions } from './gm-output-validation';
 
 export interface EpiloguePipelineInput extends CommonPipelineInput {
 	endingType: EndingType;
@@ -227,6 +228,7 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineResult>
 
 	state = await runGamePhases(ctx, state, trackPhase);
 	state = await runGmTemplateFitter(ctx, state, trackPhase);
+	assertGmDecisions(state);
 
 	// Local servers may exhaust their context on concurrent runs: wait until the
 	// sequential chain has fully finished.

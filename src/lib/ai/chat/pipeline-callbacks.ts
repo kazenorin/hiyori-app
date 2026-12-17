@@ -80,10 +80,15 @@ export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 	const bodyPhases: PhaseName[] = isReviewerEnabled() ? ['EDITOR'] : ['EDITOR', 'WRITER'];
 	/** Phases excluded from the `phases` array (no chip, no dialog pane). */
 	const hiddenPhases: PhaseName[] = isReviewerEnabled() ? [] : ['WRITER'];
+	/** Phases with an in-flight entry, so a retry reuses it instead of adding another chip. */
+	const activePhases = new Set<PhaseName>();
 
 	const updatePhaseInList = (phase: PhaseName, update: Partial<UIScenePhase>): void => {
 		const current = getCurrentMessage();
-		const phases = (current.phases ?? []).map((p) => (p.phaseName === phase ? { ...p, ...update } : p));
+		const phases = [...(current.phases ?? [])];
+		const index = phases.findLastIndex((p) => p.phaseName === phase);
+		if (index === -1) return;
+		phases[index] = { ...phases[index], ...update };
 		setCurrentMessage({ ...current, phases });
 	};
 
@@ -103,7 +108,8 @@ export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 
 	return {
 		onPhaseStart: (phase: PhaseName) => {
-			if (hiddenPhases.includes(phase)) return;
+			if (hiddenPhases.includes(phase) || activePhases.has(phase)) return;
+			activePhases.add(phase);
 			const current = getCurrentMessage();
 			const phases = [...(current.phases ?? [])];
 			const entry: UIScenePhase = { phaseName: phase, content: '' };
@@ -134,6 +140,7 @@ export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 			updatePhaseInList(phase, { content: `Retrying (attempt ${attempt}/${maxAttempts})...` });
 		},
 		onPhaseComplete: (phase: PhaseName, pipelineState: PipelineState, metadata?: StreamResultMetadata) => {
+			activePhases.delete(phase);
 			if (metadata) {
 				const current = getCurrentMessage();
 				const model = [...metadata.models][0] ?? 'unknown';
@@ -180,6 +187,7 @@ export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 			}
 		},
 		onPhaseFailed: (phase: PhaseName, details?: CompressorFailureDetails) => {
+			activePhases.delete(phase);
 			if (phase === 'CHARACTER_PROFILE_COMPRESSOR' && details) {
 				updatePhaseInList(phase, { content: details.profileMarkdownOutput ?? '', processedContent: details.profileCompressionLog });
 				if (details.metadata) {
@@ -191,7 +199,11 @@ export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 				return;
 			}
 			const current = getCurrentMessage();
-			setCurrentMessage({ ...current, phases: (current.phases ?? []).filter((p) => p.phaseName !== phase) });
+			const phases = [...(current.phases ?? [])];
+			const index = phases.findLastIndex((p) => p.phaseName === phase);
+			if (index === -1) return;
+			phases.splice(index, 1);
+			setCurrentMessage({ ...current, phases });
 		},
 		onError: (phase: PhaseName, err: unknown) => {
 			const errorMessage = getErrorMessage(err);

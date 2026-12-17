@@ -9,6 +9,7 @@
 		decisions: string[];
 		activePlotThreads: string[];
 		decisionContext: string | null;
+		decisionsUnavailable: boolean;
 		isStreaming: boolean;
 		isBusy: boolean;
 		actEnded: boolean;
@@ -24,6 +25,7 @@
 		decisions,
 		activePlotThreads,
 		decisionContext,
+		decisionsUnavailable,
 		isStreaming,
 		isBusy,
 		actEnded,
@@ -70,7 +72,9 @@
 			autoCloseSuppressed = false;
 		}, AUTO_CLOSE_DEBOUNCE_MS);
 	}
-	let hasContent = $derived(decisions.length > 0 || activePlotThreads.length > 0 || decisionContext !== null || actEnded || storyConcluded);
+	let hasContent = $derived(
+		decisions.length > 0 || activePlotThreads.length > 0 || decisionContext !== null || decisionsUnavailable || actEnded || storyConcluded
+	);
 
 	let summaryText = $derived.by(() => {
 		const parts: string[] = [];
@@ -87,6 +91,7 @@
 					count: activePlotThreads.length,
 				})
 			);
+		if (decisionsUnavailable) parts.push(t('components.chatControls.decisionsUnavailable'));
 		return parts.join(' · ');
 	});
 
@@ -310,6 +315,11 @@
 								</div>
 							{/if}
 						</div>
+						{#if decisionsUnavailable}
+							<div class="text-center py-2 text-sm text-surface-500" role="status">
+								{t('components.chatControls.decisionsUnavailable')}
+							</div>
+						{/if}
 					{/if}
 				</div>
 			</div>

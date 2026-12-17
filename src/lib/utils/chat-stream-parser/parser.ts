@@ -1,6 +1,7 @@
 import type { OutputDescriptor, MatchDescriptor, HeaderMatch, MultiHeaders, ListMatch, ListItemMatch, ListLabeledItemMatch } from './types';
 import { set } from 'lodash-es';
 import { marked } from 'marked';
+import { stripCodeFences } from '#lib/utils/strings.ts';
 
 export function parseContent<T = Record<string, unknown>>(content: string, descriptors?: OutputDescriptor[]): T;
 export function parseContent<T>(content: string, descriptors: OutputDescriptor[], output: T): T;
@@ -13,20 +14,27 @@ export function parseContent(
 	const target = output ?? {};
 
 	if (descriptors.length > 0) {
-		for (const descriptor of descriptors) {
-			if (descriptor.match) {
-				const value = extractValue(content, descriptor.match, {
-					bodyOnly: descriptor.bodyOnly ?? false,
-					currentLevelOnly: descriptor.currentLevelOnly ?? false,
-					selfContentOnly: descriptor.selfContentOnly ?? false,
-				});
-				set(target, descriptor.outputPath, value);
-			} else {
-				set(target, descriptor.outputPath, content);
-			}
-		}
+		// Only a whole root response can be a wrapper; a child section may legitimately be fenced content.
+		return extractDescriptors(stripCodeFences(content), descriptors, target);
 	} else {
 		set(target, 'output', content);
+	}
+
+	return target;
+}
+
+function extractDescriptors(content: string, descriptors: OutputDescriptor[], target: Record<string, unknown>): Record<string, unknown> {
+	for (const descriptor of descriptors) {
+		if (descriptor.match) {
+			const value = extractValue(content, descriptor.match, {
+				bodyOnly: descriptor.bodyOnly ?? false,
+				currentLevelOnly: descriptor.currentLevelOnly ?? false,
+				selfContentOnly: descriptor.selfContentOnly ?? false,
+			});
+			set(target, descriptor.outputPath, value);
+		} else {
+			set(target, descriptor.outputPath, content);
+		}
 	}
 
 	return target;
@@ -171,7 +179,7 @@ function extractHeader(content: string, match: HeaderMatch, options: ExtractionO
 
 	if (match.children && match.children.length > 0) {
 		const childSource = options.currentLevelOnly ? sectionContent : content.slice(matched.rawStart, matched.rawEnd);
-		return parseContent(childSource, match.children);
+		return extractDescriptors(childSource, match.children, {});
 	}
 
 	if (options.bodyOnly) return sectionBody;

@@ -28,8 +28,10 @@ export interface GameMasterRegenerationInput {
  * template fitter, and return the regenerated game data. This is the single shared path used by
  * both the chat regenerate-game-data flow and the world-builder fork enrichment, so prompt
  * assembly, plotMode selection, and format fallbacks stay identical to a live run instead of
- * being reimplemented per caller. Returns null when no game-master provider/model is configured
- * (or the model produced nothing usable); the fitter fills an empty `decisions` array.
+ * being reimplemented per caller. Returns null only when no game-master provider/model is
+ * configured. A blank GM output is retried and thrown if it exhausts the budget; the fitter's
+ * result must contain decisions or it too is retried and eventually thrown rather than returning
+ * unusable game data.
  */
 export async function runGameMasterRegeneration(params: GameMasterRegenerationInput): Promise<GameDataFields | null> {
 	const { story, actLine, actNumber, sceneNumber, editorOutput, context, abortSignal } = params;

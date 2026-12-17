@@ -9,6 +9,7 @@
 		decisions: string[];
 		activePlotThreads: string[];
 		decisionContext: string | null;
+		decisionsUnavailable: boolean;
 		actEnded: boolean;
 		storyConcluded: boolean;
 		isBusy: boolean;
@@ -22,6 +23,7 @@
 		decisions,
 		activePlotThreads,
 		decisionContext,
+		decisionsUnavailable,
 		actEnded,
 		storyConcluded,
 		isBusy,
@@ -175,7 +177,12 @@
 							{/each}
 						</div>
 					</div>
-				{:else if !decisionContext && activePlotThreads.length === 0}
+				{/if}
+				{#if decisionsUnavailable}
+					<div class="text-center py-2 text-surface-500 text-sm" role="status">
+						{t('components.chatControls.decisionsUnavailable')}
+					</div>
+				{:else if decisions.length === 0 && !decisionContext && activePlotThreads.length === 0}
 					<div class="text-center py-8 text-surface-500 text-sm">
 						{t('choicesSheet.noDecisions')}
 					</div>

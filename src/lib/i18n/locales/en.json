@@ -686,6 +686,7 @@
 			"activePlotThreads": "Active Plot Threads",
 			"decisionPoint": "Decision Point",
 			"decisions": "Decisions",
+			"decisionsUnavailable": "No decision choices are available for this scene. Reload the act to try regenerating them.",
 			"decision_one": "{{count}} Decision",
 			"decision_other": "{{count}} Decisions",
 			"thread_one": "{{count}} Thread",

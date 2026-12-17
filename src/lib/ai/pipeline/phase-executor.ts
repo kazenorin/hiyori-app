@@ -23,6 +23,8 @@ export interface StreamingPhaseParams {
 	retryConfig: RetryConfig;
 	descriptors: OutputDescriptor[];
 	buildStateUpdate: (streamState: StreamState) => Partial<PipelineState>;
+	/** Runs on the candidate state before an attempt is accepted; throw to retry the phase. */
+	validateState?: (candidateState: PipelineState) => void;
 }
 
 export function updateState(prev: PipelineState, patch: Partial<PipelineState>): PipelineState {
@@ -88,13 +90,26 @@ export function aggregateMetadataFromPhases(entries: PhaseMetadata[]): StreamRes
  * All shared context (abort signal, tools, callbacks) comes from the params object.
  * Retries the entire phase (including buildStateUpdate) up to retryConfig.retryCount times.
  * Inner stream retries are deducted from the outer budget when streamWithRetry consumes them.
+ * When validateState is supplied, a thrown validation error consumes a retry too; an invalid
+ * candidate is neither assigned to the returned state nor reported through onPhaseComplete.
  */
 export async function executeStreamingPhase(
 	params: StreamingPhaseParams,
 	state: PipelineState
 ): Promise<{ state: PipelineState; streamState: StreamState; metadata: StreamResultMetadata }> {
-	const { phaseName, systemPrompt, messages, providerConfig, abortSignal, tools, callbacks, retryConfig, descriptors, buildStateUpdate } =
-		params;
+	const {
+		phaseName,
+		systemPrompt,
+		messages,
+		providerConfig,
+		abortSignal,
+		tools,
+		callbacks,
+		retryConfig,
+		descriptors,
+		buildStateUpdate,
+		validateState,
+	} = params;
 	let remainingRetries = retryConfig.retryCount;
 	let lastError: Error | undefined;
 
@@ -114,7 +129,9 @@ export async function executeStreamingPhase(
 				{ retryCount: remainingRetries, backoffIntervalSeconds: retryConfig.backoffIntervalSeconds },
 				descriptors
 			);
-			state = updateState(state, buildStateUpdate(streamResult.state));
+			const candidateState = updateState(state, buildStateUpdate(streamResult.state));
+			validateState?.(candidateState);
+			state = candidateState;
 			callbacks.onPhaseComplete(phaseName, state);
 			return { state, streamState: streamResult.state, metadata: streamResult.metadata };
 		} catch (err: unknown) {

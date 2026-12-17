@@ -7,10 +7,9 @@ import {
 	findLastNonNullSceneNumber,
 	getCharacterNames as _getCharacterNames,
 	getForkSequence as _getForkSequence,
-	getLatestActivePlotThreads as _getLatestActivePlotThreads,
-	getLatestDecisionContext as _getLatestDecisionContext,
-	getLatestDecisions as _getLatestDecisions,
+	getCurrentGameData as _getCurrentGameData,
 	getScenePlotForScene as _getScenePlotForScene,
+	hasGameDataDecisions,
 } from './chat/message-queries';
 import {
 	backfillImportantPhrases,
@@ -20,7 +19,7 @@ import {
 	updatePersistentMessageMetadata,
 } from './chat/persistence';
 import { updateMessageFields } from '#lib/db/messages.ts';
-import type { NarrativeVariables, PhaseName } from './narrative-types';
+import type { GameDataFields, NarrativeVariables, PhaseName } from './narrative-types';
 import { emptyVariables } from './narrative-types';
 import type { UIMessage } from './chat/types';
 import { generateFullSummary, type SummarizerInput, type SummarizerPrompts } from './pipeline/summarizer';
@@ -121,14 +120,8 @@ export function getInterruptedRun(): InterruptedRunInfo | null {
 
 // Re-exported query functions (delegate to message-queries with module messages)
 export { isUserMessage } from './chat/message-queries';
-export function getLatestDecisions(): string[] {
-	return _getLatestDecisions(messages);
-}
-export function getLatestActivePlotThreads(): string[] {
-	return _getLatestActivePlotThreads(messages);
-}
-export function getLatestDecisionContext(): string | null {
-	return _getLatestDecisionContext(messages);
+export function getCurrentGameData(): GameDataFields | null {
+	return _getCurrentGameData(messages);
 }
 export function getCharacterNames(): string[] {
 	return _getCharacterNames(messages);
@@ -472,7 +465,7 @@ async function regenerateMissingMetadata(actLine: ActLineMeta, msgs: UIMessage[]
 	if (await dbActLines.hasEventForMessage(lastAssistant.id, 'epilogue-written')) return;
 
 	const needsSummary = !lastAssistant.actSummary;
-	const needsGameData = !lastAssistant.variables?.gameData;
+	const needsGameData = !hasGameDataDecisions(lastAssistant.variables?.gameData);
 
 	if (!needsSummary && !needsGameData) return;
 

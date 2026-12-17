@@ -131,6 +131,42 @@ describe('createPipelineCallbacks non-body phases', () => {
 	});
 });
 
+describe('createPipelineCallbacks retried phase entries', () => {
+	it('reuses one entry while the same phase is in flight and completes that entry once', () => {
+		const h = makeHarness();
+		h.callbacks.onPhaseStart('GAME_MASTER');
+		h.callbacks.onPhaseStream('GAME_MASTER', { content: 'first attempt', reasoning: null, variables: null });
+		h.callbacks.onPhaseStart('GAME_MASTER');
+
+		expect(h.message.phases).toHaveLength(1);
+		expect(h.phase('GAME_MASTER')?.content).toBe('first attempt');
+
+		h.callbacks.onPhaseStream('GAME_MASTER', { content: 'second attempt', reasoning: null, variables: null });
+		expect(h.phase('GAME_MASTER')?.content).toBe('second attempt');
+
+		h.callbacks.onPhaseComplete('GAME_MASTER', {
+			gameMasterOutput: 'final gm output',
+			gameData: { activePlotThreads: [], decisionContext: null, decisions: ['Proceed'] },
+		});
+		expect(h.message.phases).toHaveLength(1);
+		expect(h.phase('GAME_MASTER')?.content).toBe('final gm output');
+	});
+
+	it('starts a new entry for the same phase name after the prior phase completed', () => {
+		const h = makeHarness();
+		h.callbacks.onPhaseStart('TEMPLATE_FITTER');
+		h.callbacks.onPhaseStream('TEMPLATE_FITTER', { content: 'editor fit', reasoning: null, variables: null });
+		h.callbacks.onPhaseComplete('TEMPLATE_FITTER', {});
+
+		h.callbacks.onPhaseStart('TEMPLATE_FITTER');
+		expect(h.message.phases).toHaveLength(2);
+
+		h.callbacks.onPhaseStream('TEMPLATE_FITTER', { content: 'gm fit', reasoning: null, variables: null });
+		const entries = h.message.phases?.filter((p) => p.phaseName === 'TEMPLATE_FITTER');
+		expect(entries?.map((p) => p.content)).toEqual(['editor fit', 'gm fit']);
+	});
+});
+
 describe('background phase callbacks', () => {
 	const meta = (input: number, output: number) => ({
 		finishReason: 'stop',
