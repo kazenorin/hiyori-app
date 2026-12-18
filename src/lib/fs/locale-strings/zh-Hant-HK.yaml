@@ -94,6 +94,24 @@ pipeline:
     actPlotActCards: 章節卡片
     actPlotCharacterProfiles: 角色檔案
     actPlotPlayerPreferences: 玩家偏好
+  phaseEvents:
+    headers:
+      standalone: '獨立事件'
+      chain: '連鎖事件'
+      fullPreviousPlan: '先前階段事件（完整計劃）'
+    descriptions:
+      fullPreviousPlan: '上方 # 下一場景劇情 的完整版本，包含結果與結局傾向，用於保留或修訂進行中的事件。'
+    labels:
+      event: '事件'
+      prerequisite: '前置條件'
+      trigger: '觸發條件'
+      outcome: '結果'
+      endingAlignment: '結局傾向'
+      section: '分類'
+    sections:
+      standalone: '獨立事件'
+      chain: '連鎖事件'
+      unknown: '其他'
   phasePacing:
     heading: 階段節奏
     labels:
@@ -198,6 +216,7 @@ pipeline:
     upcomingScenePlotDescription:
       guidance: '這份場景劇情是由編劇為下一個場景擬定的規劃。請視為方向性指引而非已確立的事件，實際故事將在此框架內透過玩家選擇展開。'
       phaseEvent: '這些階段事件是由編劇為當前階段擬定的條件式可能性。請視為意圖而非已確立的事實，實際故事將在此框架內透過玩家選擇展開。'
+      phaseEventSummary: '這些階段事件是由編劇為當前階段擬定的條件式可能性，僅顯示事件名稱、前置條件與觸發條件。結果與結局傾向刻意保留至事件觸發時才提供（當事件啟動或延續時，寫手會透過工具取得）。請視為意圖而非已確立的事實，實際故事將在此框架內透過玩家選擇展開。'
     editorTemplateFitter: >
       「編輯輸出」未符合所需的範本格式。請根據「寫手輸出範本」中所定義的區段標題重新調整結構，
       插入適當的標題而不更改任何內容。若內容缺少「場景標題」區段，請根據敘事生成一個簡短貼切的標題。
@@ -838,6 +857,17 @@ tools:
     parameters:
       actNumber: '要閱讀的章節編號 (必須在目前章節線的傳承中)'
       sceneNumber: '要閱讀的場景編號 (從 1 開始)'
+  readPhaseEvent:
+    description: >
+      從目前 `# 下一場景劇情` 中取得單一階段事件隱藏的 `結果` 與 `結局傾向`。請在**撰寫任何場景文字之前**呼叫此工具，且**僅**在事件的 `觸發條件` 已滿足（且任何 `前置條件` 已確立），或正延續已觸發且結果仍在展開的進行中事件時呼叫。請勿為尚未觸發的事件憑空呼叫此工具，也不要在單一場景中為多個互不相關的事件呼叫。
+    parameters:
+      eventName: '來自 # 下一場景劇情 中事件欄位的確切事件標題。'
+    messages:
+      noPlan: '本回合沒有包含隱藏細節的進行中階段事件計劃。'
+      noHiddenFields: '階段事件「{{eventName}}」沒有隱藏的結果或結局傾向欄位。'
+      notFound: '找不到符合「{{eventName}}」的階段事件。可用的事件: {{availableEvents}}'
+      ambiguous: '有多個階段事件符合「{{eventName}}」: {{candidates}}。請以確切的事件標題再次呼叫。'
+      duplicateHeader: '有多個階段事件共用標題「{{eventName}}」:'
   setSceneTitle:
     description: >
       設定目前場景的標題。標題應簡潔且富有感染力，並切合場景的情節。

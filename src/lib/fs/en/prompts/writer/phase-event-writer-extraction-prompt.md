@@ -7,17 +7,17 @@ You are responsible for writing the narrative prose for Scene {{currentScene}}. 
 - `# World Content`, `# Story So Far` (prior acts), `# Act Plot` — the frozen context for this act
 - `# Act Summary` — frozen at its summarization point{{providedSummary}}
 - `# Scenes` — for each recent scene: `### Scene title`, `### Background`, `### Narrative Body`, `### Turn Of Events`, `### Player Response`; the last block is Scene {{previousScene}}, carrying the player's response you continue from
-- `# Upcoming Scene Plot` — the Phase Events planned for the {{currentActPhase}} phase
+- `# Upcoming Scene Plot` — lists event names, prerequisites, triggers, and open threads for the {{currentActPhase}} phase; event outcomes and ending alignments are retrieved on demand via the `read-phase-event` tool
 - `## Character Profiles` — the latest snapshot of every named character{{providedTurnOfEvents}}{{providedDirectorNotes}}
 
 {{scenePriorities}}
 
 Write vivid, engaging prose by grounding the scene in `### Player Response` and evaluating `# Upcoming Scene Plot` (when present):
 
-- **Continue an active event:** If a Phase Event was triggered in recent scenes and its `Outcome` or immediate conflict is still unfolding, continue developing and resolving it before starting another.
-- **Honor triggered events:** If `### Player Response` satisfies an event's `Trigger` (and any Chain Event `Prerequisite` is established in `# Scenes` or `# Act Summary`), realize its immediate `Outcome` organically, adjusted by any `evaluate-risk` result.
+- **Continue an active event:** If a Phase Event was triggered in recent scenes and its immediate conflict is still unfolding, call `read-phase-event` with its exact event name before writing prose to retrieve its planned `Outcome` and `Ending Alignment` (unless already shown inline), and continue developing and resolving it before starting another.
+- **Honor triggered events:** If `### Player Response` satisfies an event's `Trigger` (and any Chain Event `Prerequisite` is established in `# Scenes` or `# Act Summary`), call `read-phase-event` with its exact event name **before writing any scene text** (unless already shown inline) to retrieve its `Outcome` and `Ending Alignment`, then realize its immediate `Outcome` organically (adjusted by any `evaluate-risk` result) and honor its `Ending Alignment`.
 - **Transition when clear:** If no event is active or triggered, steer naturally toward the best-fitting eligible event (favoring `Open Threads`).
-- **One event at a time:** Never combine or resolve multiple unrelated Phase Events in one scene. Consider an event resolved once its `Outcome` has landed.
+- **One event at a time:** Never combine or resolve multiple unrelated Phase Events in one scene, and do not call `read-phase-event` speculatively for untriggered events. Consider an event resolved once its `Outcome` has landed.
 - **No plan or fitting event:** If `# Upcoming Scene Plot` is absent or no eligible event fits, advance the scene naturally from `# Act Plot`, `# Scenes`, and `### Player Response` without forcing an event.
 
 {{phasePacing}}

@@ -41,6 +41,9 @@ import {
 	actPlotDescription,
 	upcomingScenePlotGuidanceDescription,
 	upcomingScenePlotPhaseEventDescription,
+	upcomingScenePlotPhaseEventSummaryDescription,
+	phaseEventFullPlanHeader,
+	phaseEventFullPlanDescription,
 } from './pipeline-prompts';
 import { actWithNumberLabel, aliasesLabel } from '#lib/definitions/common-labels.ts';
 import type { CharacterProfileEntity } from '#lib/db/character-profiles.ts';
@@ -63,9 +66,18 @@ function sectionWithRule(header: string, description?: string): string {
  * varies by `plotMode`: guidance plans a single Scene Plot for the next scene, phaseEvent plans the
  * Phase Events for the current phase.
  */
-export function upcomingScenePlotSection(plotMode: PlotMode): string {
-	const description = plotMode === 'phaseEvent' ? upcomingScenePlotPhaseEventDescription() : upcomingScenePlotGuidanceDescription();
+export function upcomingScenePlotSection(plotMode: PlotMode, options?: { redacted?: boolean }): string {
+	const description =
+		plotMode === 'phaseEvent'
+			? options?.redacted
+				? upcomingScenePlotPhaseEventSummaryDescription()
+				: upcomingScenePlotPhaseEventDescription()
+			: upcomingScenePlotGuidanceDescription();
 	return sectionWithRule(upcomingScenePlotHeader(), description);
+}
+
+export function fullPreviousPhaseEventsSection(fullPlan: string): string {
+	return sectionWithRule(phaseEventFullPlanHeader(), phaseEventFullPlanDescription()) + fullPlan;
 }
 
 /** Markdown section headings used in LLM message construction. */

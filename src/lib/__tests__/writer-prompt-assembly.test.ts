@@ -469,8 +469,28 @@ describe('writer prompt assembly', () => {
 		const tail = await renderTail({ locale, plotMode: 'phaseEvent', currentActPhase: 'rising-action' });
 		const requiredSnippets =
 			locale === 'en'
-				? ['### Player Response', '`Trigger`', '`Prerequisite`', '`Outcome`', 'No plan or fitting event:', 'choose to conclude the act']
-				: ['### 玩家回應', '`觸發條件`', '`前置條件`', '`結果`', '無規劃或無契合事件:', '決定結束本章節'];
+				? [
+						'### Player Response',
+						'`Trigger`',
+						'`Prerequisite`',
+						'`Outcome`',
+						'`Ending Alignment`',
+						'`read-phase-event`',
+						'**before writing any scene text**',
+						'No plan or fitting event:',
+						'choose to conclude the act',
+					]
+				: [
+						'### 玩家回應',
+						'`觸發條件`',
+						'`前置條件`',
+						'`結果`',
+						'`結局傾向`',
+						'`read-phase-event`',
+						'在撰寫任何場景文字之前',
+						'無規劃或無契合事件:',
+						'決定結束本章節',
+					];
 
 		for (const snippet of requiredSnippets) {
 			expect(tail, snippet).toContain(snippet);

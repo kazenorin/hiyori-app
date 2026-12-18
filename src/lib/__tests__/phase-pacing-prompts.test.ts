@@ -276,6 +276,31 @@ for (const locale of LOCALES) {
 							'按有用範圍調整事件數量',
 						];
 			for (const snippet of guidance) expect(planner, snippet).toContain(snippet);
+
+			const deferredOutcomeRules =
+				locale === 'en'
+					? [
+							'# Previous Phase Events (Full Plan)',
+							"read existing events' `Outcome` and `Ending Alignment` from it",
+							'not from the summarized `# Upcoming Scene Plot` above',
+							'**unique** `Event` title',
+							'titles serve as lookup keys',
+							'put only the observable catalyst or condition',
+							'keep all consequences',
+							'do not leak consequences into `Event` or `Trigger`',
+						]
+					: [
+							'# 先前階段事件（完整計劃）',
+							'請從中讀取現有事件的 `結果` 與 `結局傾向`',
+							'而非上方摘要版的 `# 下一場景劇情`',
+							'**唯一**的 `事件` 標題',
+							'標題作為查閱用的鍵值',
+							'只將可觀察的催化劑或條件',
+							'將所有後果',
+							'不要把後果洩漏到 `事件` 或 `觸發條件`',
+						];
+			for (const snippet of deferredOutcomeRules) expect(planner, snippet).toContain(snippet);
+
 			expect(planner).not.toContain('little budget remains');
 			expect(planner).not.toContain('near review');
 			expect(planner).not.toContain('下降行動');

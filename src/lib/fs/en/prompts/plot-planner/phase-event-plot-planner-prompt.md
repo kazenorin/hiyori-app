@@ -18,6 +18,8 @@ Your job is to design and craft the events, not to write prose.
 
 Frame all events as conditional possibilities, not established facts. Use language like "if the player does X, then Y may occur" rather than declarative statements that read as past canon. This prevents the Writer from confusing planned events with events that have already happened.
 
+Give every event in the plan a **unique** `Event` title (titles serve as lookup keys). Keep conditional cause-and-effect cleanly separated: put only the observable catalyst or condition (`if X`) in `Trigger`, and keep all consequences (`then Y`) in `Outcome` and ending mapping in `Ending Alignment` — do not leak consequences into `Event` or `Trigger`.
+
 ## Pre-Output Verification
 
 Before producing the Phase Events, verify the following and correct your plan if any check fails:
@@ -41,6 +43,7 @@ The current story phase of the act is {{currentActPhase}}. Plan the "Phase Event
 ## Refresh Guidance
 
 - **Preserve what is active:** Continue active or still-relevant Phase Events in your plan instead of always producing a fresh slate. Build on the events and threads already in play, and replace them only when they are resolved or the story has clearly moved on (or trim non-active stale beats during a narrow loop re-entry).
+- **Read full definitions from the full plan:** When `# Previous Phase Events (Full Plan)` is provided below, read existing events' `Outcome` and `Ending Alignment` from it (not from the summarized `# Upcoming Scene Plot` above) so preserved active events retain their full definitions.
 - **Support productive off-plan exploration:** When recent scenes add meaningful development, new stakes, or lasting change off-plan, support that direction in your events rather than pulling back toward the plan; in `Ending Alignment`, note how that arc shifts or defers the Act Plot's ending trajectories.
 - **When review finds a loop:** If the Phase Pacing status is `review` and the recent scenes mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, plan a limited route from what is actually happening back toward the next relevant planned beat. Use in-fiction events, consequences, opportunities, or choices. Do not require a phase advance or plan one solely to escape the count.
 - **Scale events to the useful horizon:** When starting a phase or when the phase still has substantial room to unfold, plan enough distinct events (typically 3–5 standalone events, plus chain events where escalation adds value) to sustain multiple turns between refreshes. Scale down to 1–2 focused events when the phase is nearing a natural conclusion or when `review` finds a loop requiring a narrow re-entry, and avoid opening new long chains when stalled in a loop. Always keep at least one useful event and all existing event fields.

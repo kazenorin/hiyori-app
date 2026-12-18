@@ -117,6 +117,20 @@ export const actPlotTailoredExperience = () => ls('pipeline.extraction.actPlotTa
 export const actPlotDescription = () => ls('pipeline.extraction.actPlotDescription');
 export const upcomingScenePlotGuidanceDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.guidance');
 export const upcomingScenePlotPhaseEventDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.phaseEvent');
+export const upcomingScenePlotPhaseEventSummaryDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary');
+
+// Phase Events section
+export const phaseEventStandaloneHeader = () => ls('pipeline.phaseEvents.headers.standalone');
+export const phaseEventChainHeader = () => ls('pipeline.phaseEvents.headers.chain');
+export const phaseEventFullPlanHeader = () => ls('pipeline.phaseEvents.headers.fullPreviousPlan');
+export const phaseEventFullPlanDescription = () => ls('pipeline.phaseEvents.descriptions.fullPreviousPlan');
+export const phaseEventEventLabel = () => ls('pipeline.phaseEvents.labels.event');
+export const phaseEventPrerequisiteLabel = () => ls('pipeline.phaseEvents.labels.prerequisite');
+export const phaseEventTriggerLabel = () => ls('pipeline.phaseEvents.labels.trigger');
+export const phaseEventOutcomeLabel = () => ls('pipeline.phaseEvents.labels.outcome');
+export const phaseEventEndingAlignmentLabel = () => ls('pipeline.phaseEvents.labels.endingAlignment');
+export const phaseEventSectionLabel = () => ls('pipeline.phaseEvents.labels.section');
+export const phaseEventSectionName = (section: 'standalone' | 'chain' | 'unknown') => ls(`pipeline.phaseEvents.sections.${section}`);
 
 export const summarizerFallbackExtractionPromptTemplate = (completedScenes: number | string) =>
 	ls('pipeline.extraction.summarizerFallback', { completedScenes });

@@ -94,6 +94,24 @@ pipeline:
     actPlotActCards: Act Card
     actPlotCharacterProfiles: Character Profiles
     actPlotPlayerPreferences: Player Preferences
+  phaseEvents:
+    headers:
+      standalone: 'Standalone Events'
+      chain: 'Chain Events'
+      fullPreviousPlan: 'Previous Phase Events (Full Plan)'
+    descriptions:
+      fullPreviousPlan: 'Complete version of the # Upcoming Scene Plot above, including Outcome and Ending Alignment, provided for preserving or revising active events.'
+    labels:
+      event: 'Event'
+      prerequisite: 'Prerequisite'
+      trigger: 'Trigger'
+      outcome: 'Outcome'
+      endingAlignment: 'Ending Alignment'
+      section: 'Section'
+    sections:
+      standalone: 'Standalone Events'
+      chain: 'Chain Events'
+      unknown: 'Other'
   phasePacing:
     heading: Phase Pacing
     labels:
@@ -202,6 +220,7 @@ pipeline:
     upcomingScenePlotDescription:
       guidance: 'This Scene Plot is a plan drafted by the plot planner for the upcoming scene. Treat it as directional guidance, not established events — the actual story will emerge through player choices within this framework.'
       phaseEvent: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase. Treat them as intent, not established facts — the actual story will emerge through player choices within this framework.'
+      phaseEventSummary: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase, showing event names, prerequisites, and triggers only. Outcomes and ending alignments are intentionally withheld until triggered (the Writer retrieves them via tool when an event activates or continues). Treat them as intent, not established facts — the actual story will emerge through player choices within this framework.'
     editorTemplateFitter: >
       The "Editor Output" does not follow the required template format. Restructure it to match the Writer Output Template
       by inserting the appropriate section headers defined by "Writer Output Template" without changing any content.
@@ -847,6 +866,21 @@ tools:
     parameters:
       actNumber: 'The act number to read from (must be in the lineage of the current act line)'
       sceneNumber: 'The scene number to read (1-based)'
+  readPhaseEvent:
+    description: >
+      Retrieve the hidden `Outcome` and `Ending Alignment` for a single Phase Event from the current
+      `# Upcoming Scene Plot`. Call this tool **BEFORE writing any scene text**, and **ONLY** when the
+      event's `Trigger` is satisfied (and any `Prerequisite` is established) or when continuing an
+      already-triggered active event whose outcome is still unfolding. Do NOT call this tool speculatively
+      for untriggered events, and do NOT call it for multiple unrelated events in one scene.
+    parameters:
+      eventName: 'Exact event title from the Event field of # Upcoming Scene Plot.'
+    messages:
+      noPlan: 'No active Phase Events plan with hidden details is available for this turn.'
+      noHiddenFields: 'Phase Event "{{eventName}}" has no hidden Outcome or Ending Alignment fields.'
+      notFound: 'No Phase Event matching "{{eventName}}" was found. Available events: {{availableEvents}}'
+      ambiguous: 'Multiple Phase Events match "{{eventName}}": {{candidates}}. Call again with the exact event title.'
+      duplicateHeader: 'Multiple Phase Events share the title "{{eventName}}":'
   setSceneTitle:
     description: >
       Sets the title of the current scene. The title should be concise and evocative, matching the events of the scene.

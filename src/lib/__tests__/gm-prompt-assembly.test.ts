@@ -216,9 +216,9 @@ describe('GM prompt assembly', () => {
 					? [
 							'`Prerequisite`',
 							'`Trigger`',
-							'`Outcome`',
-							'`Ending Alignment`',
 							'`Open Threads`',
+							'**No Spoilers:**',
+							'Event Steering',
 							'at least 2 decisions',
 							'decisive resolving move',
 							'If no plan or fitting event exists',
@@ -227,9 +227,9 @@ describe('GM prompt assembly', () => {
 					: [
 							'前置條件',
 							'`觸發條件`',
-							'`結果`',
-							'`結局傾向`',
 							'`未解線索`',
+							'**不得劇透:**',
+							'事件引導',
 							'至少 2 個選項',
 							'決定性的解決行動',
 							'若沒有規劃或無契合事件',
@@ -245,6 +245,13 @@ describe('GM prompt assembly', () => {
 					? ['subtle guiding option', 'Subtle guiding choice (optional)']
 					: ['低調地為下一階段事件鋪墊的引導選項', '低調的引導選項 (可選)'];
 			for (const snippet of forbiddenSnippets) {
+				expect(tail, snippet).not.toContain(snippet);
+			}
+
+			// GM never receives the deferred outcome fields and must not call read-phase-event.
+			const deferredFieldSnippets =
+				locale === 'en' ? ['`Outcome`', '`Ending Alignment`', 'read-phase-event'] : ['`結果`', '`結局傾向`', 'read-phase-event'];
+			for (const snippet of deferredFieldSnippets) {
 				expect(tail, snippet).not.toContain(snippet);
 			}
 		}
