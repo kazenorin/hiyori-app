@@ -10,6 +10,7 @@ import {
 import { createNarrativeOverrides, type NarrativeVariables } from '#lib/ai/narrative-types.ts';
 import type { PipelineContext } from '#lib/ai/pipeline/types.ts';
 import type { CharacterProfileEntity } from '#lib/db/character-profiles.ts';
+import { loadLocaleStrings } from '#lib/localization/index.ts';
 
 // Override only the headers these builders assert on; importOriginal keeps every other real
 // export so message-builder's transitive graph (narrative-types, pipeline-sections) still links.
@@ -40,6 +41,7 @@ vi.mock('#lib/definitions/pipeline-prompts.ts', async (importOriginal) => {
 		actPlotDescription: () => 'Act Plot guide line.',
 		upcomingScenePlotGuidanceDescription: () => 'Scene Plot guide.',
 		upcomingScenePlotPhaseEventDescription: () => 'Phase Events guide.',
+		upcomingScenePlotPhaseEventSummaryDescription: () => 'Phase Events summary guide.',
 	};
 });
 
@@ -236,6 +238,62 @@ describe('buildPhaseMessages', () => {
 		const joined = msgs.map((m) => m.content).join('\n');
 		expect(joined).toContain('# Upcoming Scene Plot\n\nPhase Events guide.\n\n---\n\nPLAN');
 	});
+	it('projects a real phase-event plan to hide Outcome and Ending Alignment in the shared prefix slot', async () => {
+		await loadLocaleStrings('en');
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Prerequisite:** Have the brass key',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** The vault reveals the sealed letter',
+			'  - **Ending Alignment:** Toward **Bad** if *Rosa* lies',
+			'',
+			'## Open Threads',
+			'',
+			'- **Thread:** The missing ledger',
+			'  - **Status:** developing',
+		].join('\n');
+		const msgs = buildPhaseMessages({ ...ctx, upcomingScenePlot: plan, plotMode: 'phaseEvent' }, [], 'TASK', '');
+		const joined = msgs.map((m) => m.content).join('\n');
+
+		expect(joined).toContain('# Upcoming Scene Plot\n\nPhase Events summary guide.\n\n---\n\n# Phase Events\n\n## Standalone Events\n\n- **Event:** The Vault');
+		expect(joined).toContain('**Prerequisite:** Have the brass key');
+		expect(joined).toContain('**Trigger:** Open the vault door');
+		expect(joined).toContain('The missing ledger');
+		expect(joined).not.toContain('Outcome');
+		expect(joined).not.toContain('Ending Alignment');
+		expect(joined).not.toContain('sealed letter');
+		expect(joined).not.toContain('Rosa');
+		expect(joined).not.toContain('Phase Events guide.');
+
+		const idx = (s: string) => joined.indexOf(s);
+		expect(idx('# Scenes')).toBeLessThan(idx('# Upcoming Scene Plot'));
+		expect(idx('# Upcoming Scene Plot')).toBeLessThan(idx('## Character Profiles'));
+	});
+	it('fails open for unparseable or already-stripped phase-event text with the original description', async () => {
+		await loadLocaleStrings('en');
+		const plain = 'PLAIN PLAN\n\n**Outcome:** This is prose, not a phase-event list.';
+		const plainMsgs = buildPhaseMessages({ ...ctx, upcomingScenePlot: plain, plotMode: 'phaseEvent' }, [], 'TASK', '');
+		const plainJoined = plainMsgs.map((m) => m.content).join('\n');
+		expect(plainJoined).toContain(`# Upcoming Scene Plot\n\nPhase Events guide.\n\n---\n\n${plain}`);
+		expect(plainJoined).not.toContain('Phase Events summary guide.');
+
+		const stripped = '# Phase Events\n\n## Standalone Events\n\n- **Event:** The Vault\n  - **Trigger:** Open the vault door';
+		const strippedMsgs = buildPhaseMessages({ ...ctx, upcomingScenePlot: stripped, plotMode: 'phaseEvent' }, [], 'TASK', '');
+		const strippedJoined = strippedMsgs.map((m) => m.content).join('\n');
+		expect(strippedJoined).toContain(`# Upcoming Scene Plot\n\nPhase Events guide.\n\n---\n\n${stripped}`);
+		expect(strippedJoined).not.toContain('Phase Events summary guide.');
+	});
+	it('leaves guidance mode untouched even when the plot contains phase-event hidden labels', () => {
+		const plot = '# Upcoming Scene Plot\n\n- **Event:** The Vault\n  - **Outcome:** Hidden\n  - **Ending Alignment:** Bad';
+		const msgs = buildPhaseMessages({ ...ctx, upcomingScenePlot: plot, plotMode: 'guidance' }, [], 'TASK', '');
+		const joined = msgs.map((m) => m.content).join('\n');
+		expect(joined).toContain(`# Upcoming Scene Plot\n\nScene Plot guide.\n\n---\n\n${plot}`);
+		expect(joined).not.toContain('Phase Events');
+	});
 	it('omits the Upcoming Scene Plot message when there is no plot', () => {
 		const msgs = buildPhaseMessages(ctx, [], 'TASK', '');
 		expect(msgs.map((m) => m.content).join('\n')).not.toContain('Upcoming Scene Plot');
@@ -250,6 +308,31 @@ describe('buildPhaseMessages', () => {
 			expect(joined).toContain(body);
 			expect(joined).not.toContain(heading);
 		}
+	});
+	it('strips legacy estimate footers before projecting phase-event hidden fields', async () => {
+		await loadLocaleStrings('en');
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** The vault reveals the sealed letter',
+			'  - **Ending Alignment:** Toward **Bad** if *Rosa* lies',
+			'',
+			'## Estimated length',
+			'',
+			'7',
+		].join('\n');
+		const msgs = buildPhaseMessages({ ...ctx, upcomingScenePlot: plan, plotMode: 'phaseEvent' }, [], 'TASK', '');
+		const joined = msgs.map((m) => m.content).join('\n');
+		expect(joined).toContain('The Vault');
+		expect(joined).toContain('**Trigger:** Open the vault door');
+		expect(joined).not.toContain('Outcome');
+		expect(joined).not.toContain('Ending Alignment');
+		expect(joined).not.toContain('sealed letter');
+		expect(joined).not.toContain('Estimated length');
 	});
 	it('does not add an estimate footer or default number when the Scene Plot has none', () => {
 		const body = '## Standalone Events\n\n- **Event:** Hold the bridge for 3 scenes.';

@@ -3,6 +3,7 @@ import type { GameDataFields, NarrativeOverrides, NarrativeVariables } from '../
 import { hasNarrativeOverrides } from '../narrative-types';
 import type { PipelineContext, PlayerContext } from './types';
 import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
+import { projectPhaseEventsForContext } from '#lib/ai/phase-event-parser.ts';
 import type { StreamState } from '../chat-callbacks';
 import {
 	formatCharacterProfileAsMessage,
@@ -223,10 +224,18 @@ export function buildPhaseMessages(
 	const scenesMessage =
 		ctx.scenesSections.length > 0 ? (sectionFormat(scenesHeader(), 1) + ctx.scenesSections.join('\n')).trimEnd() : undefined;
 	const rawUpcomingScenePlot = ctx.upcomingScenePlot;
-	const upcomingScenePlot = hasContent(rawUpcomingScenePlot) ? stripLegacyScenePlotEstimate(rawUpcomingScenePlot) : undefined;
-	const upcomingScenePlotMessage = hasContent(upcomingScenePlot)
-		? (upcomingScenePlotSection(ctx.plotMode) + upcomingScenePlot).trimEnd()
-		: undefined;
+	const cleaned = hasContent(rawUpcomingScenePlot) ? stripLegacyScenePlotEstimate(rawUpcomingScenePlot) : undefined;
+	let upcomingScenePlotMessage: string | undefined;
+	if (hasContent(cleaned)) {
+		if (ctx.plotMode === 'phaseEvent') {
+			const projected = projectPhaseEventsForContext(cleaned);
+			upcomingScenePlotMessage = (
+				upcomingScenePlotSection(ctx.plotMode, { redacted: projected.redacted }) + projected.text
+			).trimEnd();
+		} else {
+			upcomingScenePlotMessage = (upcomingScenePlotSection(ctx.plotMode, { redacted: false }) + cleaned).trimEnd();
+		}
+	}
 	const profilesMessage = ctx.characterProfiles.length > 0 ? ctx.characterProfiles.join('\n').trimEnd() : undefined;
 	const shared = [
 		...buildMainContextMessages(ctx),

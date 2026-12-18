@@ -121,7 +121,7 @@ function makeMetadata(): StreamResultMetadata {
 	return { finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 }, durationMs: 10, models: new Set(['m']) };
 }
 
-function makeContext(plotMode: 'guidance' | 'phaseEvent'): PipelineContext {
+function makeContext(plotMode: 'guidance' | 'phaseEvent', upcomingScenePlot?: string): PipelineContext {
 	return {
 		worldContent: '',
 		actPlot: budgetedActPlot(),
@@ -130,15 +130,16 @@ function makeContext(plotMode: 'guidance' | 'phaseEvent'): PipelineContext {
 		characterProfiles: [],
 		actSummaryAtSP: '',
 		scenesSections: [],
+		...(upcomingScenePlot !== undefined ? { upcomingScenePlot } : {}),
 		plotMode,
 	};
 }
 
-async function regenerateGm(plotMode: 'guidance' | 'phaseEvent'): Promise<string> {
+async function regenerateGm(plotMode: 'guidance' | 'phaseEvent', upcomingScenePlot?: string): Promise<string> {
 	let prompt = '';
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
 		const messages = params.messages as { content: string }[];
-		prompt = messages[messages.length - 1].content;
+		prompt = messages.map((m) => m.content).join('\n\n');
 		return {
 			state: {
 				...state,
@@ -163,7 +164,7 @@ async function regenerateGm(plotMode: 'guidance' | 'phaseEvent'): Promise<string
 		actNumber: 1,
 		sceneNumber: 21,
 		editorOutput: 'Edited scene text.',
-		context: makeContext(plotMode),
+		context: makeContext(plotMode, upcomingScenePlot),
 		abortSignal: new AbortController().signal,
 	});
 
@@ -202,5 +203,58 @@ describe('game-data regeneration phase pacing', () => {
 		expect(prompt).toContain('GUIDANCE GM');
 		expect(prompt).not.toContain(formatted);
 		expect(prompt).not.toContain('{{phasePacing}}');
+	});
+
+	it('projects phase-event hidden fields out of the regenerated GM prompt', async () => {
+		const outcome = 'The vault reveals the sealed letter';
+		const endingAlignment = 'Toward **Bad** if *Rosa* lies';
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Prerequisite:** Have the brass key',
+			'  - **Trigger:** Open the vault door',
+			`  - **Outcome:** ${outcome}`,
+			`  - **Ending Alignment:** ${endingAlignment}`,
+			'',
+			'## Open Threads',
+			'',
+			'- **Thread:** The missing ledger',
+			'  - **Status:** developing',
+		].join('\n');
+
+		const prompt = await regenerateGm('phaseEvent', plan);
+
+		expect(prompt).toContain('# Upcoming Scene Plot');
+		expect(prompt).toContain('**Event:** The Vault');
+		expect(prompt).toContain('**Trigger:** Open the vault door');
+		expect(prompt).toContain('The missing ledger');
+		expect(prompt).toContain(ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary'));
+		expect(prompt).not.toContain('**Outcome:**');
+		expect(prompt).not.toContain('**Ending Alignment:**');
+		expect(prompt).not.toContain(outcome);
+		expect(prompt).not.toContain(endingAlignment);
+	});
+
+	it('leaves guidance-mode upcoming plots untouched during regeneration', async () => {
+		const outcome = 'The vault reveals the sealed letter';
+		const endingAlignment = 'Toward **Bad** if *Rosa* lies';
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			`  - **Trigger:** Open the vault door`,
+			`  - **Outcome:** ${outcome}`,
+			`  - **Ending Alignment:** ${endingAlignment}`,
+		].join('\n');
+
+		const prompt = await regenerateGm('guidance', plan);
+
+		expect(prompt).toContain(outcome);
+		expect(prompt).toContain(endingAlignment);
 	});
 });

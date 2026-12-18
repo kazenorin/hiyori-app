@@ -200,8 +200,15 @@ function makeCtx(
 }
 
 interface CapturedPhase {
+	messages: string[];
 	prompt: string;
 	buildStateUpdate: (ss: StreamState) => Partial<PipelineState>;
+}
+
+interface CaptureOptions {
+	upcomingScenePlot?: string;
+	scenesSections?: string[];
+	characterProfiles?: string[];
 }
 
 /** Drive the real Writer, GM, and Planner wiring with the streaming phase mocked out. */
@@ -209,13 +216,15 @@ async function capturePhasePrompts(
 	locale: Locale,
 	plotMode: PlotMode,
 	phasePacing: PhasePacing | null,
-	currentActPhase: ActPhase | null
+	currentActPhase: ActPhase | null,
+	options: CaptureOptions = {}
 ): Promise<Record<string, CapturedPhase>> {
 	const captured: Record<string, CapturedPhase> = {};
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
-		const messages = params.messages as { content: string }[];
+		const contents = (params.messages as { content: string }[]).map((m) => m.content);
 		captured[params.phaseName] = {
-			prompt: messages[messages.length - 1].content,
+			messages: contents,
+			prompt: contents[contents.length - 1] ?? '',
 			buildStateUpdate: params.buildStateUpdate,
 		};
 		const patch: Partial<PipelineState> =
@@ -232,9 +241,82 @@ async function capturePhasePrompts(
 	});
 	const trackPhase: TrackPhase = (_phaseName, result) => result.state;
 	const ctx = makeCtx(locale, plotMode, phasePacing, currentActPhase);
+	if (options.upcomingScenePlot !== undefined) ctx.context.upcomingScenePlot = options.upcomingScenePlot;
+	if (options.scenesSections !== undefined) ctx.context.scenesSections = options.scenesSections;
+	if (options.characterProfiles !== undefined) ctx.context.characterProfiles = options.characterProfiles;
 	await runWriterPhase(ctx, {}, trackPhase);
-	await runGamePhases(ctx, {}, trackPhase);
+	await runGamePhases(ctx, { editorOutput: 'Edited scene.' }, trackPhase);
 	return captured;
+}
+
+function phaseEventPlan(locale: Locale) {
+	if (locale === 'en') {
+		const event = 'The Vault';
+		const prerequisite = 'Have the brass key';
+		const trigger = 'Open the vault door';
+		const outcome = 'The vault reveals the sealed letter';
+		const endingAlignment = 'Toward **Bad** if *Rosa* lies';
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			`- **Event:** ${event}`,
+			`  - **Prerequisite:** ${prerequisite}`,
+			`  - **Trigger:** ${trigger}`,
+			`  - **Outcome:** ${outcome}`,
+			`  - **Ending Alignment:** ${endingAlignment}`,
+			'',
+			'## Open Threads',
+			'',
+			'- **Thread:** The missing ledger',
+			'  - **Status:** developing',
+		].join('\n');
+		return { plan, event, prerequisite, trigger, outcome, endingAlignment };
+	}
+	const event = '密室';
+	const prerequisite = '持有黃銅鑰匙';
+	const trigger = '打開密室大門';
+	const outcome = '密室揭示密封信件';
+	const endingAlignment = '若 *羅莎* 說謊則走向 **壞結局**';
+	const plan = [
+		'# 階段事件',
+		'',
+		'## 獨立事件',
+		'',
+		`- **事件:** ${event}`,
+		`  - **前置條件:** ${prerequisite}`,
+		`  - **觸發條件:** ${trigger}`,
+		`  - **結果：** ${outcome}`,
+		`  - **結局傾向:** ${endingAlignment}`,
+		'',
+		'## 未解線索',
+		'',
+		'- **線索:** 失蹤的帳簿',
+		'  - **狀態:** 發展中',
+	].join('\n');
+	return { plan, event, prerequisite, trigger, outcome, endingAlignment };
+}
+
+function strippedPhaseEventPlan(locale: Locale): string {
+	if (locale === 'en') {
+		return [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+		].join('\n');
+	}
+	return [
+		'# 階段事件',
+		'',
+		'## 獨立事件',
+		'',
+		'- **事件:** 密室',
+		'  - **觸發條件:** 打開密室大門',
+	].join('\n');
 }
 
 function reviewPacing(): PhasePacing {
@@ -345,6 +427,100 @@ describe('phase pacing runtime wiring', () => {
 			expect(prompt, phase).not.toMatch(/{{\w+}}/);
 		}
 	});
+
+	it.each(LOCALES)(
+		'%s: Writer and GM receive the redacted plan in the shared prefix while the Planner gets the full plan in its tail',
+		async (locale) => {
+			await loadLocaleStrings(locale);
+			const fixture = phaseEventPlan(locale);
+			const profileHeader = `## ${ls('common.headers.characterProfiles')}`;
+			const captured = await capturePhasePrompts(locale, 'phaseEvent', reviewPacing(), 'rising-action', {
+				upcomingScenePlot: fixture.plan,
+				scenesSections: ['## Scene 21\n\nScene body'],
+				characterProfiles: [`${profileHeader}\n\nElena`],
+			});
+
+			const writer = captured.WRITER!;
+			const gm = captured.GAME_MASTER!;
+			const planner = captured.PLOT_PLANNER!;
+			expect(writer).toBeDefined();
+			expect(gm).toBeDefined();
+			expect(planner).toBeDefined();
+
+			const sharedPrefix = (phase: CapturedPhase) => {
+				const profileIndex = phase.messages.findIndex((m) => m.startsWith(profileHeader));
+				expect(profileIndex).toBeGreaterThan(-1);
+				return phase.messages.slice(0, profileIndex + 1);
+			};
+			const writerPrefix = sharedPrefix(writer);
+			const gmPrefix = sharedPrefix(gm);
+			const plannerPrefix = sharedPrefix(planner);
+			expect(gmPrefix).toEqual(writerPrefix);
+			expect(plannerPrefix).toEqual(writerPrefix);
+
+			const plotHeader = `# ${ls('common.headers.upcomingScenePlot')}`;
+			const plotMessage = writerPrefix.find((m) => m.startsWith(plotHeader));
+			expect(plotMessage).toBeDefined();
+			const prefixText = writerPrefix.join('\n');
+			expect(prefixText).toContain(ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary'));
+			expect(prefixText).not.toContain(ls('pipeline.extraction.upcomingScenePlotDescription.phaseEvent'));
+			const plotBody = plotMessage!.split('---\n\n').at(-1) ?? '';
+			expect(plotBody).toContain(fixture.event);
+			expect(plotBody).toContain(fixture.prerequisite);
+			expect(plotBody).toContain(fixture.trigger);
+			expect(plotBody).not.toContain(fixture.outcome);
+			expect(plotBody).not.toContain(fixture.endingAlignment);
+			expect(plotBody).not.toContain(ls('pipeline.phaseEvents.labels.outcome'));
+			expect(plotBody).not.toContain(ls('pipeline.phaseEvents.labels.endingAlignment'));
+
+			const editorMessage = `## ${ls('common.headers.editorOutput')}\n\nEdited scene.`;
+			expect(gm.messages).toContain(editorMessage);
+			expect(planner.messages).toContain(editorMessage);
+			const editorIndex = planner.messages.indexOf(editorMessage);
+
+			const fullPlanHeader = `# ${ls('pipeline.phaseEvents.headers.fullPreviousPlan')}`;
+			expect(fullPlanHeader).toBe(
+				locale === 'en' ? '# Previous Phase Events (Full Plan)' : '# 先前階段事件（完整計劃）'
+			);
+			const fullPlanIndex = planner.messages.findIndex((m) => m.startsWith(fullPlanHeader));
+			expect(fullPlanIndex).toBeGreaterThan(-1);
+			expect(fullPlanIndex).toBeGreaterThan(editorIndex);
+			const fullPlanMessage = planner.messages[fullPlanIndex]!;
+			expect(fullPlanMessage).toContain(fixture.event);
+			expect(fullPlanMessage).toContain(fixture.prerequisite);
+			expect(fullPlanMessage).toContain(fixture.trigger);
+			expect(fullPlanMessage).toContain(fixture.outcome);
+			expect(fullPlanMessage).toContain(fixture.endingAlignment);
+			expect(fullPlanMessage).toContain(ls('pipeline.phaseEvents.labels.outcome'));
+			expect(fullPlanMessage).toContain(ls('pipeline.phaseEvents.labels.endingAlignment'));
+
+			expect(plannerPrefix.some((m) => m.startsWith(fullPlanHeader))).toBe(false);
+			expect(writer.messages.some((m) => m.startsWith(fullPlanHeader))).toBe(false);
+			expect(gm.messages.some((m) => m.startsWith(fullPlanHeader))).toBe(false);
+		}
+	);
+
+	it.each(LOCALES)(
+		'%s: Planner does not duplicate the full plan section when the plan is unredacted or in guidance mode',
+		async (locale) => {
+			await loadLocaleStrings(locale);
+			const fullPlanHeader = `# ${ls('pipeline.phaseEvents.headers.fullPreviousPlan')}`;
+			const fixture = phaseEventPlan(locale);
+
+			const failOpen = await capturePhasePrompts(locale, 'phaseEvent', reviewPacing(), 'rising-action', {
+				upcomingScenePlot: strippedPhaseEventPlan(locale),
+			});
+			expect(failOpen.PLOT_PLANNER!.messages.some((m) => m.startsWith(fullPlanHeader))).toBe(false);
+
+			const guidance = await capturePhasePrompts(locale, 'guidance', reviewPacing(), 'rising-action', {
+				upcomingScenePlot: fixture.plan,
+			});
+			const guidancePlanner = guidance.PLOT_PLANNER!;
+			expect(guidancePlanner.messages.some((m) => m.startsWith(fullPlanHeader))).toBe(false);
+			expect(guidancePlanner.messages.join('\n')).toContain(fixture.outcome);
+			expect(guidancePlanner.messages.join('\n')).toContain(fixture.endingAlignment);
+		}
+	);
 
 	it('Planner output is stored verbatim, with no estimate extraction or default insertion', async () => {
 		await loadLocaleStrings('en');
