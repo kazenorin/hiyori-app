@@ -4,55 +4,34 @@ This file provides guidance for working with code in this project `hiyori-app`.
 
 ## Rules
 
-These rules apply to every task unless explicitly overridden. Bias: caution over speed on non-trivial work. Use judgment on trivial tasks.
+Default to caution over speed on non-trivial or irreversible work. Use judgment on trivial tasks.
 
-### Rule 1 — Think Before Coding
+### 1. Gate Irreversible Ambiguity
+State assumptions briefly. Stop and ask before making architectural, destructive, or requirement-level guesses. For minor, reversible ambiguities, pick the idiomatic option, state it, and proceed.
 
-State assumptions explicitly. If uncertain, ask rather than guess. Present multiple interpretations when ambiguity exists. Push back when a simpler approach exists. Stop when confused. Name what's unclear.
+### 2. Simplicity & Surgical Diffs
+Write the minimum code that solves the problem—no speculative abstractions, single-use wrappers, or dead compatibility shims. Touch only what the task requires; do not reformat or refactor adjacent code.
 
-### Rule 2 — Simplicity First
+### 3. Trace Before Writing
+Inspect types, exports, immediate callers, and shared utilities before editing. Use targeted searches and symbol lookups rather than dumping whole files into context.
 
-Minimum code that solves the problem. Nothing speculative. No features beyond what was asked. No abstractions for single-use code. Test: would a senior engineer say this is overcomplicated? If yes, simplify.
+### 4. Conform, Don't Blend
+Follow existing codebase conventions over personal taste. If two patterns conflict, follow the newer or better-tested one, explain why, and flag the older one instead of averaging them.
 
-### Rule 3 — Surgical Changes
+### 5. Deterministic Tools Over Manual Edits
+Use formatters, linters, scripts, or codemods for mechanical bulk transforms rather than hand-editing repetitive changes. (In application code, never use an LLM where deterministic logic suffices.)
 
-Touch only what you must. Clean up only your own mess. Don't "improve" adjacent code, comments, or formatting. Don't refactor what isn't broken. Match existing style.
+### 6. Executable Verification & Circuit Breakers
+Define concrete, runnable success criteria (tests, typecheck, build, or repro script) and iterate until verified. If the same failure persists after 3 attempts, stop patching symptoms, re-read the architecture, and report hypotheses.
 
-### Rule 4 — Goal-Driven Execution
+### 7. Real Tests, No Gaming
+Tests must verify business intent and fail if that logic breaks. Never weaken assertions, skip failing tests, or mock out the core behavior under test just to turn a suite green.
 
-Define success criteria. Loop until verified. Don't follow steps. Define success and iterate. Strong success criteria let you loop independently.
+### 8. Context Hygiene
+Keep the working context clean: filter noisy logs, read targeted line ranges, and delegate broad exploration to subagents when available. Only write checkpoints at handoffs or phase boundaries (to a plan file or commit, not chat prose).
 
-### Rule 5 — Use the model only for judgment calls
-
-Use me for: classification, drafting, summarization, extraction. Do NOT use me for: routing, retries, deterministic transforms. If code can answer, code answers.
-
-### Rule 6 — Token budgets are not advisory
-
-Per-task: 4,000 tokens. Per-session: 30,000 tokens. If approaching budget, summarize and start fresh. Surface the breach. Do not silently overrun.
-
-### Rule 7 — Surface conflicts, don't average them
-
-If two patterns contradict, pick one (more recent / more tested). Explain why. Flag the other for cleanup. Don't blend conflicting patterns.
-
-### Rule 8 — Read before you write
-
-Before adding code, read exports, immediate callers, shared utilities. "Looks orthogonal" is dangerous. If unsure why code is structured a way, ask.
-
-### Rule 9 — Tests verify intent, not just behavior
-
-Tests must encode WHY behavior matters, not just WHAT it does. A test that can't fail when business logic changes is wrong.
-
-### Rule 10 — Checkpoint after every significant step
-
-Summarize what was done, what's verified, what's left. Don't continue from a state you can't describe back. If you lose track, stop and restate.
-
-### Rule 11 — Match the codebase's conventions, even if you disagree
-
-Conformance > taste inside the codebase. If you genuinely think a convention is harmful, surface it. Don't fork silently.
-
-### Rule 12 — Fail loud
-
-"Completed" is wrong if anything was skipped silently. "Tests pass" is wrong if any were skipped. Default to surfacing uncertainty, not hiding it.
+### 9. Evidence Before Claims — Fail Loud
+Never claim "done" or "tests pass" without running verification after your final edit and observing the output. Surface skipped checks, partial work, and uncertainty explicitly. Ask before destructive git/DB actions, security/secret changes, or adding dependencies.
 
 ## Architecture
 
