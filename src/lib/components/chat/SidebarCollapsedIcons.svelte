@@ -11,6 +11,7 @@
 	import SidebarRowMenu from './SidebarRowMenu.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { canActBeDeleted, canActLineBeDeleted } from '#lib/db/acts.ts';
 	import { openSettingsDialog } from '#lib/features/settings/settings-dialog-state.svelte.ts';
 
@@ -74,6 +75,7 @@
 	const FONT_SIZE_STEP = 0.05;
 
 	const fontSize = $derived(getSettings().fontSize);
+	let isOnFileManager = $derived(page.route.id === '/file-manager');
 
 	function stepFontSize(delta: number) {
 		const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, Math.round((fontSize + delta) * 100) / 100));
@@ -405,8 +407,11 @@
 		</button>
 	{/if}
 	<a
-		class="flex h-10 w-10 items-center justify-center rounded-lg text-surface-500 hover:bg-surface-200-800 hover:text-surface-700-300 [@media(max-height:431px)]:hidden"
-		href={resolve('/file-manager')}
+		class="flex h-10 w-10 items-center justify-center rounded-lg {isOnFileManager
+			? 'bg-primary-100-900 text-primary-700-300 hover:bg-primary-200-800'
+			: 'text-surface-500 hover:bg-surface-200-800 hover:text-surface-700-300'} [@media(max-height:431px)]:hidden"
+		href={isOnFileManager ? resolve('/') : resolve('/file-manager')}
+		aria-current={isOnFileManager ? 'page' : undefined}
 		aria-label={t('sidebar.fileManager')}
 		data-tip={t('sidebar.fileManager')}
 	>

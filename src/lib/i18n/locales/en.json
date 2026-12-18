@@ -915,6 +915,7 @@
 	},
 	"fileManager": {
 		"title": "File Manager",
+		"close": "Close",
 		"treeLabel": "App Files",
 		"refresh": "Refresh",
 		"retry": "Retry",

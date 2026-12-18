@@ -29,6 +29,7 @@
 	import Sortable from 'sortablejs';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import { openSettingsDialog } from '#lib/features/settings/settings-dialog-state.svelte.ts';
 	import SidebarRow from './SidebarRow.svelte';
 	import SidebarRowMenu from './SidebarRowMenu.svelte';
@@ -78,6 +79,8 @@
 	// act can be deleted (getActLines() only covers the active act).
 	let storyActLines = $state<ActLineMeta[]>([]);
 	let sidebarBlocked = $derived(getIsWorldBuilderActive());
+	let isOnFileManager = $derived(page.route.id === '/file-manager');
+	let isOnMemoryManager = $derived(page.route.id === '/memory-manager');
 
 	// --- Drag reordering of stories ---
 	let storyListEl = $state<HTMLDivElement | null>(null);
@@ -703,16 +706,22 @@
 		{/if}
 		{#if isMemoryAvailable()}
 			<a
-				href={resolve('/memory-manager')}
-				class="flex items-center gap-2 p-2 rounded-(--radius-base) hover:bg-surface-200-800 transition-colors duration-150 text-sm text-surface-500"
+				href={isOnMemoryManager ? resolve('/') : resolve('/memory-manager')}
+				aria-current={isOnMemoryManager ? 'page' : undefined}
+				class="flex items-center gap-2 p-2 rounded-(--radius-base) transition-colors duration-150 text-sm {isOnMemoryManager
+					? 'bg-primary-100-900 text-primary-700-300 hover:bg-primary-200-800'
+					: 'text-surface-500 hover:bg-surface-200-800'}"
 			>
 				<Icon name="message-square-more" class="w-4 h-4 shrink-0" />
 				{t('sidebar.memoryManager')}
 			</a>
 		{/if}
 		<a
-			href={resolve('/file-manager')}
-			class="flex items-center gap-2 p-2 rounded-(--radius-base) hover:bg-surface-200-800 transition-colors duration-150 text-sm text-surface-500"
+			href={isOnFileManager ? resolve('/') : resolve('/file-manager')}
+			aria-current={isOnFileManager ? 'page' : undefined}
+			class="flex items-center gap-2 p-2 rounded-(--radius-base) transition-colors duration-150 text-sm {isOnFileManager
+				? 'bg-primary-100-900 text-primary-700-300 hover:bg-primary-200-800'
+				: 'text-surface-500 hover:bg-surface-200-800'}"
 		>
 			<Icon name="folder-cog" class="w-4 h-4 shrink-0" />
 			{t('sidebar.fileManager')}

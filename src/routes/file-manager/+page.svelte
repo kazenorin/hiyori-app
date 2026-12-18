@@ -31,6 +31,7 @@
 	} from '#lib/features/file-actions.ts';
 	import { getAllStoryFolderInfo, getAllFolderNames, type StoryFolderInfo } from '#lib/db/story-folders.ts';
 	import { t } from '#lib/i18n/index.ts';
+	import { resolve } from '$app/paths';
 	import { log } from '#lib/logging/logger.ts';
 	import { mobileFeatures } from '#lib/stores/mobile-nav.svelte.ts';
 	import CodeBlock from '#lib/components/CodeBlock.svelte';
@@ -477,6 +478,14 @@
 			>
 				<Icon name="refresh-arrows" class="size-4 {isLoadingRoot ? 'animate-spin' : ''}" />
 			</button>
+			<a
+				class="btn preset-tonal p-1.5 text-surface-500 hover:text-surface-700-300 transition-colors"
+				href={resolve('/')}
+				aria-label={t('fileManager.close')}
+				title={t('fileManager.close')}
+			>
+				<Icon name="x" class="size-4" />
+			</a>
 		</div>
 	</div>
 

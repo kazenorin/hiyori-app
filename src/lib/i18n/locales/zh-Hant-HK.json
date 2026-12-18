@@ -915,6 +915,7 @@
 	},
 	"fileManager": {
 		"title": "檔案管理員",
+		"close": "關閉",
 		"treeLabel": "應用程式檔案",
 		"refresh": "重新整理",
 		"retry": "重試",
