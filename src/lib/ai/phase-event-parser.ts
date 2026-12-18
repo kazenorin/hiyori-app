@@ -54,7 +54,7 @@ interface ParsedEventItem {
 	redactedCount: number;
 }
 
-const EMPHASIS_MARKERS = ['**', '__', '*', '_', '`'] as const;
+const EMPHASIS_MARKERS = ['***', '___', '**', '__', '*', '_', '`'] as const;
 
 const WRAPPER_PAIRS: readonly (readonly [string, string])[] = [
 	['**', '**'],
@@ -64,6 +64,8 @@ const WRAPPER_PAIRS: readonly (readonly [string, string])[] = [
 	['`', '`'],
 	['"', '"'],
 	["'", "'"],
+	['“', '”'],
+	['‘', '’'],
 	['「', '」'],
 	['『', '』'],
 ];
@@ -82,10 +84,6 @@ function normalizeHeading(raw: string): string {
 	return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
-function stripListMarker(line: string): string {
-	return line.replace(/^\s*(?:[-+*]|\d+[.)])\s+/, '');
-}
-
 function splitLabeledLine(line: string): LabeledLine | null {
 	const candidate = line.trim();
 	if (!candidate) return null;
@@ -95,19 +93,23 @@ function splitLabeledLine(line: string): LabeledLine | null {
 	const colonIndex = asciiColon === -1 ? fullWidthColon : fullWidthColon === -1 ? asciiColon : Math.min(asciiColon, fullWidthColon);
 	if (colonIndex === -1) return null;
 
-	const rawLabel = candidate.slice(0, colonIndex);
+	const trimmedLabel = candidate.slice(0, colonIndex).trim();
 	let rawValue = candidate.slice(colonIndex + 1);
-	let label = rawLabel;
+	let label = trimmedLabel;
 
-	const marker = EMPHASIS_MARKERS.find((candidateMarker) => rawLabel.startsWith(candidateMarker));
+	const marker = EMPHASIS_MARKERS.find((candidateMarker) => trimmedLabel.startsWith(candidateMarker));
 	if (marker) {
-		if (rawLabel.length >= marker.length * 2 && rawLabel.endsWith(marker)) {
-			label = rawLabel.slice(marker.length, rawLabel.length - marker.length);
+		if (trimmedLabel.length >= marker.length * 2 && trimmedLabel.endsWith(marker)) {
+			label = trimmedLabel.slice(marker.length, trimmedLabel.length - marker.length);
 		} else if (rawValue.startsWith(marker)) {
-			label = rawLabel.slice(marker.length);
+			label = trimmedLabel.slice(marker.length);
 			rawValue = rawValue.slice(marker.length);
 		} else {
-			label = rawLabel.slice(marker.length);
+			label = trimmedLabel.slice(marker.length);
+			const trimmedValue = rawValue.trimEnd();
+			if (trimmedValue.endsWith(marker) && !trimmedValue.slice(0, -marker.length).includes(marker)) {
+				rawValue = trimmedValue.slice(0, -marker.length);
+			}
 		}
 	}
 
@@ -198,7 +200,7 @@ function parseEventItem(item: Tokens.ListItem, section: PhaseEventSection, label
 		for (const child of (token as Tokens.List).items) {
 			const childLine = firstContentLine(child);
 			if (childLine === null) continue;
-			const parsed = splitLabeledLine(stripListMarker(childLine));
+			const parsed = splitLabeledLine(childLine);
 			if (!parsed) continue;
 
 			if (parsed.label === labels.outcome || parsed.label === labels.endingAlignment) {
@@ -249,9 +251,22 @@ function indentChildBlock(raw: string, indent: string): string {
 		.join('\n');
 }
 
+function indentNonListToken(raw: string, indent: string, indentFirstLine: boolean): string {
+	return raw
+		.replace(/\r\n?/g, '\n')
+		.split('\n')
+		.map((line, index) => {
+			if (line.trim().length === 0) return '';
+			if (index === 0 && !indentFirstLine) return line;
+			return indent + line;
+		})
+		.join('\n');
+}
+
 function rebuildAffectedItem(item: Tokens.ListItem, redactedItems: Set<Tokens.ListItem>, indent: string): string {
 	const bulletMatch = /^(\s*(?:[-+*]|\d+[.)])\s+)/.exec(item.raw);
 	const prefix = bulletMatch ? bulletMatch[1]! : '';
+	const contentIndent = ' '.repeat(prefix.length) || indent;
 	let body = '';
 
 	const appendBlock = (block: string) => {
@@ -271,8 +286,13 @@ function rebuildAffectedItem(item: Tokens.ListItem, redactedItems: Set<Tokens.Li
 				keptBlock += block;
 			}
 			appendBlock(keptBlock);
-		} else {
+		} else if (token.type === 'space') {
 			body += token.raw;
+		} else {
+			if (token.type === 'paragraph' && body.length > 0 && !body.endsWith('\n\n')) {
+				body += body.endsWith('\n') ? '\n' : '\n\n';
+			}
+			appendBlock(indentNonListToken(token.raw, contentIndent, body.length > 0));
 		}
 	}
 
@@ -299,7 +319,6 @@ export function parsePhaseEvents(markdown: string): ParsedPhaseEvents {
 	let currentSection: PhaseEventSection = 'unknown';
 	let redactedFieldCount = 0;
 	let rebuiltSource = '';
-	let sourceChanged = false;
 
 	for (const token of tokens) {
 		if (token.type === 'heading') {
@@ -335,7 +354,6 @@ export function parsePhaseEvents(markdown: string): ParsedPhaseEvents {
 		}
 
 		if (listChanged) {
-			sourceChanged = true;
 			const listTrailingWhitespace = /\s*$/.exec(list.raw)?.[0] ?? '';
 			rebuiltSource += listRebuilt.replace(/\s+$/, '') + listTrailingWhitespace;
 		} else {
@@ -349,7 +367,7 @@ export function parsePhaseEvents(markdown: string): ParsedPhaseEvents {
 
 	return {
 		events,
-		summaryMarkdown: sourceChanged ? rebuiltSource : source,
+		summaryMarkdown: rebuiltSource,
 		redactedFieldCount,
 	};
 }
@@ -363,11 +381,15 @@ function stripTrailingPunctuation(value: string): string {
 	return value.replace(/[.:!?。：！？]+$/u, '').trim();
 }
 
+function meetsSubstringLength(value: string): boolean {
+	return value.length >= (/[\u3400-\u9fff\uf900-\ufaff]/.test(value) ? 2 : 3);
+}
+
 export function findPhaseEvent(events: readonly PhaseEventEntry[], query: string): PhaseEventMatchResult {
 	const labels = readLabels();
 	const entries = events.map((event) => ({
 		event,
-		title: normalizeTitle(event.normalizedTitle, labels.event),
+		title: event.normalizedTitle,
 	}));
 	const q = normalizeTitle(query, labels.event);
 	const available = events.map((event) => event.title);
@@ -379,21 +401,22 @@ export function findPhaseEvent(events: readonly PhaseEventEntry[], query: string
 	if (exactMatches.length >= 2) return { status: 'duplicate', events: exactMatches.map((entry) => entry.event) };
 
 	const trimmedQuery = stripTrailingPunctuation(q);
-	if (trimmedQuery) {
-		const punctuationMatches = entries.filter((entry) => stripTrailingPunctuation(entry.title) === trimmedQuery);
-		if (punctuationMatches.length === 1) return { status: 'found', event: punctuationMatches[0]!.event };
-		if (punctuationMatches.length >= 2) {
-			const normalizedTitle = punctuationMatches[0]!.title;
-			if (punctuationMatches.every((entry) => entry.title === normalizedTitle)) {
-				return { status: 'duplicate', events: punctuationMatches.map((entry) => entry.event) };
-			}
-			return { status: 'ambiguous', candidates: punctuationMatches.map((entry) => entry.event.title) };
+	if (trimmedQuery === '') return { status: 'not-found', available };
+
+	const punctuationMatches = entries.filter((entry) => stripTrailingPunctuation(entry.title) === trimmedQuery);
+	if (punctuationMatches.length === 1) return { status: 'found', event: punctuationMatches[0]!.event };
+	if (punctuationMatches.length >= 2) {
+		const normalizedTitle = punctuationMatches[0]!.title;
+		if (punctuationMatches.every((entry) => entry.title === normalizedTitle)) {
+			return { status: 'duplicate', events: punctuationMatches.map((entry) => entry.event) };
 		}
+		return { status: 'ambiguous', candidates: punctuationMatches.map((entry) => entry.event.title) };
 	}
 
-	const minimumLength = /[\u3400-\u9fff\uf900-\ufaff]/.test(q) ? 2 : 3;
-	if (q.length >= minimumLength) {
-		const substringMatches = entries.filter((entry) => entry.title !== '' && (entry.title.includes(q) || q.includes(entry.title)));
+	if (meetsSubstringLength(trimmedQuery)) {
+		const substringMatches = entries.filter(
+			(entry) => entry.title.includes(q) || (meetsSubstringLength(stripTrailingPunctuation(entry.title)) && q.includes(entry.title))
+		);
 		if (substringMatches.length === 1) return { status: 'found', event: substringMatches[0]!.event };
 		if (substringMatches.length >= 2) {
 			return { status: 'ambiguous', candidates: substringMatches.map((entry) => entry.event.title) };

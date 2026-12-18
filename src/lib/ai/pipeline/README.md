@@ -301,7 +301,7 @@ The phase pane shows a per-character activity log (`processedContent`): each app
 
 ## AI Tools
 
-`buildTools(storyId, actLine, assistant, overrides, compression)` assembles all available tools (`compression` is the per-run `ProfileCompressionState` holder consumed by `update-character-profile`). `guardToolsForPhase(allTools, phase)` keeps an identical schema for every phase (so the tool block stays inside the cacheable prefix) while side-effecting tools outside their allowed phase no-op with a short message. `read-phase-event` lets the Writer retrieve a triggered or active phase event's hidden fields (`Outcome` / `Ending Alignment`) on demand; it is gated via `PHASE_RESTRICTED_TOOLS` so its schema stays identical across phases and it no-ops outside the Writer. The background compression phases use `guardToolsForBackgroundPhase(allTools, phase)` instead — a **strict** guard where every tool outside the allow-list no-ops, read-only tools included:
+`buildTools(storyId, actLine, assistant, overrides, compression, upcomingScenePlot?)` assembles all available tools (`compression` is the per-run `ProfileCompressionState` holder consumed by `update-character-profile`). `guardToolsForPhase(allTools, phase)` keeps an identical schema for every phase (so the tool block stays inside the cacheable prefix) while side-effecting tools outside their allowed phase no-op with a short message. `read-phase-event` lets the Writer retrieve a triggered or active phase event's hidden fields (`Outcome` / `Ending Alignment`) on demand; it is gated via `PHASE_RESTRICTED_TOOLS` so its schema stays identical across phases and it no-ops outside the Writer. The background compression phases use `guardToolsForBackgroundPhase(allTools, phase)` instead — a **strict** guard where every tool outside the allow-list no-ops, read-only tools included:
 
 | Phase                        | Available Tools                                                                                                                                                                                               |
 | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -316,7 +316,7 @@ The phase pane shows a per-character activity log (`processedContent`): each app
 
 `update-character-profile` is registered in the tool set (its schema is visible to every phase, keeping the prefix byte-identical) but allow-listed only for CHARACTER_PROFILE_COMPRESSOR — every other phase's guard no-ops it.
 
-`read-phase-event` is likewise registered for every phase, but `PHASE_RESTRICTED_TOOLS` allow-lists it only for WRITER — every other phase's guard no-ops it.
+`read-phase-event` is conditionally registered when `plotMode === 'phaseEvent'` and the current `upcomingScenePlot` had at least one redacted hidden field (keeping its schema identical across every phase in that run). It is allow-listed only in `PHASE_TOOLS.WRITER`, and `PHASE_RESTRICTED_TOOLS` causes every other phase's guard to no-op it.
 
 ## Retry and Error Handling
 

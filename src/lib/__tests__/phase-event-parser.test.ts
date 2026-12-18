@@ -340,7 +340,7 @@ describe.each(LOCALES)('parsePhaseEvents (%s locale)', (locale) => {
 		expect(parsed.summaryMarkdown).toContain(locale === 'en' ? '**Note:** keep me' : '**備註:** 保留我');
 	});
 
-	it('strips empty Outcome and Ending Alignment bullets without losing surrounding fields', () => {
+	it('leaves empty Outcome and Ending Alignment bullets unredacted (fail-open)', () => {
 		const plan =
 			locale === 'en'
 				? [
@@ -712,6 +712,8 @@ describe('findPhaseEvent', () => {
 			'**The Vault**',
 			'"The Vault"',
 			"'The Vault'",
+			'“The Vault”',
+			'‘The Vault’',
 			'「The Vault」',
 			'『The Vault』',
 			'- The Vault',
@@ -821,6 +823,83 @@ describe('findPhaseEvent', () => {
 			expect(findPhaseEvent(events, query)).toEqual({ status: 'not-found', available });
 		}
 		expect(findPhaseEvent(events, 'Missing Event')).toEqual({ status: 'not-found', available });
+	});
+
+	it('does not leak via punctuation-only or short-punctuation queries against punctuated titles', () => {
+		const punctuated = parsePhaseEvents(['- **Event:** Wait... who is there?', '  - **Outcome:** SECRET_PUNCT'].join('\n')).events;
+		expect(findPhaseEvent(punctuated, '...')).toEqual({ status: 'not-found', available: ['Wait... who is there?'] });
+		expect(findPhaseEvent(punctuated, '???')).toEqual({ status: 'not-found', available: ['Wait... who is there?'] });
+		expect(findPhaseEvent(punctuated, 'a...')).toEqual({ status: 'not-found', available: ['Wait... who is there?'] });
+	});
+
+	it('applies minimum-length guard to reverse-substring matches on short event titles', () => {
+		const short = parsePhaseEvents(['- **Event:** No', '  - **Outcome:** SECRET_SHORT'].join('\n')).events;
+		expect(findPhaseEvent(short, 'Not Found Anywhere')).toEqual({ status: 'not-found', available: ['No'] });
+		expect(findPhaseEvent(short, 'No')).toEqual({ status: 'found', event: short[0] });
+
+		const shortCjk = parsePhaseEvents(['- **Event:** 門', '  - **Outcome:** SECRET_CJK'].join('\n')).events;
+		expect(findPhaseEvent(shortCjk, '城門之外')).toEqual({ status: 'not-found', available: ['門'] });
+	});
+
+	it('does not double-normalize entry titles containing leading list-marker characters', () => {
+		const parsed = parsePhaseEvents(
+			['- **Event:** "- Foo"', '  - **Outcome:** SECRET_ONE', '- **Event:** Foo Bar', '  - **Outcome:** SECRET_TWO'].join('\n')
+		);
+		expect(findPhaseEvent(parsed.events, '"- Foo"')).toEqual({ status: 'found', event: parsed.events[0] });
+	});
+
+	it('resolves curly-quoted queries as exact match even when another title is a substring', () => {
+		const parsed = parsePhaseEvents(
+			['- **Event:** Vault', '  - **Outcome:** SECRET_A', '- **Event:** The Vault', '  - **Outcome:** SECRET_B'].join('\n')
+		);
+		expect(findPhaseEvent(parsed.events, '“The Vault”')).toEqual({ status: 'found', event: parsed.events[1] });
+	});
+
+	it('handles whole-line bold, bold-italic labels, and whitespace before colons', async () => {
+		const plan = [
+			'- **Event: The Midnight Audit**',
+			'  - **Trigger** : Player inspects the ledger',
+			'  - **Outcome: The wall falls.**',
+			'  - **Ending Alignment** : Toward **Bad**',
+			'- ***Event:*** Bold Italic Case',
+			'  - ***Outcome:*** SECRET_BI',
+		].join('\n');
+		const parsed = parsePhaseEvents(plan);
+		expect(parsed.redactedFieldCount).toBe(3);
+		expect(parsed.events[0]!.title).toBe('The Midnight Audit');
+		expect(parsed.events[0]!.trigger).toBe('Player inspects the ledger');
+		expect(parsed.events[0]!.outcome).toBe('The wall falls.');
+		expect(parsed.events[0]!.endingAlignment).toBe('Toward **Bad**');
+		expect(parsed.events[1]!.title).toBe('Bold Italic Case');
+		expect(parsed.events[1]!.outcome).toBe('SECRET_BI');
+		expect(parsed.summaryMarkdown).not.toContain('The wall falls');
+		expect(parsed.summaryMarkdown).not.toContain('Toward **Bad**');
+		expect(parsed.summaryMarkdown).not.toContain('SECRET_BI');
+		expect(findPhaseEvent(parsed.events, 'The Midnight Audit')).toEqual({ status: 'found', event: parsed.events[0] });
+
+		await loadLocaleStrings('zh-Hant-HK');
+		const zhPlan = ['- **事件** ：密室', '  - **結果** ：秘密內容'].join('\n');
+		const zhParsed = parsePhaseEvents(zhPlan);
+		expect(zhParsed.redactedFieldCount).toBe(1);
+		expect(zhParsed.events[0]!.title).toBe('密室');
+		expect(zhParsed.events[0]!.outcome).toBe('秘密內容');
+		expect(zhParsed.summaryMarkdown).not.toContain('秘密內容');
+	});
+
+	it('preserves indentation of multi-line event descriptions and trailing paragraphs when redacting', () => {
+		const plan = [
+			'- **Event:** Multi Line',
+			'  Second line of event description',
+			'  - **Trigger:** Something happens',
+			'  - **Outcome:** SECRET_ML',
+			'',
+			'  Trailing note on event',
+		].join('\n');
+		const parsed = parsePhaseEvents(plan);
+		expect(parsed.redactedFieldCount).toBe(1);
+		expect(parsed.summaryMarkdown).not.toContain('SECRET_ML');
+		expect(parsed.summaryMarkdown).toContain('\n  Second line of event description');
+		expect(parsed.summaryMarkdown).toContain('\n\n  Trailing note on event');
 	});
 
 	it('uses locale-resolved headers and labels rather than module-scope caches', async () => {

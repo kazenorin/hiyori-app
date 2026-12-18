@@ -1,9 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = {
-	story: { id: 's1', name: 'Story', locale: 'en', createdAt: 0, updatedAt: 0 } as
-		| { id: string; name: string; locale: string; createdAt: number; updatedAt: number }
-		| null,
+	story: { id: 's1', name: 'Story', locale: 'en', createdAt: 0, updatedAt: 0 } as {
+		id: string;
+		name: string;
+		locale: string;
+		createdAt: number;
+		updatedAt: number;
+	} | null,
 	act: {
 		id: 'a1',
 		storyId: 's1',
@@ -12,17 +16,15 @@ const state = {
 		continuesFromActLineId: null,
 		createdAt: 0,
 		updatedAt: 0,
-	} as
-		| {
-				id: string;
-				storyId: string;
-				name: string;
-				actNumber: number;
-				continuesFromActLineId: string | null;
-				createdAt: number;
-				updatedAt: number;
-		  }
-		| null,
+	} as {
+		id: string;
+		storyId: string;
+		name: string;
+		actNumber: number;
+		continuesFromActLineId: string | null;
+		createdAt: number;
+		updatedAt: number;
+	} | null,
 	line: { id: 'l1', actId: 'a1', name: 'Main', isMainLine: true, createdAt: 0, plotMode: 'guidance' } as {
 		id: string;
 		actId: string;
@@ -88,6 +90,7 @@ import { parsePhaseEvents } from '#lib/ai/phase-event-parser.ts';
 import { createNarrativeOverrides, formatPhaseName, type ActPhase } from '#lib/ai/narrative-types.ts';
 import type { ActLineContext, AssistantContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { ls, loadLocaleStrings } from '#lib/localization/index.ts';
+import { log as logger } from '#lib/logging/logger.ts';
 
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
 type Locale = (typeof LOCALES)[number];
@@ -99,7 +102,11 @@ interface LocaleFixture {
 	outcomeOnly: { query: string; title: string; outcome: string };
 	endingOnly: { query: string; title: string; endingAlignment: string };
 	noHidden: { query: string; title: string };
-	duplicate: { query: string; first: { trigger: string; outcome: string; endingAlignment: string }; second: { trigger: string; outcome: string; endingAlignment: string } };
+	duplicate: {
+		query: string;
+		first: { trigger: string; outcome: string; endingAlignment: string };
+		second: { trigger: string; outcome: string; endingAlignment: string };
+	};
 	ambiguous: { query: string; candidates: string[] };
 	notFoundQuery: string;
 	labels: { outcome: string; endingAlignment: string; trigger: string; section: string };
@@ -158,16 +165,7 @@ const FIXTURES: Record<Locale, LocaleFixture> = {
 			'  - **Trigger:** Enter the shrine',
 			'  - **Outcome:** Shrine hidden **ambig-outcome-2**',
 		].join('\n'),
-		titles: [
-			'The Vault',
-			'Fading Signal',
-			'Silent Bell',
-			'The Open Gate',
-			'Twin Omen',
-			'Twin Omen',
-			'Crimson Moon',
-			'Crimson Moon Shrine',
-		],
+		titles: ['The Vault', 'Fading Signal', 'Silent Bell', 'The Open Gate', 'Twin Omen', 'Twin Omen', 'Crimson Moon', 'Crimson Moon Shrine'],
 		both: {
 			query: 'The Vault',
 			title: 'The Vault',
@@ -248,16 +246,7 @@ const FIXTURES: Record<Locale, LocaleFixture> = {
 			'  - **觸發條件:** 進入祭壇',
 			'  - **結果:** 血月祭壇隱藏 **ambig-outcome-zh-2**',
 		].join('\n'),
-		titles: [
-			'密室',
-			'消逝訊號',
-			'靜默之鐘',
-			'敞開之門',
-			'雙子徵兆',
-			'雙子徵兆',
-			'血月之夜',
-			'血月祭壇',
-		],
+		titles: ['密室', '消逝訊號', '靜默之鐘', '敞開之門', '雙子徵兆', '雙子徵兆', '血月之夜', '血月祭壇'],
 		both: {
 			query: '密室',
 			title: '密室',
@@ -445,9 +434,7 @@ describe.each(LOCALES)('read-phase-event tool (%s locale)', (locale) => {
 		const availableEvents = fixture.titles.join(', ');
 
 		const notFound = await executeReadPhaseEvent(toolDef, fixture.notFoundQuery);
-		expect(notFound).toBe(
-			fillMessage(fixture.messages.notFound, { eventName: fixture.notFoundQuery, availableEvents })
-		);
+		expect(notFound).toBe(fillMessage(fixture.messages.notFound, { eventName: fixture.notFoundQuery, availableEvents }));
 
 		const whitespace = await executeReadPhaseEvent(toolDef, '   ');
 		expect(whitespace).toBe(fillMessage(fixture.messages.notFound, { eventName: '   ', availableEvents }));
@@ -540,40 +527,45 @@ describe('read-phase-event tool wiring', () => {
 
 	it('gates read-phase-event as Writer-only with plain-string no-ops elsewhere', async () => {
 		expect(PHASE_TOOLS.WRITER).toContain('read-phase-event');
-		for (const phase of ['REVIEWER', 'EDITOR', 'GAME_MASTER', 'PLOT_PLANNER', 'SUMMARIZER', 'TEMPLATE_FITTER', 'CHARACTER_PROFILE_COMPRESSOR'] as const) {
+		for (const phase of [
+			'REVIEWER',
+			'EDITOR',
+			'GAME_MASTER',
+			'PLOT_PLANNER',
+			'SUMMARIZER',
+			'TEMPLATE_FITTER',
+			'CHARACTER_PROFILE_COMPRESSOR',
+		] as const) {
 			expect(PHASE_TOOLS[phase]).not.toContain('read-phase-event');
 		}
 
-		const tools = await buildTools(
-			's1',
-			makeActLine(),
-			assistant,
-			createNarrativeOverrides(),
-			compression,
-			FIXTURES.en.plan
-		);
+		const tools = await buildTools('s1', makeActLine(), assistant, createNarrativeOverrides(), compression, FIXTURES.en.plan);
 		const original = tools?.['read-phase-event'];
 		expect(original).toBeDefined();
 
+		vi.mocked(logger.debug).mockClear();
 		const writerGuarded = guardToolsForPhase(tools, 'WRITER')!;
 		expect(writerGuarded['read-phase-event'].execute).toBe(original!.execute);
-		expect(await executeReadPhaseEvent(writerGuarded['read-phase-event'] as ReturnType<typeof createReadPhaseEventTool>, 'The Vault')).toContain(
-			'The vault reveals **the sealed letter** with *care*'
-		);
+		expect(
+			await executeReadPhaseEvent(writerGuarded['read-phase-event'] as ReturnType<typeof createReadPhaseEventTool>, 'The Vault')
+		).toContain('The vault reveals **the sealed letter** with *care*');
+		const foundLogCalls = vi.mocked(logger.debug).mock.calls.map((args) => args.join(' '));
+		expect(
+			foundLogCalls.some((line) => line.includes('read-phase-event') && line.includes('The Vault') && line.includes('status=found'))
+		).toBe(true);
+		expect(foundLogCalls.some((line) => line.includes('sealed letter') || line.includes('Bittersweet'))).toBe(false);
 
 		for (const phase of ['GAME_MASTER', 'REVIEWER', 'EDITOR', 'PLOT_PLANNER'] as const) {
+			vi.mocked(logger.debug).mockClear();
 			const guarded = guardToolsForPhase(tools, phase)!;
 			expect(guarded['read-phase-event'].description).toBe(original!.description);
 			expect(guarded['read-phase-event'].inputSchema).toBe(original!.inputSchema);
-			const result = await executeReadPhaseEvent(
-				guarded['read-phase-event'] as ReturnType<typeof createReadPhaseEventTool>,
-				'The Vault'
-			);
+			const result = await executeReadPhaseEvent(guarded['read-phase-event'] as ReturnType<typeof createReadPhaseEventTool>, 'The Vault');
 			expect(typeof result).toBe('string');
-			expect(result).toBe(
-				ls('tools.guarded.notAllowed', { tool: 'read-phase-event', phase: formatPhaseName(phase) })
-			);
+			expect(result).toBe(ls('tools.guarded.notAllowed', { tool: 'read-phase-event', phase: formatPhaseName(phase) }));
 			expect(result).not.toContain('The vault reveals');
+			const blockedLogCalls = vi.mocked(logger.debug).mock.calls.map((args) => args.join(' '));
+			expect(blockedLogCalls.some((line) => line.includes('read-phase-event') && line.includes(phase))).toBe(true);
 		}
 	});
 
