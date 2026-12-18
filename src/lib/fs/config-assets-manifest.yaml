@@ -186,20 +186,22 @@ src:
           reviewer:
             quick-reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/quick-reviewer-prompt.md
-              hash: 87ebb1040b2f9108fcabdaa16c27ba43221c295c6ba4920abbe0f94a3f75d249
+              hash: 52ebb0cdbf3b0023b79707dc6b67df4dcc7f806399efbc4f38881e3ddb16c6a7
               oldHashes:
+                - 87ebb1040b2f9108fcabdaa16c27ba43221c295c6ba4920abbe0f94a3f75d249
                 - 959134dc87845fe99dc8fd743ee4cc6c29269c8222e8bbd35130d4fd0ec57a28
                 - a9f8b582ee119af1aa8a6b72f14edf3d77018c8973c60fcc482d15b55e021dc8
                 - 3ae98b23baa0a9782dc594c628e57ff308906510cb154b73b4361746b759b624
-              updatedAt: "2026-09-19T13:08:25.273Z"
+              updatedAt: "2026-12-18T14:45:00.629Z"
             reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/reviewer-prompt.md
-              hash: 74308e356b690312dc33039d87f2e1be794dc5f2f42bc49c1886328e646260c1
+              hash: 9686848f15681214dfb71604dc59d87d29af2b42807378c067f4af2816f2f5ba
               oldHashes:
+                - 74308e356b690312dc33039d87f2e1be794dc5f2f42bc49c1886328e646260c1
                 - 0c66181a77e6abd897e53cf81d3c3a13e817368a450d8d2356c02e09a680b75a
                 - 64d49ded961ccacfbce41a49381e38679fa14ac50337d7435fbd0a1a28a1b3e6
                 - a3819a85ca0d64d9fef7a0c07e71e306fe34c69c28e918234ee5a9d653d8c0ad
-              updatedAt: "2026-09-19T13:08:25.273Z"
+              updatedAt: "2026-12-18T14:45:00.629Z"
           summarizer:
             character-profile-compressor.md:
               configPath: en/prompt-templates/summarizer/character-profile-compressor.md
@@ -594,20 +596,22 @@ src:
           reviewer:
             quick-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/quick-reviewer-prompt.md
-              hash: 89bcc85adc101984ca4455bba67ebb96b91ab2d5aa639a77843ef90187c05ef9
+              hash: a8c3842e54939881ab9c3eec75733d373dd886dcc05f4c4289c87c20374442e2
               oldHashes:
+                - 89bcc85adc101984ca4455bba67ebb96b91ab2d5aa639a77843ef90187c05ef9
                 - 84bcad3fc80e92c15c26a5df52b470518c3edd5eac902711f048bdc4a641a24e
                 - 45ef2f646892c5a058f06d65ab5e430e683af551426ae20abbb5af95534c643d
                 - fccfa0ca62909d8e337acf0afd832c1f69deeab9e5a641d6ec97cfbf8c5c1e9b
-              updatedAt: "2026-09-19T13:08:25.273Z"
+              updatedAt: "2026-12-18T14:45:00.629Z"
             reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/reviewer-prompt.md
-              hash: 542967ef88f2557b6f993b79843096c5a930a39d15582a6326074682c19ccec5
+              hash: 374eee4949f79f98d8db88c2a7916937dc30229e414ca9fbf83ca8bba36e105a
               oldHashes:
+                - 542967ef88f2557b6f993b79843096c5a930a39d15582a6326074682c19ccec5
                 - aece52361445ae90302efbeac93836a577b776133a9aa8fe065ffdca5fc426db
                 - 69264f2c4b9b056461fba4a73ae488d2a3a580bc21dc0b875674ae361f85378d
                 - 20cb84a655a48096bdfe3fc4f72a05107ebca9baf8f83e527fbc0fb8cd6f84e6
-              updatedAt: "2026-09-19T13:08:25.273Z"
+              updatedAt: "2026-12-18T14:45:00.629Z"
           summarizer:
             character-profile-compressor.md:
               configPath: zh-Hant-HK/prompt-templates/summarizer/character-profile-compressor.md

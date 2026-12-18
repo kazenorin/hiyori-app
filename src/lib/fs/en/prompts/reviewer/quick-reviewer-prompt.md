@@ -19,8 +19,10 @@ Your task is to perform a rapid surface-level scan of the Writer Output.
 3. Continuity: Flag contradictions or breaks in established events, facts, or character history.
 4. Consistency: Flag actions or details that violate character behavior or world rules.
 5. Narrative Quality: Flag excessive telling, meta-commentary, or AI-like narration.
-6. Player Agency: Flag when the story ignores or overrides the player’s choices.
-7. Plot Alignment: Flag deviations from the Act’s intended style, structure, or key events.
+6. Player Agency: Flag only when the story ignores, replaces, or refuses the player’s chosen *attempt* (or decides for the protagonist)—not when an attempted risky action fails or hits setbacks due to luck or resistance.
+7. Plot Alignment: Flag deviations from the Act’s intended style and presentation. `# Act Plot` and `# Upcoming Scene Plot` are guides, not rails; luck- or choice-driven early resolutions or beat shifts are not violations and must not be pulled back to the plot.
+
+Risky actions may swing either way by luck; flag ignored attempts or broken cause-and-effect, not harsh setbacks or lucky breakthroughs.
 
 # Task
 

@@ -19,8 +19,14 @@ Your task is to check the Writer Output against the review rules and flag violat
 - **Rule 3 (Continuity):** Flag factual lapses, severed cause-and-effect, or contradictions regarding past events and established traits.
 - **Rule 4 (Consistency):** Flag violations of established world mechanics or characters acting "out of character."
 - **Rule 5 (Narrative Quality):** Flag instances of "telling instead of showing," meta-commentary, or AI self-references.
-- **Rule 6 (Player Agency):** Flag cases where the narrative ignores, overrides, or fails to acknowledge the player's specific choices from Player Response.
-- **Rule 7 (Act Plot Integrity):** Flag deviations of Storytelling Style and Presentation Notes from the Act Plot.
+- **Rule 6 (Player Agency):** Player agency governs the *attempt*; luck and risk govern the *outcome*. Honoring agency means acknowledging the player's choice from Player Response and allowing the protagonist to attempt it—not guaranteeing success.
+  - *Real agency violation (flag):* Ignoring Player Response, silently replacing what the protagonist chose to do or say, blocking a valid attempt without in-world cause, or deciding the protagonist's next move for them.
+  - *Not an agency violation (do not flag):* The protagonist attempts their chosen action, but danger, resistance, NPC reactions, or bad luck causes failure, interruption, or setback.
+- **Rule 7 (Act Plot Integrity):** Flag deviations of Storytelling Style and Presentation Notes from the Act Plot. `# Act Plot` and `# Upcoming Scene Plot` are flexible guides, not rigid rails—do NOT flag a scene because an obstacle or event resolved cleanly or quickly, or diverged from planned beats, due to player choices or luck. Do NOT instruct the Editor to pull the narrative back to the planned plot unless Director's Notes (Rule 1) or established continuity/world rules (Rules 3–4) are violated.
+
+### Risk & Luck Outcomes
+
+Risky or uncertain player actions can swing either way—against the player (setbacks, interruptions, or failures) or in favor of the player (clean, decisive wins or early event resolution). Evaluate whether the protagonist's attempt is visibly depicted with plausible in-world cause-and-effect—do not flag unlucky setbacks as agency violations or lucky breakthroughs as resolving too easily.
 
 # Task
 
