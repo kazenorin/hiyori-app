@@ -35,15 +35,13 @@ Never claim "done" or "tests pass" without running verification after your final
 
 ## Architecture
 
-Tauri v2 + SvelteKit 3 / Svelte 5 App
-
-Supports Desktop App, Web App and Android App.
+Tauri v2 + SvelteKit 3 / Svelte 5 / Tailwind CSS 4 App. Supports Desktop, Web, and Android.
 
 ## Styling Guidelines
 
 **Always use Skeleton.dev and Tailwind CSS utilities — never hardcode color values.**
 
-- **Skeleton.dev components**: Use built-in Skeleton v4 components and `preset` classes for consistent styling
+- **Skeleton.dev components**: Use built-in Skeleton v5 components and `preset` classes for consistent styling
 - **Color tokens**: Reference theme variables via Tailwind (e.g., `bg-surface-50`, `text-primary-500`, `border-surface-200-700`)
 - **Dark mode**: Skeleton handles automatic dark mode via `data-theme`; don't write custom dark mode selectors
 - **Custom CSS**: Only use `+layout.css` for global resets or Skeleton theme customizations; component styles should use Tailwind classes
@@ -59,41 +57,24 @@ Three separate systems: **i18n** (`t()`) for UI, **locale-strings** (`ls()`) for
 
 ## Database Architecture
 
-**Singleton SQLite** via `@tauri-apps/plugin-sql`. Managed in `src/lib/db/database.ts` (`initDatabase()` / `getDatabase()`).
+**Singleton SQLite** (`src/lib/db/database.ts`, `initDatabase()` / `getDatabase()`): `TauriDatabase` on Tauri, OPFS-persisted `SqlJsDatabase` on Web.
 
-### Message Types
-
-`Message` (`src/lib/db/messages.ts`) is the canonical DB representation. `MessageRow` maps snake_case DB columns to camelCase. `mapRowToMessage(row)` converts between them. Key convention: `importantPhrases` is a newline-separated string in DB, converted to `string[]` via `parseImportantPhrases()` / `serializeImportantPhrases()`. Use `updateMessageFields(id, fields)` for partial updates on `actSummary`, `scenePlot`, `importantPhrases`.
-
-### Act Line Architecture
-
-Act lines model branching narratives. Each act has one or more act lines (main line plus branches).
-
-**Tables:** `act_line_meta`, `act_lines` (junction), `act_line_premises`, `acts` (with `continues_from_act_line_id` for cross-act branching).
-
-**Key operations** (`src/lib/db/act-lines.ts`): `getMessagesForLine()`, `branchFromLine()`, `batchResolveActLineInfo()`, `getPrecedingActSummary()`, `removeOrphanedMessages()`. `removeMessagesFromActLine()` only deletes `messages` rows when no other act line references them (prevents data loss on forked lines).
+- **Messages**: `Message` (`src/lib/db/messages.ts`) is the canonical DB type (`MessageRow` + `mapRowToMessage()`). `importantPhrases` is a newline-separated string in DB and `string[]` in `UIMessage` (`src/lib/ai/chat/types.ts`), converted via `parseImportantPhrases()` / `serializeImportantPhrases()`. Use `updateMessageFields(id, fields)` for partial updates.
+- **Act lines**: Model branching narratives (main line plus branches per act). Tables: `act_line_meta`, `act_lines` (junction), `act_line_premises`, `act_line_events`, `acts` (`continues_from_act_line_id` for cross-act branching). `removeMessagesFromActLine()` (`src/lib/db/act-lines.ts`) only deletes `messages` rows when no other act line references them (prevents data loss on forked lines).
 
 ## Settings Architecture
 
 **`src/lib/stores/settings.svelte.ts`** — Svelte 5 `$state` rune persisted to `localStorage`.
 
-Multi-provider setup with role-based assignment. Each provider has an `id`, `provider` type, `apiType`, `baseURL`, `model`, and `apiKey`. Roles (plotPlanner, writer, reviewer, editor, gameMaster, summarizer, memory, embedding, minorTaskAgent) are assigned to provider configs via `roleAssignments`. Each role falls back to `main` if not explicitly configured. `get<X>ProviderConfig()` functions resolve role → provider config, returning `undefined` if no valid config with API key exists.
-
-`isPhraseHighlightingEnabled()` gates the feature on `settings.importantPhraseHighlighting && !!getMinorTaskAgentProviderConfig()`.
-
-## Prompt Loading System
-
-`LocalizedTemplateFile` base class with `LocalizedPromptFile`/`LocalizedViewTemplateFile` subclasses. Each holds a `relativePath` and locale-keyed bundled defaults. `src/lib/fs/prompts.ts` declares all instances. See [`src/lib/localization/README.md`](src/lib/localization/README.md) for locale resolution, directory structure, and `activeLocale` semantics.
+`roleAssignments` maps provider roles (e.g. `main`) to provider config IDs (custom `providers` or `catalogProviders` enabled models); each pipeline role field (`*ProviderRole`) defaults to `'main'`. `get<X>ProviderConfig()` resolves a role (applying `roleCallSettings` overrides if set) and returns `undefined` when no usable config exists. `isPhraseHighlightingEnabled()` requires both `settings.importantPhraseHighlighting` and `getMinorTaskAgentProviderConfig()`.
 
 ## Story Folders
 
-Each story gets a dedicated folder in AppData with its own `general-instructions.md` among other story-based prompts (see objects of type `PromptLoader` defined in `src/lib/fs/prompts.ts`). Folder names are derived from the story name with sanitization and collision handling (UUID suffix). `resolveStoryFolder()` checks the `story_folders` DB table first, then falls back to filesystem scanning.
+Each story gets a dedicated AppData folder for per-story prompts (e.g. `general-instructions.md`, `PromptLoader` instances in `src/lib/fs/prompts.ts`). Folder names are derived from the sanitized story name with a short UUID suffix on collision. `resolveStoryFolder()` (`src/lib/fs/story-folders.ts`) checks the `story_folders` DB table first (verifying the folder exists), then falls back to scanning AppData folders.
 
 ## Narrative Generation Pipeline
 
 **`src/lib/ai/pipeline/index.ts`** — `runPipeline()`; **`src/lib/ai/pipeline/types.ts`** — types.
-
-### Execution Flow
 
 ```
 Sequential chain:
@@ -106,53 +87,14 @@ Background chain (start point per `parallelRun` setting: with Writer, after Writ
   Summarizer → Character Profile Compressor → Memory Extraction
 ```
 
-1. **Writer** — Streams narrative with `NARRATIVE_DESCRIPTORS` (scene + game data)
-2. **Reviewer** — Streams review; if `reviewerAcceptsAsIs()`, skips Editor
-3. **Editor** — Streams refined prose with `EDITOR_DESCRIPTORS` (scene fields only)
+1. **Writer** — Streams narrative with `getNarrativeDescriptors()` (scene + game data)
+2. **Reviewer** — If `reviewerAcceptsAsIs()`, skips Editor
+3. **Editor** — Streams refined prose with `getEditorDescriptors()` (scene fields only)
 4. **Template Fitter** — Restructures output to match template format if metadata is missing
 5. **Important Phrases Extraction** — Fire-and-forget, gated by `isPhraseHighlightingEnabled()`
-6. **Game Master + Plot Planner** — Run in parallel via `Promise.all`
+6. **Game Master + Plot Planner** — Run concurrently via `Promise.all`
 
-### Descriptors System
-
-**`src/lib/ai/descriptors.ts`** — defines which fields each phase extracts. The stream parser (`src/lib/utils/chat-stream-parser/`) uses these to route structured sections into `NarrativeVariables` or `GameDataFields`:
-
-## Chat State Management
-
-**`src/lib/ai/chat.svelte.ts`** — Svelte 5 runes managing the main chat UI.
-
-`UIMessage` is the UI representation. Key difference from `Message`: `importantPhrases` is `string[]` in UI (parsed), `string` in DB (newline-separated).
-
-### Message Lifecycle
-
-- `newMessage(role, sceneNumber)` — creates blank UIMessage
-- `persistMessage(actLineId, message)` — writes to DB + junction table
-- `loadActLineMessages(actLineId)` — loads and maps to UIMessages, triggers backfill for missing phrases
-- `sendMessage(actLineId, message)` — full pipeline orchestration: builds provider configs (7 roles, falls back to `main`), builds callbacks, calls `runPipeline()`, handles errors
-
-## Template Rendering
-
-**`src/lib/ai/template-renderer.ts`** — renders `NarrativeVariables` into the story message template. `renderFromVariables()` renders if `hasTemplateMetadata()` (has `sceneTitle`), otherwise returns empty string. `variablesToMarkdown()` / `gameDataToMarkdown()` serialize back to markdown for LLM history.
-
-## Act Summary System
-
-**`src/lib/ai/act-summary-parser.ts`** — parses and merges structured act summaries. Supports incremental merging: `mergeActSummary(existing, incremental)` appends new scenes, matches characters by name with alias union. The pipeline uses incremental summaries when an existing `actSummary` exists (faster), otherwise generates a full summary.
-
-## Act Plot System
-
-**`src/lib/ai/act-plot/act-plot-generator.ts`** — generates `act-plot.md` using a Writer → Reviewer → Editor pipeline. Triggered by `ensureActPlot()` when an act line is selected and no act-plot file exists. `createReadActPlotTool()` gives the LLM access to the current act plot during chat.
-
-## AI Tools
-
-**`src/lib/ai/tools/tools.ts`** — `buildTools(storyId, actLineId)` combines all tool sets.
-
-## World Builder
-
-AI-guided interview that creates a story's world document (`src/lib/features/world-builder/world-builder.svelte.ts`). Uses `streamChatResponse()` from `chat-stream.ts`. Completion marker: `[WORLD_BUILDER_COMPLETE]` followed by story name and Markdown world document. `createStoryFromWorldBuilder()` in `stories.svelte.ts` creates the story structure.
-
-## Import World
-
-Import existing chat transcripts as new stories (`src/lib/features/import-world/`). `import-orchestrator.ts` parses transcript files (JSON, Markdown, text), detects game data, generates acts, and creates story structure.
+Phase descriptors in `src/lib/ai/descriptors.ts` tell `src/lib/utils/chat-stream-parser/` which fields each phase extracts into `NarrativeVariables`.
 
 ## Streaming Pipeline
 
@@ -161,19 +103,8 @@ executeStream (streaming.ts)
   → StreamCallbacks { onTextDelta, onReasoningDelta?, onComplete, onError }
     → createStreamAccumulator (chat-callbacks.ts)
       → createParserChain (parser-chain.ts)
-        → ThinkingTagParser → GameDataStreamParser
+        → createNarrativeStreamParser (wraps createThinkingTagParser + chat-stream-parser)
       → message-updater helpers (applyParserOutput, applyReasoningDelta)
 ```
 
-`streaming.ts` wraps Vercel AI SDK `streamText()` with callback-driven lifecycle. `chat-callbacks.ts` wires the parser chain and accumulates immutable `StreamState`. `chat-stream.ts` provides the shared `streamChatResponse()` function used by both `chat.svelte.ts` and `world-builder.svelte.ts`, with `streamWithRetry()` for exponential backoff.
-
-**Thinking tags**: The parser extracts `think`-tag blocks during streaming, separating reasoning from visible content.
-
-**Game data blocks**: ```json blocks with `worldState` and `decisions` are intercepted and hidden from chat content. Decisions render as clickable buttons. `toHistoryMessage()` appends game data JSON to message content for LLM history.
-
-## Character and Act Card Generation
-
-- **Character Cards** (`src/lib/features/character-card-generator/index.ts`): Extracts characters from an act line, generates cards with personality, appearance, arc info. Uses lineage tracking for previous act context.
-- **Act Cards** (`src/lib/features/act-card-generator/index.ts`): Generates summary documents for entire acts.
-
-Both use `Prompt` class instances, support parallel generation, and write to story folder under `act-N/characters/`.
+`createThinkingTagParser` extracts `think`-tag blocks into reasoning during streaming.
