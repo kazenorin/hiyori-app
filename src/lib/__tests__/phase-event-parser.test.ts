@@ -829,7 +829,7 @@ describe('findPhaseEvent', () => {
 		const punctuated = parsePhaseEvents(['- **Event:** Wait... who is there?', '  - **Outcome:** SECRET_PUNCT'].join('\n')).events;
 		expect(findPhaseEvent(punctuated, '...')).toEqual({ status: 'not-found', available: ['Wait... who is there?'] });
 		expect(findPhaseEvent(punctuated, '???')).toEqual({ status: 'not-found', available: ['Wait... who is there?'] });
-		expect(findPhaseEvent(punctuated, 'a...')).toEqual({ status: 'not-found', available: ['Wait... who is there?'] });
+		expect(findPhaseEvent(punctuated, 'it...')).toEqual({ status: 'not-found', available: ['Wait... who is there?'] });
 	});
 
 	it('applies minimum-length guard to reverse-substring matches on short event titles', () => {
@@ -843,7 +843,7 @@ describe('findPhaseEvent', () => {
 
 	it('does not double-normalize entry titles containing leading list-marker characters', () => {
 		const parsed = parsePhaseEvents(
-			['- **Event:** "- Foo"', '  - **Outcome:** SECRET_ONE', '- **Event:** Foo Bar', '  - **Outcome:** SECRET_TWO'].join('\n')
+			['- **Event:** "- Foo"', '  - **Outcome:** SECRET_ONE', '- **Event:** Foo', '  - **Outcome:** SECRET_TWO'].join('\n')
 		);
 		expect(findPhaseEvent(parsed.events, '"- Foo"')).toEqual({ status: 'found', event: parsed.events[0] });
 	});
@@ -898,8 +898,15 @@ describe('findPhaseEvent', () => {
 		const parsed = parsePhaseEvents(plan);
 		expect(parsed.redactedFieldCount).toBe(1);
 		expect(parsed.summaryMarkdown).not.toContain('SECRET_ML');
-		expect(parsed.summaryMarkdown).toContain('\n  Second line of event description');
-		expect(parsed.summaryMarkdown).toContain('\n\n  Trailing note on event');
+		expect(parsed.summaryMarkdown).toBe(
+			[
+				'- **Event:** Multi Line',
+				'  Second line of event description',
+				'  - **Trigger:** Something happens',
+				'',
+				'  Trailing note on event',
+			].join('\n')
+		);
 	});
 
 	it('uses locale-resolved headers and labels rather than module-scope caches', async () => {

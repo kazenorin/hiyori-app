@@ -287,7 +287,9 @@ function rebuildAffectedItem(item: Tokens.ListItem, redactedItems: Set<Tokens.Li
 			}
 			appendBlock(keptBlock);
 		} else if (token.type === 'space') {
-			body += token.raw;
+			if (body.length > 0 && !body.endsWith('\n\n')) {
+				body += body.endsWith('\n') ? '\n' : '\n\n';
+			}
 		} else {
 			if (token.type === 'paragraph' && body.length > 0 && !body.endsWith('\n\n')) {
 				body += body.endsWith('\n') ? '\n' : '\n\n';
