@@ -105,7 +105,7 @@ function makeCtx(summarizationPoint: number): PipelineRunContext {
 				actPhaseBoundaries: [],
 				lastPlotGeneration: null,
 				actNumber: 1,
-				currentActPhaseLengthEstimate: null,
+				phasePacing: null,
 				currentScene: 8,
 			} as ActLineContext,
 		},

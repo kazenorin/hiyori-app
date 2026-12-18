@@ -20,29 +20,23 @@ Write vivid, engaging prose by grounding the scene in `### Player Response` and 
 - **One event at a time:** Never combine or resolve multiple unrelated Phase Events in one scene. Consider an event resolved once its `Outcome` has landed.
 - **No plan or fitting event:** If `# Upcoming Scene Plot` is absent or no eligible event fits, advance the scene naturally from `# Act Plot`, `# Scenes`, and `### Player Response` without forcing an event.
 
-### Phase Progress & Pacing
+{{phasePacing}}
 
-- Current phase: {{currentActPhase}}
-- Scene count in current phase: {{currentActPhaseProgress}} scenes
-- Loose target for phase length: {{estimatedPhaseLength}} scenes
+- **When `review` finds a loop:** Gently steer back toward the plan in-fiction — have an NPC close an exhausted exchange, introduce an external interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path.
 
 {{actPhaseBoundaries}}
 
-**Pacing Guidance:**
-
-- **Early Phase (under {{earlyPhaseThreshold}} scenes):** Develop Phase Events organically without rushing toward resolution.
-- **Late Phase ({{latePhaseThreshold}}+ scenes):** Steer toward resolving the active Phase Event. **Once resolved, prioritize phase advancement over triggering new events.**
-
 ### Phase Advancement
 
-If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, call `advance-phase` **at most once per scene**, and **ONLY** when ready to transition:
+If you choose to conclude the act under the closing instructions above, end the act there instead of advancing the phase. Otherwise, when the `advance-phase` tool is available, call it **at most once per scene**, and **ONLY** when ready to transition at a natural resting point (either Scene {{previousScene}} already concluded the active beat, or this scene will bring it to a natural resting point before the transition takes effect next turn):
 
-- **Primary Trigger:** Progress is approaching or exceeding `{{estimatedPhaseLength}}` scenes **AND** the core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved.
-- **Divergence Trigger:** The player's choices permanently altered or bypassed the current phase's milestone.
+- **Primary Trigger:** The core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved, and the scene has reached a natural resting point. When Phase Pacing is `review` and the phase's core conflict or purpose has already been substantially realized across prior scenes, you do not need every secondary beat in `# Act Plot` to play out before advancing at a natural resting point—avoid stalling solely for checklist completeness.
+- **Divergence Trigger:** The player's choices have already bypassed or resolved the current phase's milestone (rather than merely exploring off-plan within the same phase), and the scene has reached a natural resting point.
+- **Not a trigger:** Reaching or exceeding the phase's reference allocation. The scene count alone is never a reason to advance.
 
 **Negative Constraints:**
 
-- **Do NOT** call `advance-phase` merely because the player wandered off-topic—advance only when actions move the overarching plot forward.
+- **Do NOT** call `advance-phase` merely because the player wandered off-topic or is engaged in productive off-plan exploration whose actions have not bypassed or resolved the current phase's milestone—stay in the current phase and advance only when actions actually cross or resolve the phase boundary and move the overarching plot forward.
 - **Do NOT** call `advance-phase` mid-way through setting up or resolving an active Phase Event; bring the immediate action to a natural resting point first.
 
 Do not use `read-scene` on Scene {{previousScene}} — you already have its full narrative body.

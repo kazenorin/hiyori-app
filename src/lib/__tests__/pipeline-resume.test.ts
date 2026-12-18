@@ -103,7 +103,7 @@ function makeActLine(overrides: Partial<ActLineContext> = {}): ActLineContext {
 		actPhaseBoundaries: [],
 		lastPlotGeneration: null,
 		actNumber: 1,
-		currentActPhaseLengthEstimate: null,
+		phasePacing: null,
 		currentScene: 2,
 		...overrides,
 	} as ActLineContext;

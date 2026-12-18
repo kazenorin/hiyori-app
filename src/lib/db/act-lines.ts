@@ -16,6 +16,8 @@ export type ActLineEventType =
 export interface ActPhaseBoundary {
 	phase: ActPhase;
 	sceneNumber: number;
+	/** True when seeded without a message (`message_id IS NULL`), meaning the phase starts on `sceneNumber` rather than after it. */
+	isSeeded?: boolean;
 }
 
 export interface ActLineEvent {
@@ -398,6 +400,7 @@ export async function getActPhaseBoundaries(actLineId: string): Promise<ActPhase
 		.map((row) => ({
 			phase: row.value as ActPhase,
 			sceneNumber: row.scene_number ?? 1,
+			isSeeded: row.scene_number === null,
 		}));
 }
 
@@ -433,32 +436,6 @@ export async function getLastCompressionScene(actLineId: string): Promise<number
 	if (rows.length === 0 || rows[0].value == null) return null;
 	const parsed = parseInt(rows[0].value, 10);
 	return isNaN(parsed) ? null : parsed;
-}
-
-/**
- * Count the number of distinct scenes that have occurred in the current act phase.
- * Uses the latest `act-phase-transition` event as the phase-start watermark and counts
- * distinct `scene_number` values on messages after that watermark.
- * Returns 0 if no scenes have occurred in the current phase yet.
- */
-export async function getSceneCountInCurrentPhase(actLineId: string): Promise<number> {
-	const db = getDatabase();
-	const rows = await db.select<{ scene_count: number }[]>(
-		`WITH last_phase_transition AS (
-				SELECT MAX(message_sequence) AS max_seq
-				FROM act_line_events
-				WHERE act_line_id = $1 AND event = 'act-phase-transition'
-			)
-			SELECT COUNT(DISTINCT m.scene_number) AS scene_count
-			FROM act_lines al
-			JOIN messages m ON al.message_id = m.id
-			CROSS JOIN last_phase_transition lpt
-			WHERE al.act_line_id = $1
-			  AND al.sequence >= COALESCE(lpt.max_seq, 0)
-			  AND m.scene_number IS NOT NULL`,
-		[actLineId]
-	);
-	return rows.length > 0 ? rows[0].scene_count : 0;
 }
 
 export async function isActLineEnded(actLineId: string): Promise<boolean> {

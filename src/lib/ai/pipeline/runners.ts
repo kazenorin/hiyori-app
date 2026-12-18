@@ -21,7 +21,8 @@ import {
 } from '#lib/stores/settings.svelte.ts';
 import type { ActPhase, EndingType, GameDataFields, NarrativeOverrides, NarrativeVariables, PlotMode } from '../narrative-types';
 import { getActPhaseIndex } from '../narrative-types';
-import { DEFAULT_ESTIMATE, joinScenePlotEstimate, splitScenePlotEstimate } from '../plot-planner-output-parser';
+import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { shouldRefreshPlanForReview } from '../act-phase-pacing';
 import { sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
 import {
 	writerProvidedSummary,
@@ -39,8 +40,6 @@ import {
 	gameMasterInventoryToolsInstruction,
 	getLocalizedActPhase,
 	gmTemplateFitterExtractionPrompt,
-	plotPlannerEstimateRequirement,
-	plotPlannerEstimatedLengthLabel,
 	plotPlannerInventoryToolsInstruction,
 	plotPlannerMemoryToolsInstruction,
 	quickReviewerInventoryToolsInstruction,
@@ -99,9 +98,6 @@ function substituteToolsLine(source: string, name: string, value: string, availa
 	return source.replace(pattern, (_match: string, indent: string) => indentLines(value.trimEnd(), indent) + '\n');
 }
 
-const earlyPhaseFactor = 0.3;
-const latePhaseFactor = 1 - earlyPhaseFactor;
-
 /** Act Phase Boundaries section text for phaseEvent extraction prompts (empty in guidance mode). */
 function resolveActPhaseBoundaries(ctx: PipelineRunContext): string {
 	return formatActPhaseBoundariesSection(ctx.story.actLine.actPhaseBoundaries).join('\n');
@@ -132,7 +128,9 @@ function resolveGmExtractionPromptForContext(ctx: PipelineRunContext): string {
 		currentActPhase: resolveCurrentActPhase(ctx),
 		inventoryToolsInstruction: gameMasterInventoryToolsInstruction(),
 		inventoryAvailable: isInventoryAvailable(),
-	}).replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx));
+	})
+		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx))
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(ctx.story.actLine.phasePacing));
 }
 
 function resolveSummarizedScenes(summarizedScenes: number) {
@@ -163,45 +161,6 @@ function resolveScenePriorities(actEndInstruction: string, previousTurnOfEvents:
 
 function resolveCurrentActPhase(ctx: PipelineRunContext) {
 	return ctx.story.actLine.currentActPhase ? getLocalizedActPhase(ctx.story.actLine.currentActPhase) : '';
-}
-
-function resolveCurrentActPhaseProgress(ctx: PipelineRunContext): number {
-	const currentSceneNumber = parseInt(ctx.currentScene, 10);
-	if (Number.isNaN(currentSceneNumber)) {
-		return 0;
-	}
-
-	const { actPhaseBoundaries, currentActPhase } = ctx.story.actLine;
-	const phaseBoundary = actPhaseBoundaries.find((p) => p.phase === currentActPhase);
-
-	if (phaseBoundary?.sceneNumber !== undefined && phaseBoundary.sceneNumber <= currentSceneNumber) {
-		return currentSceneNumber - phaseBoundary.sceneNumber;
-	}
-
-	return currentSceneNumber;
-}
-
-function calculatePhaseThreshold(ctx: PipelineRunContext, factor: number, minThreshold: number): number {
-	const phaseLengthEstimate = resolveEstimatedPhaseLength(ctx);
-
-	if (phaseLengthEstimate > 2) {
-		const threshold = Math.floor(phaseLengthEstimate * factor);
-		return Math.max(minThreshold, threshold);
-	}
-
-	return minThreshold;
-}
-
-function resolveEarlyPhaseThreshold(ctx: PipelineRunContext) {
-	return calculatePhaseThreshold(ctx, earlyPhaseFactor, 1);
-}
-
-function resolveLatePhaseThreshold(ctx: PipelineRunContext) {
-	return calculatePhaseThreshold(ctx, latePhaseFactor, 2);
-}
-
-function resolveEstimatedPhaseLength(ctx: PipelineRunContext) {
-	return ctx.story.actLine.currentActPhaseLengthEstimate ?? DEFAULT_ESTIMATE;
 }
 
 function resolveActEndInstruction(plotMode: PlotMode, actPhase: ActPhase | null): string {
@@ -258,19 +217,8 @@ function buildGmStateUpdate(ss: StreamState): Partial<PipelineState> {
 	};
 }
 
-function buildPlotPlannerStateUpdate(isPhaseEvent: boolean) {
-	return (ss: StreamState): Partial<PipelineState> => {
-		if (!isPhaseEvent) return { scenePlot: ss.content };
-		// Stale template copies can instruct the estimate twice; keep only the first section.
-		const first = splitScenePlotEstimate(ss.content);
-		let prose = first.prose;
-		let rest = splitScenePlotEstimate(prose);
-		while (rest.labelPrefix !== null) {
-			prose = rest.prose;
-			rest = splitScenePlotEstimate(prose);
-		}
-		return { scenePlot: joinScenePlotEstimate(prose, first.estimate ?? DEFAULT_ESTIMATE, null) };
-	};
+function buildPlotPlannerStateUpdate() {
+	return (ss: StreamState): Partial<PipelineState> => ({ scenePlot: ss.content });
 }
 
 function buildEditorFitterStateUpdate(originalVars: NarrativeVariables | null, currentEditorOutput: string) {
@@ -359,6 +307,13 @@ export async function runWriterPhase(
 	const directorNotes = ctx.directorNotes;
 	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
 
+	const pacing = ctx.story.actLine.phasePacing;
+	const unavailableLabel = ls('pipeline.phasePacing.labels.unavailable');
+	const legacyProgress = pacing?.scenesInPhase != null ? String(pacing.scenesInPhase) : unavailableLabel;
+	const legacyEstimate = pacing?.referenceScenes != null ? String(pacing.referenceScenes) : unavailableLabel;
+	const legacyEarly = pacing?.referenceScenes != null ? String(Math.max(1, Math.floor(pacing.referenceScenes * 0.3))) : unavailableLabel;
+	const legacyLate = pacing?.referenceScenes != null ? String(Math.max(2, Math.floor(pacing.referenceScenes * 0.7))) : unavailableLabel;
+
 	const applyWriterSubstitutions = (template: string) =>
 		template
 			.replaceAll('{{previousScene}}', String(previousSceneNumber))
@@ -367,10 +322,11 @@ export async function runWriterPhase(
 			.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
 			.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
 			.replaceAll('{{currentActPhase}}', resolveCurrentActPhase(ctx))
-			.replaceAll('{{currentActPhaseProgress}}', resolveCurrentActPhaseProgress(ctx).toString())
-			.replaceAll('{{earlyPhaseThreshold}}', resolveEarlyPhaseThreshold(ctx).toString())
-			.replaceAll('{{latePhaseThreshold}}', resolveLatePhaseThreshold(ctx).toString())
-			.replaceAll('{{estimatedPhaseLength}}', resolveEstimatedPhaseLength(ctx).toString());
+			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing))
+			.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
+			.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
+			.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
+			.replaceAll('{{latePhaseThreshold}}', legacyLate);
 
 	const writerTaskPrompt = epilogueEndingType
 		? ctx.prompts.epilogueWriterExtractionPrompt
@@ -587,13 +543,10 @@ function resolvePlotPlannerExtractionPromptForContext(ctx: PipelineRunContext): 
 		: ctx.prompts.guidancePlotPlannerExtractionPrompt.replaceAll('{{currentScene}}', ctx.currentScene);
 	let resolved = base
 		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
-		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx));
+		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx))
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(ctx.story.actLine.phasePacing));
 	resolved = substituteToolsLine(resolved, 'memoryToolsInstruction', plotPlannerMemoryToolsInstruction(), isMemoryAvailable());
 	resolved = substituteToolsLine(resolved, 'inventoryToolsInstruction', plotPlannerInventoryToolsInstruction(), isInventoryAvailable());
-	if (isPhaseEvent) {
-		// Appended outside the editable template so the ask survives any template edit.
-		resolved += `\n\n${sectionFormat(plotPlannerEstimatedLengthLabel())}${plotPlannerEstimateRequirement()}`;
-	}
 	return resolved;
 }
 
@@ -608,7 +561,8 @@ export async function runGamePhases(ctx: PipelineRunContext, state: PipelineStat
 		isPlotPlannerEnabled() &&
 		(ctx.story.actLine.plotMode === 'guidance' ||
 			ctx.story.actLine.lastPlotGeneration == null ||
-			ctx.completedScenes - ctx.story.actLine.lastPlotGeneration >= getReevaluationFrequency());
+			ctx.completedScenes - ctx.story.actLine.lastPlotGeneration >= getReevaluationFrequency() ||
+			shouldRefreshPlanForReview(ctx.story.actLine.phasePacing, ctx.completedScenes, ctx.story.actLine.lastPlotGeneration));
 
 	const runPlotPlanner = plotPlannerPending && plotPlannerShouldRun;
 
@@ -709,7 +663,7 @@ function executePlotPlannerPhase(ctx: PipelineRunContext, state: PipelineState) 
 				ctx.directorNotes
 			),
 			providerConfig: ctx.providerConfigs.plotPlanner,
-			buildStateUpdate: buildPlotPlannerStateUpdate(ctx.story.actLine.plotMode === 'phaseEvent'),
+			buildStateUpdate: buildPlotPlannerStateUpdate(),
 		},
 		state
 	);

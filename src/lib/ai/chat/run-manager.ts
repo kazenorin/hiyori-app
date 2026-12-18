@@ -39,7 +39,7 @@ import type { UIMessage } from './types';
 import { ensureWorldFile } from '#lib/ai/world-generator/index.ts';
 import { ensureActPlot } from '#lib/ai/act-plot/index.ts';
 import { parseActPlotTargetWordCount } from '#lib/ai/act-plot/target-word-count-parser.ts';
-import { parseActPhaseLengthEstimate } from '#lib/ai/plot-planner-output-parser.ts';
+import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import { formatCharacterProfilesSection } from '#lib/definitions/pipeline-sections.ts';
 import { otherDirectorNotesHeader, sectionFormat } from '#lib/definitions/common-headers.ts';
 import { loadLocaleStrings } from '#lib/localization/index.ts';
@@ -446,7 +446,7 @@ async function prepareRun(params: PrepareRunParams): Promise<{ session: Internal
 	}
 
 	await awaitPendingBackgroundPhases(actLineId);
-	await loadLocaleStrings(story.locale);
+	await loadLocaleStrings(story.locale, story.id, story.name);
 	setActiveLocale(story.locale);
 
 	let userMessage: UIMessage | undefined;
@@ -619,7 +619,7 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 	const latestProfiles = await getLatestProfilesByActLine(actLine.id);
 
 	const actLineContext = isMain
-		? await buildMainActLineContext(actLine, plotMode, previousScenePlot, sceneNumber)
+		? await buildMainActLineContext(actLine, plotMode, actPlot, sceneNumber)
 		: await buildEpilogueActLineContext(actLine, sceneNumber);
 
 	const callbacks = trackStreamingPhase(
@@ -696,7 +696,7 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 async function buildMainActLineContext(
 	actLine: ActLineMeta,
 	plotMode: 'guidance' | 'phaseEvent',
-	previousScenePlot: string | undefined,
+	actPlot: string,
 	currentScene: number
 ): Promise<ActLineContext> {
 	const [currentActPhase, actPhaseBoundaries, lastPlotGeneration, actNumber] = await Promise.all([
@@ -705,13 +705,31 @@ async function buildMainActLineContext(
 		dbActLines.getLastPlotGeneration(actLine.id),
 		dbActLines.getActNumberForActLine(actLine.id),
 	]);
+	const phasePacing =
+		plotMode === 'phaseEvent'
+			? resolvePhasePacing(parseActPlotPhaseBudgets(actPlot), currentActPhase, actPhaseBoundaries, currentScene)
+			: null;
+	if (phasePacing) {
+		await log.info(
+			LOG_TAG,
+			`Phase pacing: ${JSON.stringify({
+				phase: phasePacing.phase,
+				reference: phasePacing.referenceScenes,
+				actual: phasePacing.scenesInPhase,
+				overBy: phasePacing.overBy,
+				grace: phasePacing.graceScenes,
+				status: phasePacing.status,
+				currentScene,
+			})}`
+		);
+	}
 	return {
 		...actLine,
 		currentActPhase,
 		actPhaseBoundaries,
 		lastPlotGeneration,
 		actNumber: actNumber ?? 1,
-		currentActPhaseLengthEstimate: plotMode === 'phaseEvent' ? parseActPhaseLengthEstimate(previousScenePlot) : null,
+		phasePacing,
 		currentScene,
 	};
 }
@@ -724,7 +742,7 @@ async function buildEpilogueActLineContext(actLine: ActLineMeta, currentScene: n
 		actPhaseBoundaries: [],
 		lastPlotGeneration: null,
 		actNumber,
-		currentActPhaseLengthEstimate: null,
+		phasePacing: null,
 		currentScene,
 	};
 }

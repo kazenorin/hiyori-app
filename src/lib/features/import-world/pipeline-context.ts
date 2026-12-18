@@ -29,7 +29,7 @@ const IMPORT_STORY_CONTEXT: StoryContext = {
 		actPhaseBoundaries: [],
 		lastPlotGeneration: null,
 		actNumber: 1,
-		currentActPhaseLengthEstimate: null,
+		phasePacing: null,
 		currentScene: null,
 	},
 };

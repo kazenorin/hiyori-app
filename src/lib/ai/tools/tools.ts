@@ -13,7 +13,7 @@ import { buildSuggestCharacterNameTools } from '#lib/ai/tools/suggest-character-
 import { buildUpdateCharacterProfileTools } from '#lib/ai/tools/update-character-profile.ts';
 import { getStory, type Story } from '#lib/db/stories.ts';
 import type { ActLineContext, AssistantContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
-import { getActLine, getSceneCountInCurrentPhase, isActLineEnded } from '#lib/db/act-lines.ts';
+import { getActLine, isActLineEnded } from '#lib/db/act-lines.ts';
 import { type Act, getAct } from '#lib/db/acts.ts';
 import { type ToolSet } from 'ai';
 import { formatPhaseName, type NarrativeOverrides, type PhaseName, type ActPhase } from '#lib/ai/narrative-types.ts';
@@ -114,9 +114,8 @@ export async function buildTools(
 
 	const currentPhase: ActPhase | null = actLine.currentActPhase;
 	const ended = await isActLineEnded(actLine.id);
-	const currentPhaseSceneCount = await getSceneCountInCurrentPhase(actLine.id);
 
-	if (allowAdvancePhaseTools(actLine.plotMode, currentPhase, currentPhaseSceneCount, actLine.currentActPhaseLengthEstimate)) {
+	if (allowAdvancePhaseTools(actLine.plotMode, currentPhase, actLine.phasePacing)) {
 		Object.assign(tools, buildAdvancePhaseTools(actLine, assistant));
 	}
 
@@ -147,7 +146,7 @@ export async function buildAskTools(storyId: string, actLine: { id: string; actI
 			actPhaseBoundaries: [],
 			lastPlotGeneration: null,
 			actNumber: act.actNumber,
-			currentActPhaseLengthEstimate: null,
+			phasePacing: null,
 			currentScene: null,
 		},
 	};

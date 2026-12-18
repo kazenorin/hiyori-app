@@ -5,18 +5,16 @@ import { z } from 'zod';
 import { recordActPhaseTransition } from '#lib/db/act-lines.ts';
 import { ACT_PHASE_ORDER, type ActPhase } from '#lib/ai/narrative-types.ts';
 import { getNextActPhase } from '#lib/ai/narrative-types.ts';
+import type { PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
 import { actWithNumberLabel } from '#lib/definitions/common-labels.ts';
 import { settings } from '#lib/stores/settings.svelte.ts';
 import type { ActLineContext, AssistantContext } from '#lib/ai/pipeline/types.ts';
 import { log } from './utils';
 
-const EARLY_PHASE_FACTOR = 0.3;
-const LATE_PHASE_FACTOR = 1 - EARLY_PHASE_FACTOR;
+const ADVANCE_TOOL_REFERENCE_FACTOR = 0.5;
 
 // Types & Schemas
-
-type PhaseStage = 'early' | 'mid' | 'late';
 
 function formatActPhaseDescription(actPhase: ActPhase): string {
 	return `\`${actPhase}\`: ${getLocalizedActPhase(actPhase)}`;
@@ -47,7 +45,7 @@ function getGatingSchema(actNumber: number) {
 }
 
 // Derived automatically from Zod to ensure single source of truth
-type GatingMetrics = z.infer<ReturnType<typeof getGatingSchema>>;
+export type GatingMetrics = z.infer<ReturnType<typeof getGatingSchema>>;
 
 /**
  * Creates the dynamic schema depending on whether gating evaluation metrics are enabled.
@@ -58,53 +56,24 @@ function getAdvancePhaseSchema(gatingSchema: ReturnType<typeof getGatingSchema>,
 	return getBaseSchema().extend(gatingSchema.shape);
 }
 
-/**
- * Calculates scene progress relative to the start of the current act phase boundary.
- */
-function resolveSceneProgress(actLine: ActLineContext, currentScene: number): number {
-	const { actPhaseBoundaries, currentActPhase } = actLine;
-	const phaseBoundary = actPhaseBoundaries.find((p) => p.phase === currentActPhase);
-
-	if (phaseBoundary?.sceneNumber !== undefined && phaseBoundary.sceneNumber <= currentScene) {
-		return currentScene - phaseBoundary.sceneNumber;
-	}
-
-	return currentScene;
+function isUsableSceneCount(value: number | null | undefined): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 /**
- * Calculates scene count thresholds based on estimated phase lengths and scaling factors.
+ * Evaluates whether model-supplied narrative evidence earns advancement. The rule is identical
+ * for every phase position and pacing status: an elaborated event plus at least one qualifying
+ * score. Pacing allocations never decide success.
  */
-function calculatePhaseThreshold(phaseLengthEstimate: number | null, factor: number, minThreshold: number): number {
-	if (phaseLengthEstimate != null && phaseLengthEstimate > 2) {
-		const threshold = Math.floor(phaseLengthEstimate * factor);
-		return Math.max(minThreshold, threshold);
-	}
-
-	return minThreshold;
-}
-
-/**
- * Categorizes the current phase progress into early, mid, or late stages based on scene counts.
- * Stage boundaries determine the strictness of gating thresholds required to advance.
- */
-function resolvePhaseStage(actLine: ActLineContext, currentScene: number): PhaseStage {
-	const progress = resolveSceneProgress(actLine, currentScene);
-	const earlyThreshold = calculatePhaseThreshold(actLine.currentActPhaseLengthEstimate, EARLY_PHASE_FACTOR, 1);
-	const lateThreshold = calculatePhaseThreshold(actLine.currentActPhaseLengthEstimate, LATE_PHASE_FACTOR, 2);
-
-	if (progress >= lateThreshold) return 'late';
-	if (progress >= earlyThreshold) return 'mid';
-	return 'early';
+export function evaluateAdvanceGating(metrics: GatingMetrics, milestoneThreshold: number, divergenceThreshold: number): boolean {
+	return (
+		metrics.numberOfPhaseEventsElaborated >= 1 &&
+		(metrics.narrativeCompletionScore >= milestoneThreshold || metrics.playerDivergenceScore >= divergenceThreshold)
+	);
 }
 
 /**
  * Evaluates whether narrative progress meets criteria to advance to the next phase.
- *
- * Gating Logic Workflow:
- * - 'late' stage: Automatically allowed to advance (phase length reached).
- * - 'early' stage: Requires >= 1 elaborated event AND both narrative & divergence scores to meet thresholds.
- * - 'mid' stage: Requires >= 1 elaborated event AND at least one score to meet threshold.
  */
 async function passesGating(
 	metrics: GatingMetrics,
@@ -113,29 +82,18 @@ async function passesGating(
 	divergenceThreshold: number
 ): Promise<boolean> {
 	const { justification, numberOfPhaseEventsElaborated, narrativeCompletionScore, playerDivergenceScore } = metrics;
-
-	const currentScene = actLine.currentScene ?? 1;
-	const stage = resolvePhaseStage(actLine, currentScene);
-	const sceneProgress = resolveSceneProgress(actLine, currentScene);
-
-	let shouldAdvance: boolean;
-	if (stage === 'late') {
-		shouldAdvance = true;
-	} else if (stage === 'early') {
-		shouldAdvance =
-			numberOfPhaseEventsElaborated >= 1 && narrativeCompletionScore >= milestoneThreshold && playerDivergenceScore >= divergenceThreshold;
-	} else {
-		shouldAdvance =
-			numberOfPhaseEventsElaborated >= 1 &&
-			(narrativeCompletionScore >= milestoneThreshold || playerDivergenceScore >= divergenceThreshold);
-	}
+	const shouldAdvance = evaluateAdvanceGating(metrics, milestoneThreshold, divergenceThreshold);
+	const pacing = actLine.phasePacing;
 
 	await log(
 		`advance-phase assessment (justification: ${justification}) | ` +
 			`eventsElaborated=${numberOfPhaseEventsElaborated} ` +
 			`narrativeScore=${narrativeCompletionScore}/${milestoneThreshold} ` +
 			`divergenceScore=${playerDivergenceScore}/${divergenceThreshold} ` +
-			`stage=${stage} sceneProgress=${sceneProgress} → ${shouldAdvance ? 'ADVANCE' : 'BLOCKED'}`
+			`pacingStatus=${pacing?.status ?? 'unavailable'} ` +
+			`referenceScenes=${pacing?.referenceScenes ?? 'unavailable'} ` +
+			`scenesInPhase=${pacing?.scenesInPhase ?? 'unavailable'} ` +
+			`overBy=${pacing?.overBy ?? 'unavailable'} → ${shouldAdvance ? 'ADVANCE' : 'BLOCKED'}`
 	);
 
 	return shouldAdvance;
@@ -229,19 +187,28 @@ export function createAdvancePhaseTool(actLine: ActLineContext, assistant: Assis
 
 /**
  * Determines whether the advance phase tool should be provided to the LLM for the current turn.
- * Enabled only in 'phaseEvent' plot mode, before 'resolution', and after passing ~50% scene threshold.
+ * Enabled only in 'phaseEvent' plot mode, before 'resolution', and after roughly half the phase's
+ * reference allocation. Without a trustworthy pacing snapshot it stays available: the choice alone
+ * cannot advance a phase because the content gate still decides.
  */
-export function allowAdvancePhaseTools(
-	plotMode: string,
-	actPhase: ActPhase | null,
-	sceneCount: number | null,
-	lengthEstimate: number | null
-): boolean {
+export function allowAdvancePhaseTools(plotMode: string, actPhase: ActPhase | null, pacing: PhasePacing | null | undefined): boolean {
 	if (plotMode !== 'phaseEvent' || actPhase === 'resolution') return false;
-	if (sceneCount === null) return true;
+	const referenceScenes = pacing?.referenceScenes ?? null;
+	const scenesInPhase = pacing?.scenesInPhase ?? null;
+	if (
+		!pacing ||
+		pacing.phase !== actPhase ||
+		pacing.status === 'unavailable' ||
+		referenceScenes === null ||
+		!Number.isSafeInteger(referenceScenes) ||
+		referenceScenes <= 0 ||
+		!isUsableSceneCount(scenesInPhase)
+	) {
+		return true;
+	}
 
-	const threshold = calculatePhaseThreshold(lengthEstimate, 0.5, 2);
-	return sceneCount >= threshold;
+	const threshold = Math.max(1, Math.floor(referenceScenes * ADVANCE_TOOL_REFERENCE_FACTOR));
+	return scenesInPhase >= threshold;
 }
 
 export function buildAdvancePhaseTools(actLine: ActLineContext, assistant: AssistantContext): ToolSet {

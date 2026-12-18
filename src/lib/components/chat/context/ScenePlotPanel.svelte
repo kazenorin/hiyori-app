@@ -9,13 +9,7 @@
 	import { getLastSceneNumber } from '#lib/db/act-lines.ts';
 	import { updateMessageFields } from '#lib/db/messages.ts';
 	import { resolveScenePlot } from '#lib/features/context-manager.ts';
-	import {
-		DEFAULT_ESTIMATE,
-		MAX_ESTIMATE,
-		MIN_ESTIMATE,
-		joinScenePlotEstimate,
-		splitScenePlotEstimate,
-	} from '#lib/ai/plot-planner-output-parser.ts';
+	import { stripLegacyScenePlotEstimate } from '#lib/ai/scene-plot-legacy-estimate.ts';
 
 	interface Props {
 		messageId: string;
@@ -33,8 +27,6 @@
 	let loadError = $state(false);
 	let editing = $state(false);
 	let draft = $state('');
-	let draftEstimate = $state(DEFAULT_ESTIMATE);
-	let labelPrefix = $state<string | null>(null);
 	let saving = $state(false);
 
 	$effect(() => {
@@ -63,16 +55,11 @@
 	const plot = $derived(
 		clicked && loaded && !loadError ? resolveScenePlot(getMessages(), clicked.sceneNumber, plotMode, lastSceneNumber) : null
 	);
-	// Gate on consumption, not on parseability: run-manager.ts:705 only reads the estimate in
-	// phaseEvent mode, so showing it in guidance mode would display a value the pipeline ignores.
-	const showEstimate = $derived(plotMode === 'phaseEvent');
-	const parts = $derived(plot && showEstimate ? splitScenePlotEstimate(plot.scenePlot) : null);
+	const scenePlot = $derived(plot ? stripLegacyScenePlotEstimate(plot.scenePlot) : '');
 
 	function startEdit(): void {
 		if (getIsBusy() || !plot?.editable) return;
-		draft = parts?.prose ?? plot.scenePlot;
-		draftEstimate = parts?.estimate ?? DEFAULT_ESTIMATE;
-		labelPrefix = parts?.labelPrefix ?? null;
+		draft = scenePlot;
 		editing = true;
 	}
 
@@ -87,12 +74,7 @@
 		if (!plot) return;
 		if (saving) return;
 		const targetId = plot.messageId;
-		// A number input still accepts out-of-range typing; the parser would reject it and the
-		// pipeline would silently fall back, so clamp to the range the parser accepts.
-		const estimate = Number.isFinite(draftEstimate)
-			? Math.min(MAX_ESTIMATE, Math.max(MIN_ESTIMATE, Math.round(draftEstimate)))
-			: DEFAULT_ESTIMATE;
-		const scenePlot = showEstimate ? joinScenePlotEstimate(draft, estimate, labelPrefix) : draft;
+		const scenePlot = draft;
 		saving = true;
 		try {
 			await updateMessageFields(targetId, { scenePlot });
@@ -140,12 +122,6 @@
 		{/if}
 
 		{#if editing}
-			{#if showEstimate}
-				<label class="flex items-center gap-2 text-sm">
-					{t('chat.context.estimatedLength')}
-					<input class="input w-24 text-sm" type="number" min={MIN_ESTIMATE} max={MAX_ESTIMATE} bind:value={draftEstimate} />
-				</label>
-			{/if}
 			<textarea class="input w-full resize-y text-sm leading-relaxed min-h-32" rows="8" bind:value={draft} onkeydown={handleKeydown}
 			></textarea>
 			<div class="flex gap-2 mt-3 pt-3 border-t border-surface-200-800">
@@ -157,11 +133,8 @@
 				</button>
 			</div>
 		{:else}
-			{#if showEstimate}
-				<p class="text-sm text-surface-500">{t('chat.context.estimatedLength')}: {parts?.estimate ?? DEFAULT_ESTIMATE}</p>
-			{/if}
 			<div class="leading-relaxed text-surface-800-200">
-				<MarkdownContent content={parts?.prose ?? plot.scenePlot} />
+				<MarkdownContent content={scenePlot} />
 			</div>
 		{/if}
 	</div>

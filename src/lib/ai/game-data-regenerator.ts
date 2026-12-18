@@ -8,6 +8,8 @@ import { createOptionalCallbacks } from './chat/pipeline-callbacks';
 import { loadPrompts } from './pipeline/prompt-loader';
 import { executeGmPhase, runGmTemplateFitter, type PipelineRunContext, type TrackPhase } from './pipeline/runners';
 import type { PipelineContext, PipelineState } from './pipeline/types';
+import { parseActPlotPhaseBudgets, resolvePhasePacing } from './act-phase-pacing.ts';
+import { loadLocaleStrings } from '#lib/localization/index.ts';
 import { buildImportRunContext } from '#lib/features/import-world/pipeline-context.ts';
 
 export interface GameMasterRegenerationInput {
@@ -42,8 +44,13 @@ export async function runGameMasterRegeneration(params: GameMasterRegenerationIn
 	}
 
 	const plotMode = actLine.plotMode ?? getDefaultPlotMode();
+	await loadLocaleStrings(story.locale || 'en', story.id, story.name);
 	const currentActPhase = await getActPhase(actLine.id);
 	const actPhaseBoundaries = await getActPhaseBoundaries(actLine.id);
+	const phasePacing =
+		plotMode === 'phaseEvent'
+			? resolvePhasePacing(parseActPlotPhaseBudgets(context.actPlot), currentActPhase, actPhaseBoundaries, sceneNumber)
+			: null;
 	const loadedPrompts = await loadPrompts(story.id, story.name);
 
 	const ctx: PipelineRunContext = buildImportRunContext(
@@ -72,7 +79,7 @@ export async function runGameMasterRegeneration(params: GameMasterRegenerationIn
 					actPhaseBoundaries,
 					lastPlotGeneration: null,
 					actNumber,
-					currentActPhaseLengthEstimate: null,
+					phasePacing,
 					currentScene: sceneNumber,
 				},
 			},
