@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { withPhaseGuards } from '../phase-guard';
+import { PHASE_RESTRICTED_TOOLS, SIDE_EFFECTING_TOOLS, withPhaseGuards } from '../phase-guard';
 import type { ToolSet } from 'ai';
 
 const fakeTool = (execute: () => unknown) => ({ description: 'd', inputSchema: {}, execute }) as never;
@@ -30,5 +30,36 @@ describe('withPhaseGuards', () => {
 		const out = withPhaseGuards(tools, ['advance-phase'], () => ({ result: 'blocked' }));
 		await call(out['advance-phase']);
 		expect(exec).toHaveBeenCalled();
+	});
+
+	it('no-ops read-only phase-restricted tools outside the allow-list while preserving schema', async () => {
+		const exec = vi.fn(async () => 'hidden details');
+		const tools = { 'read-phase-event': fakeTool(exec) } as ToolSet;
+		const out = withPhaseGuards(tools, [], () => 'blocked');
+		expect(out['read-phase-event'].description).toBe('d');
+		expect(out['read-phase-event'].inputSchema).toBe((tools['read-phase-event'] as { inputSchema: unknown }).inputSchema);
+		await expect(call(out['read-phase-event'])).resolves.toBe('blocked');
+		expect(exec).not.toHaveBeenCalled();
+	});
+
+	it('passes a phase-restricted tool through by reference when allowed', () => {
+		const tools = { 'read-phase-event': fakeTool(() => 'hidden details') } as ToolSet;
+		const out = withPhaseGuards(tools, ['read-phase-event'], () => 'blocked');
+		expect(out['read-phase-event']).toBe(tools['read-phase-event']);
+	});
+
+	it('strict mode no-ops a disallowed phase-restricted tool', async () => {
+		const exec = vi.fn(async () => 'hidden details');
+		const tools = { 'read-phase-event': fakeTool(exec) } as ToolSet;
+		const out = withPhaseGuards(tools, ['read-scene'], () => 'blocked', true);
+		await expect(call(out['read-phase-event'])).resolves.toBe('blocked');
+		expect(exec).not.toHaveBeenCalled();
+	});
+});
+
+describe('tool phase registries', () => {
+	it('registers read-phase-event as phase-restricted, not side-effecting', () => {
+		expect(PHASE_RESTRICTED_TOOLS.has('read-phase-event')).toBe(true);
+		expect(SIDE_EFFECTING_TOOLS.has('read-phase-event')).toBe(false);
 	});
 });

@@ -6,6 +6,7 @@ import { buildSceneTools } from '#lib/ai/tools/read-scene.ts';
 import { buildRiskTools } from '#lib/ai/tools/evaluate-risk.ts';
 import { allowAdvancePhaseTools, buildAdvancePhaseTools } from '#lib/ai/tools/advance-phase.ts';
 import { allowEndActTools, buildEndActTools } from '#lib/ai/tools/end-act.ts';
+import { buildReadPhaseEventTools } from '#lib/ai/tools/read-phase-event.ts';
 import { buildIntroduceCharacterTools } from '#lib/ai/tools/introduce-character.ts';
 import { buildCharacterDetailsTools } from '#lib/ai/tools/character-details.ts';
 import { buildSetSceneTitleTools } from '#lib/ai/tools/set-scene-title.ts';
@@ -19,7 +20,8 @@ import { type ToolSet } from 'ai';
 import { formatPhaseName, type NarrativeOverrides, type PhaseName, type ActPhase } from '#lib/ai/narrative-types.ts';
 import { isInventoryAvailable } from '#lib/stores/settings.svelte.ts';
 import { ls } from '#lib/localization/index.ts';
-import { withPhaseGuards } from './phase-guard';
+import { PHASE_RESTRICTED_TOOLS, withPhaseGuards } from './phase-guard';
+import { log } from './utils';
 
 export interface ToolContext {
 	story: Story;
@@ -43,6 +45,7 @@ export const PHASE_TOOLS: Record<PhaseName, readonly string[]> = {
 		'character-details',
 		'set-scene-title',
 		'suggest-character-name',
+		'read-phase-event',
 	],
 	REVIEWER: ['read-scene', 'read-distant-scene', 'query-memories', 'query-inventory', 'character-details'],
 	EDITOR: [],
@@ -55,7 +58,10 @@ export const PHASE_TOOLS: Record<PhaseName, readonly string[]> = {
 const RESULT_SHAPED_TOOLS: ReadonlySet<string> = new Set(['advance-phase', 'end-act', 'set-scene-title']);
 
 function phaseGuardNoOp(phase: PhaseName) {
-	return (name: string) => {
+	return async (name: string) => {
+		if (PHASE_RESTRICTED_TOOLS.has(name)) {
+			await log(`phase guard blocked restricted tool "${name}" for phase ${phase}`);
+		}
 		const msg = ls('tools.guarded.notAllowed', { tool: name, phase: formatPhaseName(phase) });
 		return RESULT_SHAPED_TOOLS.has(name) ? { result: msg } : msg;
 	};
@@ -82,7 +88,8 @@ export async function buildTools(
 	actLine: ActLineContext,
 	assistant: AssistantContext,
 	overrides: NarrativeOverrides,
-	compression: ProfileCompressionState
+	compression: ProfileCompressionState,
+	upcomingScenePlot?: string
 ): Promise<ToolSet | undefined> {
 	const story = await getStory(storyId);
 
@@ -122,6 +129,8 @@ export async function buildTools(
 	if (allowEndActTools(ended)) {
 		Object.assign(tools, buildEndActTools(actLine.id, actLine.plotMode, currentPhase, ended, assistant));
 	}
+
+	Object.assign(tools, buildReadPhaseEventTools(actLine.plotMode, upcomingScenePlot));
 
 	return Object.keys(tools).length > 0 ? tools : undefined;
 }
