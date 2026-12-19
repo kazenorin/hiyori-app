@@ -54,12 +54,7 @@ const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', strin
 	'zh-Hant-HK': {
 		shared: ['不是配額或期限', '超出分配是允許的, 也在預期之內'],
 		within: ['請依循玩家的方向發展', '無需急於解決或收束階段'],
-		over: [
-			'若目前路線仍引人入勝, 請勿強行拉回玩家',
-			'維持敘事節奏',
-			'避免拖長已無進展的對話',
-			'讓進行中的節拍朝具體結果推進',
-		],
+		over: ['若目前路線仍引人入勝, 請勿強行拉回玩家', '維持敘事節奏', '避免拖長已無進展的對話', '讓進行中的節拍朝具體結果推進'],
 		review: [
 			'嚴格視為重複停滯檢查, 而非配額違規',
 			'請先找出最後一個實質改變利害關係、人物關係或局勢的場景',
@@ -288,9 +283,11 @@ for (const locale of LOCALES) {
 							'put only the observable catalyst or condition',
 							'keep all consequences',
 							'do not leak consequences into `Event` or `Trigger`',
+							'# Phase Event Status Updates',
+							'Do not copy `Status` bullets into your output',
 						]
 					: [
-							'# 先前階段事件（完整計劃）',
+							'# 先前階段事件 (完整計劃)',
 							'請從中讀取現有事件的 `結果` 與 `結局傾向`',
 							'而非上方摘要版的 `# 下一場景劇情`',
 							'**唯一**的 `事件` 標題',
@@ -298,6 +295,8 @@ for (const locale of LOCALES) {
 							'只將可觀察的催化劑或條件',
 							'將所有後果',
 							'不要把後果洩漏到 `事件` 或 `觸發條件`',
+							'# 階段事件狀態更新',
+							'請勿在輸出中複製 `狀態` 項目',
 						];
 			for (const snippet of deferredOutcomeRules) expect(planner, snippet).toContain(snippet);
 

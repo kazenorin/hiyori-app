@@ -5,7 +5,7 @@ vi.mock('#lib/logging/logger.ts', () => ({
 	fileLog: vi.fn(async () => {}),
 }));
 
-import { findPhaseEvent, parsePhaseEvents, projectPhaseEventsForContext, type PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
+import { findPhaseEvent, parsePhaseEvents, type PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
 import {
 	phaseEventChainHeader,
 	phaseEventEndingAlignmentLabel,
@@ -206,7 +206,6 @@ describe.each(LOCALES)('parsePhaseEvents (%s locale)', (locale) => {
 		expect(parsed.summaryMarkdown).not.toContain('```markdown');
 		expect(parsed.summaryMarkdown).not.toContain('```');
 		expect(parsePhaseEvents(parsed.summaryMarkdown).events).toHaveLength(3);
-		expect(projectPhaseEventsForContext(fenced).redacted).toBe(true);
 	});
 
 	it('tags events under custom headings as unknown and redacts them without chain or open-threads sections', () => {
@@ -481,12 +480,10 @@ describe.each(LOCALES)('parsePhaseEvents (%s locale)', (locale) => {
 		const unredactedResult = parsePhaseEvents(unredacted);
 		expect(unredactedResult.redactedFieldCount).toBe(0);
 		expect(unredactedResult.summaryMarkdown).toBe(unredacted);
-		expect(projectPhaseEventsForContext(unredacted)).toEqual({ text: unredacted, redacted: false });
 	});
 
 	it('fails open for empty input, guidance prose, wrong-locale labels, and already-stripped plans', async () => {
-		expect(parsePhaseEvents('')).toEqual({ events: [], summaryMarkdown: '', redactedFieldCount: 0 });
-		expect(projectPhaseEventsForContext('')).toEqual({ text: '', redacted: false });
+		expect(parsePhaseEvents('')).toEqual({ events: [], summaryMarkdown: '', redactedFieldCount: 0, reconciledStates: new Map() });
 
 		const guidance = [
 			'# Upcoming Scene Plot',
@@ -495,8 +492,12 @@ describe.each(LOCALES)('parsePhaseEvents (%s locale)', (locale) => {
 			'',
 			'- **Note:** outcome is intentionally described in prose.',
 		].join('\n');
-		expect(parsePhaseEvents(guidance)).toEqual({ events: [], summaryMarkdown: guidance, redactedFieldCount: 0 });
-		expect(projectPhaseEventsForContext(guidance)).toEqual({ text: guidance, redacted: false });
+		expect(parsePhaseEvents(guidance)).toEqual({
+			events: [],
+			summaryMarkdown: guidance,
+			redactedFieldCount: 0,
+			reconciledStates: new Map(),
+		});
 
 		const otherLocale: Locale = locale === 'en' ? 'zh-Hant-HK' : 'en';
 		await loadLocaleStrings(otherLocale);
@@ -505,7 +506,6 @@ describe.each(LOCALES)('parsePhaseEvents (%s locale)', (locale) => {
 		const mismatched = parsePhaseEvents(otherLocalePlan);
 		expect(mismatched.redactedFieldCount).toBe(0);
 		expect(mismatched.summaryMarkdown).toBe(otherLocalePlan);
-		expect(projectPhaseEventsForContext(otherLocalePlan)).toEqual({ text: otherLocalePlan, redacted: false });
 
 		const strippedPlan =
 			locale === 'en'
@@ -515,7 +515,6 @@ describe.each(LOCALES)('parsePhaseEvents (%s locale)', (locale) => {
 		expect(stripped.events).toHaveLength(1);
 		expect(stripped.redactedFieldCount).toBe(0);
 		expect(stripped.summaryMarkdown).toBe(strippedPlan);
-		expect(projectPhaseEventsForContext(strippedPlan)).toEqual({ text: strippedPlan, redacted: false });
 	});
 });
 

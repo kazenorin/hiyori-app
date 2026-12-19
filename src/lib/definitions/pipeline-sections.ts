@@ -44,10 +44,20 @@ import {
 	upcomingScenePlotPhaseEventSummaryDescription,
 	phaseEventFullPlanHeader,
 	phaseEventFullPlanDescription,
+	phaseEventActiveReferenceHeader,
+	phaseEventActiveReferenceDescription,
+	phaseEventTurnUpdatesHeader,
+	phaseEventTurnUpdatesDescription,
+	phaseEventOutcomeLabel,
+	phaseEventEndingAlignmentLabel,
+	phaseEventStatusActiveSince,
+	phaseEventStatusName,
 } from './pipeline-prompts';
 import { actWithNumberLabel, aliasesLabel } from '#lib/definitions/common-labels.ts';
 import type { CharacterProfileEntity } from '#lib/db/character-profiles.ts';
 import type { PlotMode } from '#lib/ai/narrative-types.ts';
+import type { PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
+import type { PhaseEventTransition, ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 
 export const interviewTranscriptDescription = () => ls('common.descriptions.interviewTranscript');
 export const playerPreferencesDescription = () => ls('common.descriptions.playerPreferences');
@@ -78,6 +88,38 @@ export function upcomingScenePlotSection(plotMode: PlotMode, options?: { redacte
 
 export function fullPreviousPhaseEventsSection(fullPlan: string): string {
 	return sectionWithRule(phaseEventFullPlanHeader(), phaseEventFullPlanDescription()) + fullPlan;
+}
+
+export interface ActivePhaseEventReferenceItem {
+	event: PhaseEventEntry;
+	state: ResolvedPhaseEventState;
+}
+
+/**
+ * Writer-only Tier-3 tail section recalling planned `Outcome` and `Ending Alignment` for currently
+ * active Phase Events. Framed explicitly as planned intent rather than established canon.
+ */
+export function activePhaseEventsSection(items: readonly ActivePhaseEventReferenceItem[]): string {
+	const blocks = items
+		.map(({ event, state }) => {
+			const lines = [`### ${event.title} — ${phaseEventStatusActiveSince(state.activatedScene ?? state.updatedScene)}`];
+			if (event.outcome) lines.push(`- **${phaseEventOutcomeLabel()}:** ${event.outcome}`);
+			if (event.endingAlignment) lines.push(`- **${phaseEventEndingAlignmentLabel()}:** ${event.endingAlignment}`);
+			return lines.join('\n');
+		})
+		.filter((block) => block.includes('\n'));
+	if (blocks.length === 0) return '';
+	return sectionWithRule(phaseEventActiveReferenceHeader(), phaseEventActiveReferenceDescription()) + blocks.join('\n\n');
+}
+
+/**
+ * Same-turn Tier-3 tail note shared by GM and Plot Planner (after `# Editor Output`) listing
+ * Phase Event status transitions recorded by the Writer this scene. Contains zero outcome spoilers.
+ */
+export function phaseEventTurnUpdatesSection(sceneNumber: number | string, transitions: readonly PhaseEventTransition[]): string {
+	if (transitions.length === 0) return '';
+	const lines = transitions.map((t) => `- **${t.title}:** ${phaseEventStatusName(t.fromStatus)} → ${phaseEventStatusName(t.toStatus)}`);
+	return sectionWithRule(phaseEventTurnUpdatesHeader(sceneNumber), phaseEventTurnUpdatesDescription(sceneNumber)) + lines.join('\n');
 }
 
 /** Markdown section headings used in LLM message construction. */

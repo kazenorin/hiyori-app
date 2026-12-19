@@ -124,13 +124,24 @@ export const phaseEventStandaloneHeader = () => ls('pipeline.phaseEvents.headers
 export const phaseEventChainHeader = () => ls('pipeline.phaseEvents.headers.chain');
 export const phaseEventFullPlanHeader = () => ls('pipeline.phaseEvents.headers.fullPreviousPlan');
 export const phaseEventFullPlanDescription = () => ls('pipeline.phaseEvents.descriptions.fullPreviousPlan');
+export const phaseEventActiveReferenceHeader = () => ls('pipeline.phaseEvents.headers.activePlannedReference');
+export const phaseEventActiveReferenceDescription = () => ls('pipeline.phaseEvents.descriptions.activePlannedReference');
+export const phaseEventTurnUpdatesHeader = (sceneNumber: number | string) =>
+	ls('pipeline.phaseEvents.headers.turnStatusUpdates', { sceneNumber });
+export const phaseEventTurnUpdatesDescription = (sceneNumber: number | string) =>
+	ls('pipeline.phaseEvents.descriptions.turnStatusUpdates', { sceneNumber });
 export const phaseEventEventLabel = () => ls('pipeline.phaseEvents.labels.event');
 export const phaseEventPrerequisiteLabel = () => ls('pipeline.phaseEvents.labels.prerequisite');
 export const phaseEventTriggerLabel = () => ls('pipeline.phaseEvents.labels.trigger');
 export const phaseEventOutcomeLabel = () => ls('pipeline.phaseEvents.labels.outcome');
 export const phaseEventEndingAlignmentLabel = () => ls('pipeline.phaseEvents.labels.endingAlignment');
 export const phaseEventSectionLabel = () => ls('pipeline.phaseEvents.labels.section');
+export const phaseEventStatusLabel = () => ls('pipeline.phaseEvents.labels.status');
 export const phaseEventSectionName = (section: 'standalone' | 'chain' | 'unknown') => ls(`pipeline.phaseEvents.sections.${section}`);
+export const phaseEventStatusName = (status: 'untriggered' | 'active' | 'resolved') => ls(`pipeline.phaseEvents.statuses.${status}`);
+export const phaseEventStatusActiveSince = (sceneNumber: number | string) =>
+	ls('pipeline.phaseEvents.statuses.activeSince', { sceneNumber });
+export const phaseEventStatusResolvedAt = (sceneNumber: number | string) => ls('pipeline.phaseEvents.statuses.resolvedAt', { sceneNumber });
 
 export const summarizerFallbackExtractionPromptTemplate = (completedScenes: number | string) =>
 	ls('pipeline.extraction.summarizerFallback', { completedScenes });

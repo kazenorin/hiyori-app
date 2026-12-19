@@ -504,6 +504,8 @@
 			"noScenePlotPlannerOff": "The Plot Planner is off, so no scene plots are recorded. Enable it in Settings to generate them.",
 			"noScenePlot": "No scene plot recorded for this scene.",
 			"scenePlotReadOnly": "Only the latest scene's plot can be edited.",
+			"phaseEventStatusActive": "Active · Scene {{sceneNumber}}",
+			"phaseEventStatusResolved": "Resolved · Scene {{sceneNumber}}",
 			"loadFailed": "Failed to load context.",
 			"saveFailed": "Failed to save context.",
 			"loading": "Loading...",

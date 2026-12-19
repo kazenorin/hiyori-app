@@ -300,23 +300,9 @@ function phaseEventPlan(locale: Locale) {
 
 function strippedPhaseEventPlan(locale: Locale): string {
 	if (locale === 'en') {
-		return [
-			'# Phase Events',
-			'',
-			'## Standalone Events',
-			'',
-			'- **Event:** The Vault',
-			'  - **Trigger:** Open the vault door',
-		].join('\n');
+		return ['# Phase Events', '', '## Standalone Events', '', '- **Event:** The Vault', '  - **Trigger:** Open the vault door'].join('\n');
 	}
-	return [
-		'# 階段事件',
-		'',
-		'## 獨立事件',
-		'',
-		'- **事件:** 密室',
-		'  - **觸發條件:** 打開密室大門',
-	].join('\n');
+	return ['# 階段事件', '', '## 獨立事件', '', '- **事件:** 密室', '  - **觸發條件:** 打開密室大門'].join('\n');
 }
 
 function reviewPacing(): PhasePacing {
@@ -375,43 +361,40 @@ describe('phase pacing runtime wiring', () => {
 		}
 	});
 
-	it.each(LOCALES)(
-		'%s: a legacy prose-only Act Plot with single-integer phase allocations falls back to valid pacing',
-		async (locale) => {
-			await loadLocaleStrings(locale);
-			const legacyProse = [
-				'# Act Plot',
-				'',
-				'### Act Phases',
-				'',
-				'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
-				'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
-				'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
-				'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
-				'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
-			].join('\n');
+	it.each(LOCALES)('%s: a legacy prose-only Act Plot with single-integer phase allocations falls back to valid pacing', async (locale) => {
+		await loadLocaleStrings(locale);
+		const legacyProse = [
+			'# Act Plot',
+			'',
+			'### Act Phases',
+			'',
+			'1. **Introduction phase [Estimated: 5 scenes]:** [Opening.]',
+			'2. **Rising-action phase [Estimated: 12 scenes]:** [Escalation.]',
+			'3. **Climax phase [Estimated: 6 scenes]:** [Confrontation.]',
+			'4. **Falling-action phase [Estimated: 4 scenes]:** [Aftermath.]',
+			'5. **Resolution phase [Estimated: 3 scenes]:** [Closing.]',
+		].join('\n');
 
-			expect(legacyProse).not.toContain(`### ${ls('pipeline.headers.phaseBudgets')}`);
-			const budgets = parseActPlotPhaseBudgets(legacyProse);
-			expect(budgets).toEqual(PHASE_BUDGETS);
-			const pacing = resolvePhasePacing(budgets, 'rising-action', BOUNDARIES, 21);
-			expect(pacing).toMatchObject({
-				phase: 'rising-action',
-				referenceScenes: 12,
-				scenesInPhase: 15,
-				overBy: 3,
-				graceScenes: 3,
-				status: 'review',
-			});
+		expect(legacyProse).not.toContain(`### ${ls('pipeline.headers.phaseBudgets')}`);
+		const budgets = parseActPlotPhaseBudgets(legacyProse);
+		expect(budgets).toEqual(PHASE_BUDGETS);
+		const pacing = resolvePhasePacing(budgets, 'rising-action', BOUNDARIES, 21);
+		expect(pacing).toMatchObject({
+			phase: 'rising-action',
+			referenceScenes: 12,
+			scenesInPhase: 15,
+			overBy: 3,
+			graceScenes: 3,
+			status: 'review',
+		});
 
-			const captured = await capturePhasePrompts(locale, 'phaseEvent', pacing, 'rising-action');
-			for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
-				const prompt = captured[phase]?.prompt;
-				expect(prompt, phase).toBeDefined();
-				expect(prompt, phase).toContain(ls('pipeline.phasePacing.guidance.review').trim());
-			}
+		const captured = await capturePhasePrompts(locale, 'phaseEvent', pacing, 'rising-action');
+		for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
+			const prompt = captured[phase]?.prompt;
+			expect(prompt, phase).toBeDefined();
+			expect(prompt, phase).toContain(ls('pipeline.phasePacing.guidance.review').trim());
 		}
-	);
+	});
 
 	it.each(LOCALES)('%s: guidance-mode prompts are unchanged even when a pacing snapshot exists', async (locale) => {
 		await loadLocaleStrings(locale);
@@ -479,9 +462,7 @@ describe('phase pacing runtime wiring', () => {
 			const editorIndex = planner.messages.indexOf(editorMessage);
 
 			const fullPlanHeader = `# ${ls('pipeline.phaseEvents.headers.fullPreviousPlan')}`;
-			expect(fullPlanHeader).toBe(
-				locale === 'en' ? '# Previous Phase Events (Full Plan)' : '# 先前階段事件（完整計劃）'
-			);
+			expect(fullPlanHeader).toBe(locale === 'en' ? '# Previous Phase Events (Full Plan)' : '# 先前階段事件 (完整計劃)');
 			const fullPlanIndex = planner.messages.findIndex((m) => m.startsWith(fullPlanHeader));
 			expect(fullPlanIndex).toBeGreaterThan(-1);
 			expect(fullPlanIndex).toBeGreaterThan(editorIndex);

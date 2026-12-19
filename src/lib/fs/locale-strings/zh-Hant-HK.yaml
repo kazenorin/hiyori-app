@@ -98,9 +98,13 @@ pipeline:
     headers:
       standalone: '獨立事件'
       chain: '連鎖事件'
-      fullPreviousPlan: '先前階段事件（完整計劃）'
+      fullPreviousPlan: '先前階段事件 (完整計劃)'
+      activePlannedReference: '進行中階段事件 (預定參考)'
+      turnStatusUpdates: '階段事件狀態更新 (場景 {{sceneNumber}})'
     descriptions:
       fullPreviousPlan: '上方 # 下一場景劇情 的完整版本，包含結果與結局傾向，用於保留或修訂進行中的事件。'
+      activePlannedReference: '以下為目前進行中階段事件的預定「結果」與「結局傾向」，為保持連貫性而自計劃中調出。請將這些嚴格視為預定意圖而非既定正史——實際發生的情節一律以 # 場景 與 # 章節摘要 為準。請依敘事實際展開 (包含任何 evaluate-risk 結果) 調整剩餘預定結果，並在衝突落地後呼叫 update-phase-event-status 將事件標記為 resolved。'
+      turnStatusUpdates: '寫手為場景 {{sceneNumber}} 記錄了以下階段事件狀態變更，取代上方 # 下一場景劇情 中顯示的場景前狀態。請將這些僅視為狀態記錄——實際發生的情節一律以 # 編輯輸出 與 # 場景 為準。'
     labels:
       event: '事件'
       prerequisite: '前置條件'
@@ -108,10 +112,17 @@ pipeline:
       outcome: '結果'
       endingAlignment: '結局傾向'
       section: '分類'
+      status: '狀態'
     sections:
       standalone: '獨立事件'
       chain: '連鎖事件'
       unknown: '其他'
+    statuses:
+      untriggered: '未觸發'
+      active: '進行中'
+      resolved: '已解決'
+      activeSince: '進行中 (自場景 {{sceneNumber}} 起)'
+      resolvedAt: '已解決 (場景 {{sceneNumber}})'
   phasePacing:
     heading: 階段節奏
     labels:
@@ -167,9 +178,9 @@ pipeline:
     writer:
       providedSummary: "\n- 場景 {{summarizedScenes}} 以前的事件摘要"
       openingSceneNote: '這是本章節的開場場景。本章節目前尚未有先前場景、玩家回應或 `# 下一場景劇情`——請直接依據上方提供的區塊建立開場情境。'
-      providedScenes: '- `# 場景` — 每個近期場景的 `### 場景標題`、`### 背景`、`### 敘事正文`、`### 劇情轉折`、`### 玩家回應`；最後一個區塊是場景 {{previousScene}}，其中帶有你要延續的玩家回應'
+      providedScenes: '- `# 場景` — 每個近期場景的 `### 場景標題`、`### 背景`、`### 敘事正文`、`### 劇情轉折`、`### 玩家回應`; 最後一個區塊是場景 {{previousScene}}，其中帶有你要延續的玩家回應'
       providedUpcomingScenePlotGuidance: '- `# 下一場景劇情` — 規劃場景 {{currentScene}} 的場景劇情'
-      providedUpcomingScenePlotPhaseEvent: '- `# 下一場景劇情` — 列出 {{currentActPhase}} 階段的事件名稱、前置條件、觸發條件與未解線索；事件的結果與結局傾向透過 `read-phase-event` 工具按需取得'
+      providedUpcomingScenePlotPhaseEvent: '- `# 下一場景劇情` — 列出 {{currentActPhase}} 階段的事件名稱、追蹤狀態 (`進行中` / `已解決`; 未標註者為 `未觸發`)、前置條件、觸發條件與未解線索; 結果與結局傾向透過 `read-phase-event` 按需取得 (進行中事件亦會於下方參考區塊調出)，狀態變更則透過 `update-phase-event-status` 記錄'
       skipPreviousSceneRead: '請勿對場景 {{previousScene}} 使用 `read-scene`，因為你已擁有其完整敘事正文。'
       providedTurnOfEvents: "\n- 劇情轉折指令"
       turnOfEventsReinforcementPhrase: "\n你也必須考慮可能使故事轉向不同方向的劇情轉折。"
@@ -221,7 +232,7 @@ pipeline:
     upcomingScenePlotDescription:
       guidance: '這份場景劇情是由編劇為下一個場景擬定的規劃。請視為方向性指引而非已確立的事件，實際故事將在此框架內透過玩家選擇展開。'
       phaseEvent: '這些階段事件是由編劇為當前階段擬定的條件式可能性。請視為意圖而非已確立的事實，實際故事將在此框架內透過玩家選擇展開。'
-      phaseEventSummary: '這些階段事件是由編劇為當前階段擬定的條件式可能性，僅顯示事件名稱、前置條件與觸發條件。結果與結局傾向刻意保留至事件觸發時才提供（當事件啟動或延續時，寫手會透過工具取得）。請視為意圖而非已確立的事實，實際故事將在此框架內透過玩家選擇展開。'
+      phaseEventSummary: '這些階段事件是由編劇為當前階段擬定的條件式可能性，僅顯示事件名稱、追蹤狀態 (進行中或已解決時)、前置條件與觸發條件。結果與結局傾向刻意保留至需要時才提供 (由寫手透過工具取得)。請將事件、狀態及任何查閱的結果嚴格視為意圖與追蹤標記，而非既定正史; 實際發生的情節一律以 # 場景 與 # 章節摘要 為準。'
     editorTemplateFitter: >
       「編輯輸出」未符合所需的範本格式。請根據「寫手輸出範本」中所定義的區段標題重新調整結構，
       插入適當的標題而不更改任何內容。若內容缺少「場景標題」區段，請根據敘事生成一個簡短貼切的標題。
@@ -857,8 +868,10 @@ tools:
       sceneNumber: '要閱讀的場景編號 (從 1 開始)'
   readPhaseEvent:
     description: >
-      僅供寫手使用。取得目前「下一場景劇情」所列單一階段事件尚未顯示的結果與結局傾向 (以 Markdown 格式呈現，缺少的欄位會省略)。
-      僅在事件的觸發條件已滿足 (且任何前置條件已確立)，或正延續已觸發且結果仍在展開的進行中事件時呼叫此工具。
+      僅供寫手使用。唯讀查詢: 取得目前「下一場景劇情」所列單一階段事件尚未顯示的結果與結局傾向 (以 Markdown 格式呈現，缺少的欄位會省略)。
+      查閱事件不會觸發或改變事件狀態——啟動或解決事件時請明確呼叫 update-phase-event-status。
+      回傳的結果僅為預定意圖而非既定正史 (實際發生的情節請嚴格以 # 場景 與 # 章節摘要 為準)。
+      僅在尚未觸發事件的觸發條件已滿足 (且任何前置條件已確立)，或進行中事件的預定參考尚未顯示於下方時呼叫此工具。
       此工具必須在推理期間呼叫，且必須在任何敘事輸出撰寫之前。若已撰寫任何輸出，請勿呼叫此工具。
       請勿為尚未觸發的事件預先呼叫，也不要在單一場景中為多個互不相關的事件呼叫。
     parameters:
@@ -869,6 +882,27 @@ tools:
       notFound: '找不到符合「{{eventName}}」的階段事件。可用的事件: {{availableEvents}}'
       ambiguous: '有多個階段事件符合「{{eventName}}」: {{candidates}}。請以確切的事件標題再次呼叫。'
       duplicateHeader: '有多個階段事件共用標題「{{eventName}}」:'
+  updatePhaseEventStatus:
+    description: >
+      僅供寫手使用。明確記錄階段事件的狀態轉換 (`untriggered` → `active`、`untriggered` → `resolved` 或 `active` → `resolved`)。
+      使用 read-phase-event 查閱事件不會改變其狀態——請在推理期間、撰寫任何敘事輸出之前呼叫此工具: 當本場景啟動尚未觸發的事件時
+      (若衝突將跨場景持續展開請設為 `active`，若在本場景內同時觸發並收束請設為 `resolved`)，或當本場景解決已處於進行中的事件時。
+      必須同時提供 `fromStatus` (目前狀態; # 下一場景劇情 中未標註狀態的事件為 `untriggered`) 與 `toStatus`，以避免誤轉換至非預期狀態。
+      若已撰寫任何敘事輸出，請勿呼叫此工具。
+    parameters:
+      eventName: '來自 # 下一場景劇情 中事件欄位的確切事件標題。'
+      fromStatus: '事件目前的狀態: "untriggered" (在 # 下一場景劇情 中未標註時的預設狀態)、"active" 或 "resolved"。'
+      toStatus: '要轉換至的目標狀態: "active" (跨場景持續展開) 或 "resolved" (已於本場景收束)。'
+    messages:
+      noPlan: '本回合沒有進行中的階段事件計劃。'
+      notFound: '找不到符合「{{eventName}}」的階段事件。可用的事件: {{availableEvents}}'
+      ambiguous: '有多個階段事件符合「{{eventName}}」: {{candidates}}。請以確切的事件標題再次呼叫。'
+      duplicate: '有多個階段事件共用確切標題「{{eventName}}」，無法明確更新狀態。'
+      statusMismatch: '階段事件「{{eventName}}」狀態不符: 目前狀態為 {{actual}}，而非 {{provided}}。未進行任何變更。'
+      sameStatus: '階段事件「{{eventName}}」已處於 {{status}} 狀態。未進行任何變更。'
+      alreadyResolved: '階段事件「{{eventName}}」已解決，無法再進行狀態轉換。'
+      invalidTransition: '階段事件「{{eventName}}」的狀態轉換無效: 無法從 {{actual}} 轉換至 {{target}} (允許: {{allowed}})。'
+      success: '階段事件「{{eventName}}」的狀態已從 {{from}} 更新為 {{to}}。'
   setSceneTitle:
     description: >
       設定目前場景的標題。標題應簡潔且富有感染力，並切合場景的情節。

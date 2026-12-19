@@ -99,8 +99,12 @@ pipeline:
       standalone: 'Standalone Events'
       chain: 'Chain Events'
       fullPreviousPlan: 'Previous Phase Events (Full Plan)'
+      activePlannedReference: 'Active Phase Events (Planned Reference)'
+      turnStatusUpdates: 'Phase Event Status Updates (Scene {{sceneNumber}})'
     descriptions:
       fullPreviousPlan: 'Complete version of the # Upcoming Scene Plot above, including Outcome and Ending Alignment, provided for preserving or revising active events.'
+      activePlannedReference: 'Planned Outcome and Ending Alignment for currently active Phase Events, recalled for continuity. Treat these strictly as planned intent, NOT established canon — what has actually happened is defined solely by # Scenes and # Act Summary. Adapt the remaining planned outcome to what actually unfolded in the narrative (including any evaluate-risk results), and call update-phase-event-status to mark an event resolved once its conflict has landed.'
+      turnStatusUpdates: 'The Writer recorded the following Phase Event status transitions for Scene {{sceneNumber}}, superseding the pre-scene statuses shown in # Upcoming Scene Plot above. Treat these strictly as status bookkeeping — ground what actually happened in # Editor Output and # Scenes.'
     labels:
       event: 'Event'
       prerequisite: 'Prerequisite'
@@ -108,10 +112,17 @@ pipeline:
       outcome: 'Outcome'
       endingAlignment: 'Ending Alignment'
       section: 'Section'
+      status: 'Status'
     sections:
       standalone: 'Standalone Events'
       chain: 'Chain Events'
       unknown: 'Other'
+    statuses:
+      untriggered: 'Untriggered'
+      active: 'Active'
+      resolved: 'Resolved'
+      activeSince: 'Active (since Scene {{sceneNumber}})'
+      resolvedAt: 'Resolved (Scene {{sceneNumber}})'
   phasePacing:
     heading: Phase Pacing
     labels:
@@ -170,7 +181,7 @@ pipeline:
       openingSceneNote: 'This is the opening scene of this act. There are no prior scenes in this act, player response, or `# Upcoming Scene Plot` yet — establish the opening situation directly from the provided sections above.'
       providedScenes: "- `# Scenes` — for each recent scene: `### Scene title`, `### Background`, `### Narrative Body`, `### Turn Of Events`, `### Player Response`; the last block is Scene {{previousScene}}, carrying the player's response you continue from"
       providedUpcomingScenePlotGuidance: '- `# Upcoming Scene Plot` — the Scene Plot planning Scene {{currentScene}}'
-      providedUpcomingScenePlotPhaseEvent: '- `# Upcoming Scene Plot` — lists event names, prerequisites, triggers, and open threads for the {{currentActPhase}} phase; event outcomes and ending alignments are retrieved on demand via the `read-phase-event` tool'
+      providedUpcomingScenePlotPhaseEvent: '- `# Upcoming Scene Plot` — lists event names, tracked statuses (`Active` / `Resolved`; unmarked events are `untriggered`), prerequisites, triggers, and open threads for the {{currentActPhase}} phase; outcomes and ending alignments are retrieved on demand via `read-phase-event` (and recalled for active events below), and status transitions are recorded via `update-phase-event-status`'
       skipPreviousSceneRead: 'Do not use `read-scene` on Scene {{previousScene}} — you already have its full narrative body.'
       providedTurnOfEvents: "\n- the Turn Of Events instructions"
       turnOfEventsReinforcementPhrase: "\nYou must also consider the Turn Of Events that may drive the story to a different direction."
@@ -225,7 +236,7 @@ pipeline:
     upcomingScenePlotDescription:
       guidance: 'This Scene Plot is a plan drafted by the plot planner for the upcoming scene. Treat it as directional guidance, not established events — the actual story will emerge through player choices within this framework.'
       phaseEvent: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase. Treat them as intent, not established facts — the actual story will emerge through player choices within this framework.'
-      phaseEventSummary: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase, showing event names, prerequisites, and triggers only. Outcomes and ending alignments are intentionally withheld until triggered (the Writer retrieves them via tool when an event activates or continues). Treat them as intent, not established facts — the actual story will emerge through player choices within this framework.'
+      phaseEventSummary: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase, showing event names, tracked statuses (when active or resolved), prerequisites, and triggers only. Outcomes and ending alignments are intentionally withheld until needed (the Writer retrieves them via tool). Treat events, statuses, and any retrieved outcomes strictly as intent and tracking — never as established canon; what actually happened is defined solely by # Scenes and # Act Summary.'
     editorTemplateFitter: >
       The "Editor Output" does not follow the required template format. Restructure it to match the Writer Output Template
       by inserting the appropriate section headers defined by "Writer Output Template" without changing any content.
@@ -866,13 +877,15 @@ tools:
       sceneNumber: 'The scene number to read (1-based)'
   readPhaseEvent:
     description: >
-      Writer only. Retrieve the withheld Outcome and Ending Alignment for a single Phase Event listed in
-      Upcoming Scene Plot, formatted in Markdown (omitting either field if absent). Call this tool ONLY
-      when an event's Trigger is satisfied (and any Prerequisite is established), or when continuing an
-      already-triggered active event whose outcome is still unfolding. This tool must be called during
-      reasoning, before any narrative output is written. If any output has already been written, do not
-      call this tool. Do NOT call this tool speculatively for untriggered events, or for multiple
-      unrelated events in one scene.
+      Writer only. Read-only lookup: retrieve the withheld Outcome and Ending Alignment for a single Phase Event
+      listed in Upcoming Scene Plot, formatted in Markdown (omitting either field if absent). Reading does NOT
+      trigger or change an event's status — call update-phase-event-status explicitly when activating or resolving
+      an event. Treat returned outcomes strictly as planned intent, NOT established canon (ground what actually
+      happened in # Scenes and # Act Summary). Call this tool ONLY when an untriggered event's Trigger is satisfied
+      (and any Prerequisite is established), or when an active event's planned reference is not already shown below.
+      This tool must be called during reasoning, before any narrative output is written. If any output has already
+      been written, do not call this tool. Do NOT call this tool speculatively for untriggered events, or for
+      multiple unrelated events in one scene.
     parameters:
       eventName: 'Exact event title from the Event field of # Upcoming Scene Plot.'
     messages:
@@ -881,6 +894,30 @@ tools:
       notFound: 'No Phase Event matching "{{eventName}}" was found. Available events: {{availableEvents}}'
       ambiguous: 'Multiple Phase Events match "{{eventName}}": {{candidates}}. Call again with the exact event title.'
       duplicateHeader: 'Multiple Phase Events share the title "{{eventName}}":'
+  updatePhaseEventStatus:
+    description: >
+      Writer only. Explicitly record a Phase Event's status transition (`untriggered` → `active`,
+      `untriggered` → `resolved`, or `active` → `resolved`). Reading an event with read-phase-event does NOT
+      change its status — call this tool during reasoning, before any narrative output is written, whenever this
+      scene activates an untriggered event (use `active` if its conflict will continue unfolding across scenes,
+      or `resolved` if it triggers and concludes within this scene) or resolves an already-active event. Supply
+      both `fromStatus` (its current status; unmarked events in # Upcoming Scene Plot are `untriggered`) and
+      `toStatus` to prevent unintended transitions. If any narrative output has already been written, do not call
+      this tool.
+    parameters:
+      eventName: 'Exact event title from the Event field of # Upcoming Scene Plot.'
+      fromStatus: 'Current status of the event: "untriggered" (default when unmarked in # Upcoming Scene Plot), "active", or "resolved".'
+      toStatus: 'Target status to transition to: "active" (unfolding across scenes) or "resolved" (concluded in this scene).'
+    messages:
+      noPlan: 'No active Phase Events plan is available for this turn.'
+      notFound: 'No Phase Event matching "{{eventName}}" was found. Available events: {{availableEvents}}'
+      ambiguous: 'Multiple Phase Events match "{{eventName}}": {{candidates}}. Call again with the exact event title.'
+      duplicate: 'Multiple Phase Events share the exact title "{{eventName}}"; status could not be updated unambiguously.'
+      statusMismatch: 'Status mismatch for "{{eventName}}": current status is {{actual}}, not {{provided}}. No change was made.'
+      sameStatus: 'Phase Event "{{eventName}}" is already {{status}}. No change was made.'
+      alreadyResolved: 'Phase Event "{{eventName}}" is already resolved and cannot transition further.'
+      invalidTransition: 'Invalid status transition for "{{eventName}}": cannot move from {{actual}} to {{target}} (allowed: {{allowed}}).'
+      success: 'Phase Event "{{eventName}}" status updated from {{from}} to {{to}}.'
   setSceneTitle:
     description: >
       Sets the title of the current scene. The title should be concise and evocative, matching the events of the scene.

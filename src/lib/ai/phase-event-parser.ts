@@ -1,4 +1,4 @@
-import { marked, type Tokens } from 'marked';
+import { marked, type Token, type Tokens } from 'marked';
 import { stripCodeFences } from '#lib/utils/strings.ts';
 import {
 	phaseEventChainHeader,
@@ -7,8 +7,12 @@ import {
 	phaseEventOutcomeLabel,
 	phaseEventPrerequisiteLabel,
 	phaseEventStandaloneHeader,
+	phaseEventStatusActiveSince,
+	phaseEventStatusLabel,
+	phaseEventStatusResolvedAt,
 	phaseEventTriggerLabel,
 } from '#lib/definitions/pipeline-prompts.ts';
+import type { ResolvedPhaseEventState } from './phase-event-status';
 
 export type PhaseEventSection = 'standalone' | 'chain' | 'unknown';
 
@@ -27,7 +31,18 @@ export interface ParsedPhaseEvents {
 	events: PhaseEventEntry[];
 	summaryMarkdown: string;
 	redactedFieldCount: number;
+	reconciledStates: Map<string, ResolvedPhaseEventState>;
 }
+
+export interface ParsePhaseEventsOptions {
+	/** Active/resolved event states (raw array or pre-reconciled map), injected as `- **Status:** ...` sub-bullets. */
+	states?: ReadonlyMap<string, ResolvedPhaseEventState> | readonly ResolvedPhaseEventState[];
+}
+
+export type PhaseEventDisplayItem =
+	{ kind: 'event'; entry: PhaseEventEntry; rawBodyMarkdown: string } | { kind: 'other'; rawMarkdown: string };
+
+export type PhaseEventDisplayBlock = { type: 'markdown'; content: string } | { type: 'event-list'; items: PhaseEventDisplayItem[] };
 
 export type PhaseEventMatchResult =
 	| { status: 'found'; event: PhaseEventEntry }
@@ -41,6 +56,7 @@ interface PhaseEventLabels {
 	trigger: string;
 	outcome: string;
 	endingAlignment: string;
+	status: string;
 }
 
 interface LabeledLine {
@@ -51,6 +67,7 @@ interface LabeledLine {
 interface ParsedEventItem {
 	entry: PhaseEventEntry;
 	redactedItems: Set<Tokens.ListItem>;
+	statusItems: Set<Tokens.ListItem>;
 	redactedCount: number;
 }
 
@@ -149,6 +166,11 @@ function normalizeTitle(raw: string, normalizedEventLabel: string): string {
 	return value.normalize('NFKC').replace(/\s+/g, ' ').trim().toLowerCase();
 }
 
+export function normalizePhaseEventTitle(raw: string, eventLabel?: string): string {
+	const normalizedLabel = eventLabel !== undefined ? normalizeLabel(eventLabel) : normalizeLabel(phaseEventEventLabel());
+	return normalizeTitle(raw, normalizedLabel);
+}
+
 function firstContentLine(item: Tokens.ListItem): string | null {
 	for (const token of item.tokens) {
 		if (token.type === 'text' || token.type === 'paragraph') {
@@ -175,6 +197,7 @@ function readLabels(): PhaseEventLabels {
 		trigger: normalizeLabel(phaseEventTriggerLabel()),
 		outcome: normalizeLabel(phaseEventOutcomeLabel()),
 		endingAlignment: normalizeLabel(phaseEventEndingAlignmentLabel()),
+		status: normalizeLabel(phaseEventStatusLabel()),
 	};
 }
 
@@ -193,6 +216,7 @@ function parseEventItem(item: Tokens.ListItem, section: PhaseEventSection, label
 		hasHiddenFields: false,
 	};
 	const redactedItems = new Set<Tokens.ListItem>();
+	const statusItems = new Set<Tokens.ListItem>();
 	let redactedCount = 0;
 
 	for (const token of item.tokens) {
@@ -210,6 +234,8 @@ function parseEventItem(item: Tokens.ListItem, section: PhaseEventSection, label
 				else entry.endingAlignment = value;
 				redactedItems.add(child);
 				redactedCount++;
+			} else if (labels.status && parsed.label === labels.status) {
+				statusItems.add(child);
 			} else if (parsed.label === labels.prerequisite) {
 				const value = extractFieldValue(child, parsed.value).trim();
 				if (value) entry.prerequisite = value;
@@ -221,7 +247,7 @@ function parseEventItem(item: Tokens.ListItem, section: PhaseEventSection, label
 	}
 
 	entry.hasHiddenFields = Boolean(entry.outcome || entry.endingAlignment);
-	return { entry, redactedItems, redactedCount };
+	return { entry, redactedItems, statusItems, redactedCount };
 }
 
 function detectChildIndent(item: Tokens.ListItem): string {
@@ -233,8 +259,7 @@ function detectChildIndent(item: Tokens.ListItem): string {
 	return '  ';
 }
 
-function indentChildBlock(raw: string, indent: string): string {
-	const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+function stripCommonIndent(lines: readonly string[]): string[] {
 	let commonIndent = Infinity;
 	for (const line of lines) {
 		if (line.trim().length === 0) continue;
@@ -242,13 +267,12 @@ function indentChildBlock(raw: string, indent: string): string {
 		if (leading < commonIndent) commonIndent = leading;
 	}
 	if (!Number.isFinite(commonIndent)) commonIndent = 0;
+	return lines.map((line) => (line.trim().length === 0 ? '' : line.slice(commonIndent)));
+}
 
-	return lines
-		.map((line) => {
-			if (line.trim().length === 0) return '';
-			return indent + line.slice(commonIndent);
-		})
-		.join('\n');
+function indentChildBlock(raw: string, indent: string): string {
+	const lines = stripCommonIndent(raw.replace(/\r\n?/g, '\n').split('\n'));
+	return lines.map((line) => (line.length === 0 ? '' : indent + line)).join('\n');
 }
 
 function indentNonListToken(raw: string, indent: string, indentFirstLine: boolean): string {
@@ -263,11 +287,21 @@ function indentNonListToken(raw: string, indent: string, indentFirstLine: boolea
 		.join('\n');
 }
 
-function rebuildAffectedItem(item: Tokens.ListItem, redactedItems: Set<Tokens.ListItem>, indent: string): string {
+function formatStatusBullet(state: ResolvedPhaseEventState | undefined): string | undefined {
+	if (!state) return undefined;
+	const value =
+		state.status === 'active'
+			? phaseEventStatusActiveSince(state.activatedScene ?? state.updatedScene)
+			: phaseEventStatusResolvedAt(state.resolvedScene ?? state.updatedScene);
+	return `- **${phaseEventStatusLabel()}:** ${value}`;
+}
+
+function rebuildAffectedItem(item: Tokens.ListItem, excludedItems: Set<Tokens.ListItem>, indent: string, statusBullet?: string): string {
 	const bulletMatch = /^(\s*(?:[-+*]|\d+[.)])\s+)/.exec(item.raw);
 	const prefix = bulletMatch ? bulletMatch[1]! : '';
 	const contentIndent = ' '.repeat(prefix.length) || indent;
 	let body = '';
+	let statusInserted = false;
 
 	const appendBlock = (block: string) => {
 		if (!block) return;
@@ -277,15 +311,18 @@ function rebuildAffectedItem(item: Tokens.ListItem, redactedItems: Set<Tokens.Li
 
 	for (const token of item.tokens) {
 		if (token.type === 'list') {
-			const kept = (token as Tokens.List).items.filter((child) => !redactedItems.has(child));
-			if (kept.length === 0) continue;
+			const kept = (token as Tokens.List).items.filter((child) => !excludedItems.has(child));
 			let keptBlock = '';
+			if (statusBullet && !statusInserted) {
+				keptBlock = indent + statusBullet;
+				statusInserted = true;
+			}
 			for (const child of kept) {
 				const block = indentChildBlock(child.raw, indent);
 				if (keptBlock && !keptBlock.endsWith('\n') && !block.startsWith('\n')) keptBlock += '\n';
 				keptBlock += block;
 			}
-			appendBlock(keptBlock);
+			if (keptBlock) appendBlock(keptBlock);
 		} else if (token.type === 'space') {
 			if (body.length > 0 && !body.endsWith('\n\n')) {
 				body += body.endsWith('\n') ? '\n' : '\n\n';
@@ -296,6 +333,10 @@ function rebuildAffectedItem(item: Tokens.ListItem, redactedItems: Set<Tokens.Li
 			}
 			appendBlock(indentNonListToken(token.raw, contentIndent, body.length > 0));
 		}
+	}
+
+	if (statusBullet && !statusInserted) {
+		appendBlock(indent + statusBullet);
 	}
 
 	const trailingWhitespace = /\s*$/.exec(item.raw)?.[0] ?? '';
@@ -309,53 +350,85 @@ function sectionForHeading(text: string, standaloneHeader: string, chainHeader: 
 	return 'unknown';
 }
 
-export function parsePhaseEvents(markdown: string): ParsedPhaseEvents {
+interface ClassifiedToken {
+	token: Token;
+	section: PhaseEventSection;
+}
+
+function classifyTokens(source: string, standaloneHeader: string, chainHeader: string): ClassifiedToken[] {
+	let currentSection: PhaseEventSection = 'unknown';
+	return marked.lexer(source).map((token) => {
+		if (token.type === 'heading') {
+			currentSection = sectionForHeading((token as Tokens.Heading).text ?? '', standaloneHeader, chainHeader);
+		}
+		return { token, section: currentSection };
+	});
+}
+
+export function parsePhaseEvents(markdown: string, options?: ParsePhaseEventsOptions): ParsedPhaseEvents {
 	const events: PhaseEventEntry[] = [];
+	if (!markdown) {
+		return { events, summaryMarkdown: markdown, redactedFieldCount: 0, reconciledStates: new Map() };
+	}
+
 	const normalized = markdown.replace(/\r\n?/g, '\n');
 	const source = stripCodeFences(normalized);
-	const tokens = marked.lexer(source);
 	const labels = readLabels();
 	const standaloneHeader = normalizeHeading(phaseEventStandaloneHeader());
 	const chainHeader = normalizeHeading(phaseEventChainHeader());
 
-	let currentSection: PhaseEventSection = 'unknown';
+	const classified = classifyTokens(source, standaloneHeader, chainHeader);
+	const parsedLists = new Map<Tokens.List, Array<{ item: Tokens.ListItem; parsed: ParsedEventItem | null }>>();
 	let redactedFieldCount = 0;
+
+	for (const { token, section } of classified) {
+		if (token.type !== 'list') continue;
+		const list = token as Tokens.List;
+		const items = list.items.map((item) => {
+			const parsed = parseEventItem(item, section, labels);
+			if (parsed) {
+				events.push(parsed.entry);
+				redactedFieldCount += parsed.redactedCount;
+			}
+			return { item, parsed };
+		});
+		parsedLists.set(list, items);
+	}
+
+	const reconciledStates = resolveStatesMap(events, options?.states);
+
+	let anyListChanged = false;
 	let rebuiltSource = '';
 
-	for (const token of tokens) {
-		if (token.type === 'heading') {
-			currentSection = sectionForHeading((token as Tokens.Heading).text ?? '', standaloneHeader, chainHeader);
-			rebuiltSource += token.raw;
-			continue;
-		}
-
+	for (const { token } of classified) {
 		if (token.type !== 'list') {
 			rebuiltSource += token.raw;
 			continue;
 		}
 
 		const list = token as Tokens.List;
+		const items = parsedLists.get(list) ?? [];
 		let listRebuilt = '';
 		let listChanged = false;
 
-		for (const item of list.items) {
-			const parsed = parseEventItem(item, currentSection, labels);
+		for (const { item, parsed } of items) {
 			if (!parsed) {
 				listRebuilt += item.raw;
 				continue;
 			}
 
-			events.push(parsed.entry);
-			redactedFieldCount += parsed.redactedCount;
-			if (parsed.redactedCount > 0) {
+			const statusBullet = formatStatusBullet(reconciledStates.get(parsed.entry.normalizedTitle));
+			if (parsed.redactedCount > 0 || statusBullet !== undefined || parsed.statusItems.size > 0) {
 				listChanged = true;
-				listRebuilt += rebuildAffectedItem(item, parsed.redactedItems, detectChildIndent(item));
+				const excluded = parsed.statusItems.size > 0 ? new Set([...parsed.redactedItems, ...parsed.statusItems]) : parsed.redactedItems;
+				listRebuilt += rebuildAffectedItem(item, excluded, detectChildIndent(item), statusBullet);
 			} else {
 				listRebuilt += item.raw;
 			}
 		}
 
 		if (listChanged) {
+			anyListChanged = true;
 			const listTrailingWhitespace = /\s*$/.exec(list.raw)?.[0] ?? '';
 			rebuiltSource += listRebuilt.replace(/\s+$/, '') + listTrailingWhitespace;
 		} else {
@@ -363,20 +436,152 @@ export function parsePhaseEvents(markdown: string): ParsedPhaseEvents {
 		}
 	}
 
-	if (!markdown || redactedFieldCount === 0) {
-		return { events, summaryMarkdown: markdown, redactedFieldCount: 0 };
+	if (redactedFieldCount === 0 && !anyListChanged) {
+		return { events, summaryMarkdown: markdown, redactedFieldCount: 0, reconciledStates };
 	}
 
 	return {
 		events,
 		summaryMarkdown: rebuiltSource,
 		redactedFieldCount,
+		reconciledStates,
 	};
 }
 
-export function projectPhaseEventsForContext(markdown: string): { text: string; redacted: boolean } {
-	const parsed = parsePhaseEvents(markdown);
-	return { text: parsed.summaryMarkdown, redacted: parsed.redactedFieldCount > 0 };
+/**
+ * Match persisted event states against a plan's parsed events.
+ * Preserved events keep their tracked status across Plot Planner refreshes and minor edits;
+ * retired or deleted events drop out without crashing or injecting orphaned entries.
+ * When two recorded titles match the same event, the state with the higher `updatedScene` wins.
+ */
+export function reconcilePhaseEventStates(
+	events: readonly PhaseEventEntry[],
+	states: readonly ResolvedPhaseEventState[]
+): Map<string, ResolvedPhaseEventState> {
+	const matched = new Map<string, ResolvedPhaseEventState>();
+	if (events.length === 0 || states.length === 0) return matched;
+
+	const eventsByNormalized = new Map<string, PhaseEventEntry>();
+	for (const event of events) {
+		if (!eventsByNormalized.has(event.normalizedTitle)) {
+			eventsByNormalized.set(event.normalizedTitle, event);
+		}
+	}
+
+	const setIfNewer = (event: PhaseEventEntry, state: ResolvedPhaseEventState) => {
+		const existing = matched.get(event.normalizedTitle);
+		if (!existing || state.updatedScene >= existing.updatedScene) {
+			matched.set(event.normalizedTitle, {
+				...state,
+				title: event.title,
+				normalizedTitle: event.normalizedTitle,
+			});
+		}
+	};
+
+	for (const state of states) {
+		const direct = eventsByNormalized.get(state.normalizedTitle);
+		if (direct) {
+			setIfNewer(direct, state);
+			continue;
+		}
+		const fuzzy = findPhaseEvent(events, state.title);
+		if (fuzzy.status === 'found') {
+			setIfNewer(fuzzy.event, state);
+		}
+	}
+
+	return matched;
+}
+
+function resolveStatesMap(
+	events: readonly PhaseEventEntry[],
+	states: ParsePhaseEventsOptions['states']
+): Map<string, ResolvedPhaseEventState> {
+	if (!states || events.length === 0) return new Map();
+	if ('get' in states) return new Map(states);
+	return reconcilePhaseEventStates(events, states);
+}
+
+function extractEventBodyMarkdown(item: Tokens.ListItem): string {
+	const lines = item.raw.replace(/\r\n?/g, '\n').split('\n');
+	return stripCommonIndent(lines.slice(1)).join('\n').trim();
+}
+
+function stripOuterListBullet(raw: string): string {
+	const lines = raw.replace(/\r\n?/g, '\n').split('\n');
+	if (lines.length === 0) return '';
+	const first = lines[0]!.replace(/^\s*(?:[-+*]|\d+[.)])\s+/, '');
+	if (lines.length === 1) return first.trim();
+	const rest = stripCommonIndent(lines.slice(1)).join('\n').trim();
+	return rest ? `${first}\n${rest}`.trim() : first.trim();
+}
+
+/**
+ * Split a Phase Events Markdown document into display blocks for the UI: non-event Markdown chunks
+ * stay intact for `<MarkdownContent>`, while lists containing Phase Events expose structured entries
+ * alongside their lossless sub-body Markdown so status badges render beside each event title.
+ */
+export function segmentPhaseEventsForDisplay(markdown: string): {
+	blocks: PhaseEventDisplayBlock[];
+	events: PhaseEventEntry[];
+} {
+	const events: PhaseEventEntry[] = [];
+	const blocks: PhaseEventDisplayBlock[] = [];
+	if (!markdown.trim()) return { blocks, events };
+
+	const normalized = markdown.replace(/\r\n?/g, '\n');
+	const source = stripCodeFences(normalized);
+	const labels = readLabels();
+	const standaloneHeader = normalizeHeading(phaseEventStandaloneHeader());
+	const chainHeader = normalizeHeading(phaseEventChainHeader());
+
+	let pendingMarkdown = '';
+
+	const flushMarkdown = () => {
+		if (pendingMarkdown.trim()) {
+			blocks.push({ type: 'markdown', content: pendingMarkdown.trim() });
+		}
+		pendingMarkdown = '';
+	};
+
+	for (const { token, section } of classifyTokens(source, standaloneHeader, chainHeader)) {
+		if (token.type !== 'list') {
+			pendingMarkdown += token.raw;
+			continue;
+		}
+
+		const list = token as Tokens.List;
+		const parsedItems = list.items.map((item) => ({ item, parsed: parseEventItem(item, section, labels) }));
+		const hasEvents = parsedItems.some((entry) => entry.parsed !== null);
+
+		if (!hasEvents) {
+			pendingMarkdown += token.raw;
+			continue;
+		}
+
+		flushMarkdown();
+		const displayItems: PhaseEventDisplayItem[] = [];
+		for (const { item, parsed } of parsedItems) {
+			if (parsed) {
+				events.push(parsed.entry);
+				displayItems.push({
+					kind: 'event',
+					entry: parsed.entry,
+					rawBodyMarkdown: extractEventBodyMarkdown(item),
+				});
+			} else {
+				displayItems.push({
+					kind: 'other',
+					rawMarkdown: stripOuterListBullet(item.raw),
+				});
+			}
+		}
+		blocks.push({ type: 'event-list', items: displayItems });
+	}
+
+	flushMarkdown();
+	return { blocks, events };
 }
 
 function stripTrailingPunctuation(value: string): string {

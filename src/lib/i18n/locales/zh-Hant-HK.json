@@ -504,6 +504,8 @@
 			"noScenePlotPlannerOff": "編劇已關閉，因此沒有記錄場景劇情。可在設定中啟用以生成劇情。",
 			"noScenePlot": "此場景沒有記錄場景劇情。",
 			"scenePlotReadOnly": "只有最新場景的劇情可以編輯。",
+			"phaseEventStatusActive": "進行中 · 場景 {{sceneNumber}}",
+			"phaseEventStatusResolved": "已解決 · 場景 {{sceneNumber}}",
 			"loadFailed": "載入上下文失敗。",
 			"saveFailed": "儲存上下文失敗。",
 			"loading": "載入中…",
