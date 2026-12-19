@@ -42,6 +42,8 @@ vi.mock('#lib/definitions/pipeline-prompts.ts', async (importOriginal) => {
 		upcomingScenePlotGuidanceDescription: () => 'Scene Plot guide.',
 		upcomingScenePlotPhaseEventDescription: () => 'Phase Events guide.',
 		upcomingScenePlotPhaseEventSummaryDescription: () => 'Phase Events summary guide.',
+		phaseEventFullPlanHeader: () => 'Previous Phase Events (Full Plan)',
+		phaseEventFullPlanDescription: () => 'Full plan guide.',
 	};
 });
 
@@ -272,6 +274,53 @@ describe('buildPhaseMessages', () => {
 		const idx = (s: string) => joined.indexOf(s);
 		expect(idx('# Scenes')).toBeLessThan(idx('# Upcoming Scene Plot'));
 		expect(idx('# Upcoming Scene Plot')).toBeLessThan(idx('## Character Profiles'));
+	});
+	it('appends the full prior Phase Events plan to the Tier-3 tail only when includeFullPhaseEvents is set and redacted', async () => {
+		await loadLocaleStrings('en');
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** The vault reveals the sealed letter',
+			'',
+			'## Estimated length',
+			'',
+			'5',
+		].join('\n');
+		const redactedCtx = { ...ctx, upcomingScenePlot: plan, plotMode: 'phaseEvent' as const };
+		const baseMsgs = buildPhaseMessages(redactedCtx, ['## Editor Output\n\nEDITED'], 'TASK', 'be concise');
+		const fullMsgs = buildPhaseMessages(redactedCtx, ['## Editor Output\n\nEDITED'], 'TASK', 'be concise', {
+			includeFullPhaseEvents: true,
+		});
+
+		expect(fullMsgs.length).toBe(baseMsgs.length + 1);
+		const editorIdx = baseMsgs.findIndex((m) => m.content.includes('## Editor Output'));
+		expect(fullMsgs.slice(0, editorIdx + 1)).toEqual(baseMsgs.slice(0, editorIdx + 1));
+		expect(fullMsgs[editorIdx + 1]!.content).toContain('# Previous Phase Events (Full Plan)\n\nFull plan guide.');
+		expect(fullMsgs[editorIdx + 1]!.content).toContain('sealed letter');
+		expect(fullMsgs[editorIdx + 1]!.content).not.toContain('Estimated length');
+		expect(fullMsgs[editorIdx + 2]!.content).toBe('TASK');
+
+		const unredacted = buildPhaseMessages(
+			{ ...ctx, upcomingScenePlot: '# Phase Events\n\n- **Event:** Plain\n  - **Trigger:** Open', plotMode: 'phaseEvent' },
+			['## Editor Output\n\nEDITED'],
+			'TASK',
+			'',
+			{ includeFullPhaseEvents: true }
+		);
+		expect(unredacted.some((m) => m.content.includes('Previous Phase Events (Full Plan)'))).toBe(false);
+
+		const guidance = buildPhaseMessages(
+			{ ...ctx, upcomingScenePlot: plan, plotMode: 'guidance' },
+			['## Editor Output\n\nEDITED'],
+			'TASK',
+			'',
+			{ includeFullPhaseEvents: true }
+		);
+		expect(guidance.some((m) => m.content.includes('Previous Phase Events (Full Plan)'))).toBe(false);
 	});
 	it('fails open for unparseable or already-stripped phase-event text with the original description', async () => {
 		await loadLocaleStrings('en');

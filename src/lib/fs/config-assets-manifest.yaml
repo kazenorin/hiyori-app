@@ -827,7 +827,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: a5d685f1680881fac31783d87ff8ff398ee6c190e2d88f963be3a9e49d5d5ea6
+          hash: 629b1fc3a52f2d3e8bae7bc28d974b7968a17e94738cd6e5160320dc43c246da
           oldHashes:
             - 620f2d1a330cdef6f5823f34e01d8e14d8ff731a589406bcd8860c54030b9d39
             - df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
@@ -848,10 +848,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-18T16:27:18.093Z"
+          updatedAt: "2026-12-19T02:23:31.851Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: 87d02530e9e51727b232405d4a78cba0b62f22cceee9020f2dad58f3224942cb
+          hash: 95115c9ac607ca2e375f89b91d7a464e3ec26a1db498ecc5c1d30956a6451e67
           oldHashes:
             - a7f4a04b6e4c3275b595e0c1883ff2c4723896d5a439271ab636467a48c23389
             - fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
@@ -872,4 +872,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-18T16:27:18.093Z"
+          updatedAt: "2026-12-19T02:23:31.851Z"

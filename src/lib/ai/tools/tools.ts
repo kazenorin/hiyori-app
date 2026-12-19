@@ -13,7 +13,7 @@ import { buildSetSceneTitleTools } from '#lib/ai/tools/set-scene-title.ts';
 import { buildSuggestCharacterNameTools } from '#lib/ai/tools/suggest-character-name.ts';
 import { buildUpdateCharacterProfileTools } from '#lib/ai/tools/update-character-profile.ts';
 import { getStory, type Story } from '#lib/db/stories.ts';
-import type { ActLineContext, AssistantContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
+import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { getActLine, isActLineEnded } from '#lib/db/act-lines.ts';
 import { type Act, getAct } from '#lib/db/acts.ts';
 import { type ToolSet } from 'ai';
@@ -87,9 +87,9 @@ export async function buildTools(
 	storyId: string,
 	actLine: ActLineContext,
 	assistant: AssistantContext,
+	pipeline: PipelineContext,
 	overrides: NarrativeOverrides,
-	compression: ProfileCompressionState,
-	upcomingScenePlot?: string
+	compression: ProfileCompressionState
 ): Promise<ToolSet | undefined> {
 	const story = await getStory(storyId);
 
@@ -130,7 +130,7 @@ export async function buildTools(
 		Object.assign(tools, buildEndActTools(actLine.id, actLine.plotMode, currentPhase, ended, assistant));
 	}
 
-	Object.assign(tools, buildReadPhaseEventTools(actLine.plotMode, upcomingScenePlot));
+	Object.assign(tools, buildReadPhaseEventTools(pipeline.plotMode, pipeline.upcomingScenePlot));
 
 	return Object.keys(tools).length > 0 ? tools : undefined;
 }

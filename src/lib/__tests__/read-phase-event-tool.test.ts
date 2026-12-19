@@ -88,7 +88,7 @@ import { allowReadPhaseEventTools, buildReadPhaseEventTools, createReadPhaseEven
 import { buildAskTools, buildTools, guardToolsForPhase, PHASE_TOOLS } from '#lib/ai/tools/tools.ts';
 import { parsePhaseEvents } from '#lib/ai/phase-event-parser.ts';
 import { createNarrativeOverrides, formatPhaseName, type ActPhase } from '#lib/ai/narrative-types.ts';
-import type { ActLineContext, AssistantContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
+import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { ls, loadLocaleStrings } from '#lib/localization/index.ts';
 import { log as logger } from '#lib/logging/logger.ts';
 
@@ -313,6 +313,20 @@ function makeActLine(overrides: Partial<ActLineContext> = {}): ActLineContext {
 	};
 }
 
+function makePipelineContext(overrides: Partial<PipelineContext> = {}): PipelineContext {
+	return {
+		worldContent: '',
+		actPlot: '',
+		previousActSummaries: [],
+		summarizationPoint: 0,
+		characterProfiles: [],
+		actSummaryAtSP: '',
+		scenesSections: [],
+		plotMode: 'phaseEvent',
+		...overrides,
+	};
+}
+
 const assistant: AssistantContext = { messageId: 'assistant-1', messageSequence: 1 };
 const compression: ProfileCompressionState = {
 	completedScenes: 0,
@@ -495,16 +509,24 @@ describe('read-phase-event tool wiring', () => {
 		const plan = FIXTURES.en.plan;
 		const overrides = createNarrativeOverrides();
 
-		const withRedactedPlan = await buildTools('s1', makeActLine(), assistant, overrides, compression, plan);
+		const withRedactedPlan = await buildTools(
+			's1',
+			makeActLine(),
+			assistant,
+			makePipelineContext({ upcomingScenePlot: plan }),
+			overrides,
+			compression
+		);
 		expect(Object.keys(withRedactedPlan ?? {})).toContain('read-phase-event');
+		expect(withRedactedPlan?.['read-phase-event'].description).toBe(ls('tools.readPhaseEvent.description'));
 
 		const withEstimateFooter = await buildTools(
 			's1',
 			makeActLine(),
 			assistant,
+			makePipelineContext({ upcomingScenePlot: `${plan}\n\n## Estimated Scenes\n\n2` }),
 			overrides,
-			compression,
-			`${plan}\n\n## Estimated Scenes\n\n2`
+			compression
 		);
 		expect(Object.keys(withEstimateFooter ?? {})).toContain('read-phase-event');
 
@@ -512,16 +534,32 @@ describe('read-phase-event tool wiring', () => {
 			's1',
 			makeActLine(),
 			assistant,
+			makePipelineContext({
+				upcomingScenePlot: '# Phase Events\n\n## Standalone Events\n\n- **Event:** Plain\n  - **Trigger:** Open',
+			}),
 			overrides,
-			compression,
-			'# Phase Events\n\n## Standalone Events\n\n- **Event:** Plain\n  - **Trigger:** Open'
+			compression
 		);
 		expect(Object.keys(unredacted ?? {})).not.toContain('read-phase-event');
 
-		const missingPlan = await buildTools('s1', makeActLine(), assistant, overrides, compression, undefined);
+		const missingPlan = await buildTools(
+			's1',
+			makeActLine(),
+			assistant,
+			makePipelineContext({ upcomingScenePlot: undefined }),
+			overrides,
+			compression
+		);
 		expect(Object.keys(missingPlan ?? {})).not.toContain('read-phase-event');
 
-		const guidance = await buildTools('s1', makeActLine({ plotMode: 'guidance' }), assistant, overrides, compression, plan);
+		const guidance = await buildTools(
+			's1',
+			makeActLine({ plotMode: 'guidance' }),
+			assistant,
+			makePipelineContext({ plotMode: 'guidance', upcomingScenePlot: plan }),
+			overrides,
+			compression
+		);
 		expect(Object.keys(guidance ?? {})).not.toContain('read-phase-event');
 	});
 
@@ -539,7 +577,14 @@ describe('read-phase-event tool wiring', () => {
 			expect(PHASE_TOOLS[phase]).not.toContain('read-phase-event');
 		}
 
-		const tools = await buildTools('s1', makeActLine(), assistant, createNarrativeOverrides(), compression, FIXTURES.en.plan);
+		const tools = await buildTools(
+			's1',
+			makeActLine(),
+			assistant,
+			makePipelineContext({ upcomingScenePlot: FIXTURES.en.plan }),
+			createNarrativeOverrides(),
+			compression
+		);
 		const original = tools?.['read-phase-event'];
 		expect(original).toBeDefined();
 

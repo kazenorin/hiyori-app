@@ -6,7 +6,6 @@ import {
 	buildPhaseMessages,
 	editorHasTemplateMetadata,
 	fullOutput,
-	hasContent,
 	mergeGameData,
 	mergeVariables,
 	applyNarrativeOverrides,
@@ -70,12 +69,10 @@ import type { StreamState } from '../chat-callbacks';
 import { variablesToMarkdown } from '../template-renderer';
 import { extractImportantPhrases } from '../important-phrases-extractor';
 import { guardToolsForPhase } from '#lib/ai/tools/tools.ts';
-import { formatActPhaseBoundariesSection, fullPreviousPhaseEventsSection, SECTION } from '#lib/definitions/pipeline-sections.ts';
+import { formatActPhaseBoundariesSection, SECTION } from '#lib/definitions/pipeline-sections.ts';
 import { log } from '#lib/logging/logger.ts';
 import { reviewerAcceptsAsIs } from '../reviewer-output-parser';
 import { assertGmDecisions, assertGmOutput } from './gm-output-validation';
-import { projectPhaseEventsForContext } from '#lib/ai/phase-event-parser.ts';
-import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
 import {
 	getEditorDescriptors,
 	getEditorTemplateFitterDescriptors,
@@ -652,14 +649,6 @@ export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 }
 
 function executePlotPlannerPhase(ctx: PipelineRunContext, state: PipelineState) {
-	const priorOutputs = state.editorOutput ? [SECTION.EDITOR_OUTPUT + state.editorOutput] : [];
-	const upcomingScenePlot = ctx.context.upcomingScenePlot;
-	if (ctx.context.plotMode === 'phaseEvent' && hasContent(upcomingScenePlot)) {
-		const cleaned = stripLegacyScenePlotEstimate(upcomingScenePlot);
-		if (cleaned.trim() && projectPhaseEventsForContext(cleaned).redacted) {
-			priorOutputs.push(fullPreviousPhaseEventsSection(cleaned).trimEnd());
-		}
-	}
 	return executeStreamingPhase(
 		{
 			phaseName: 'PLOT_PLANNER',
@@ -669,9 +658,10 @@ function executePlotPlannerPhase(ctx: PipelineRunContext, state: PipelineState) 
 			descriptors: getPlotPlannerDescriptors(),
 			messages: buildPhaseMessages(
 				ctx.context,
-				priorOutputs,
+				state.editorOutput ? [SECTION.EDITOR_OUTPUT + state.editorOutput] : [],
 				resolvePlotPlannerExtractionPromptForContext(ctx),
-				ctx.directorNotes
+				ctx.directorNotes,
+				{ includeFullPhaseEvents: true }
 			),
 			providerConfig: ctx.providerConfigs.plotPlanner,
 			buildStateUpdate: buildPlotPlannerStateUpdate(),

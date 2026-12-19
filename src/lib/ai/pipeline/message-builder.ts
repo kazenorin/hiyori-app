@@ -11,6 +11,7 @@ import {
 	formatPreviousNarrativeBody,
 	formatStorySoFar,
 	formatTurnOfEventsSection,
+	fullPreviousPhaseEventsSection,
 	SECTION,
 	upcomingScenePlotSection,
 } from '#lib/definitions/pipeline-sections.ts';
@@ -203,10 +204,30 @@ export function buildSummariesMessage(input: { summarizationPoint: number; actSu
 	return summary.join('\n').trimEnd();
 }
 
+export interface PhaseMessageOptions {
+	/** Append the unredacted prior Phase Events plan to the Tier-3 tail (after prior outputs) when redacted. */
+	includeFullPhaseEvents?: boolean;
+}
+
+interface ResolvedScenePlot {
+	cleaned: string;
+	text: string;
+	redacted: boolean;
+}
+
+function resolveUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode'>): ResolvedScenePlot | undefined {
+	if (!hasContent(ctx.upcomingScenePlot)) return undefined;
+	const cleaned = stripLegacyScenePlotEstimate(ctx.upcomingScenePlot);
+	if (!hasContent(cleaned)) return undefined;
+	if (ctx.plotMode !== 'phaseEvent') return { cleaned, text: cleaned, redacted: false };
+	const { text, redacted } = projectPhaseEventsForContext(cleaned);
+	return { cleaned, text, redacted };
+}
+
 /**
  * Assemble a phase's messages under the shared cacheable prefix:
  * [World Content?][Story So Far?][Act Plot?][Summaries?][Scenes?][Upcoming Scene Plot?][Character Profiles?]
- * (Tiers 0–2, byte-identical across phases) then [prior outputs…][extraction prompt][Director's Notes]
+ * (Tiers 0–2, byte-identical across phases) then [prior outputs…][Full Previous Phase Events?][extraction prompt][Director's Notes]
  * (Tier 3 tail, per phase).
  *
  * Character Profiles trail everything (rather than sitting inside Summaries) because they are the
@@ -219,23 +240,17 @@ export function buildPhaseMessages(
 	ctx: PipelineContext,
 	priorOutputs: string[],
 	extractionPrompt: string,
-	directorNotes: string
+	directorNotes: string,
+	options?: PhaseMessageOptions
 ): MessageBase[] {
 	const scenesMessage =
 		ctx.scenesSections.length > 0 ? (sectionFormat(scenesHeader(), 1) + ctx.scenesSections.join('\n')).trimEnd() : undefined;
-	const rawUpcomingScenePlot = ctx.upcomingScenePlot;
-	const cleaned = hasContent(rawUpcomingScenePlot) ? stripLegacyScenePlotEstimate(rawUpcomingScenePlot) : undefined;
-	let upcomingScenePlotMessage: string | undefined;
-	if (hasContent(cleaned)) {
-		if (ctx.plotMode === 'phaseEvent') {
-			const projected = projectPhaseEventsForContext(cleaned);
-			upcomingScenePlotMessage = (
-				upcomingScenePlotSection(ctx.plotMode, { redacted: projected.redacted }) + projected.text
-			).trimEnd();
-		} else {
-			upcomingScenePlotMessage = (upcomingScenePlotSection(ctx.plotMode, { redacted: false }) + cleaned).trimEnd();
-		}
-	}
+	const plot = resolveUpcomingScenePlot(ctx);
+	const upcomingScenePlotMessage = plot
+		? (upcomingScenePlotSection(ctx.plotMode, { redacted: plot.redacted }) + plot.text).trimEnd()
+		: undefined;
+	const fullPhaseEventsMessage =
+		options?.includeFullPhaseEvents && plot?.redacted ? fullPreviousPhaseEventsSection(plot.cleaned).trimEnd() : undefined;
 	const profilesMessage = ctx.characterProfiles.length > 0 ? ctx.characterProfiles.join('\n').trimEnd() : undefined;
 	const shared = [
 		...buildMainContextMessages(ctx),
@@ -244,7 +259,12 @@ export function buildPhaseMessages(
 		upcomingScenePlotMessage,
 		profilesMessage,
 	].filter(hasContent);
-	const tail = [...priorOutputs.filter(hasContent), extractionPrompt, ...formatDirectorNotesSection(directorNotes)];
+	const tail = [
+		...priorOutputs.filter(hasContent),
+		...(fullPhaseEventsMessage ? [fullPhaseEventsMessage] : []),
+		extractionPrompt,
+		...formatDirectorNotesSection(directorNotes),
+	];
 	return toUserMessages([...shared, ...tail]);
 }
 

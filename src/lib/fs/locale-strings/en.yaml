@@ -868,11 +868,13 @@ tools:
       sceneNumber: 'The scene number to read (1-based)'
   readPhaseEvent:
     description: >
-      Retrieve the hidden `Outcome` and `Ending Alignment` for a single Phase Event from the current
-      `# Upcoming Scene Plot`. Call this tool **BEFORE writing any scene text**, and **ONLY** when the
-      event's `Trigger` is satisfied (and any `Prerequisite` is established) or when continuing an
-      already-triggered active event whose outcome is still unfolding. Do NOT call this tool speculatively
-      for untriggered events, and do NOT call it for multiple unrelated events in one scene.
+      Writer only. Retrieve the withheld Outcome and Ending Alignment for a single Phase Event listed in
+      Upcoming Scene Plot, formatted in Markdown (omitting either field if absent). Call this tool ONLY
+      when an event's Trigger is satisfied (and any Prerequisite is established), or when continuing an
+      already-triggered active event whose outcome is still unfolding. This tool must be called during
+      reasoning, before any narrative output is written. If any output has already been written, do not
+      call this tool. Do NOT call this tool speculatively for untriggered events, or for multiple
+      unrelated events in one scene.
     parameters:
       eventName: 'Exact event title from the Event field of # Upcoming Scene Plot.'
     messages:

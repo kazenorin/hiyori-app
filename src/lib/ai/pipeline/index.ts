@@ -82,7 +82,7 @@ async function buildPipelineContext(
 
 	const narrativeOverrides = createNarrativeOverrides();
 	const compression: ProfileCompressionState = { completedScenes, newActSummary: undefined, attemptCount: 0, successCount: 0 };
-	const tools = await buildTools(story.storyId, story.actLine, assistant, narrativeOverrides, compression, context.upcomingScenePlot);
+	const tools = await buildTools(story.storyId, story.actLine, assistant, context, narrativeOverrides, compression);
 	const prompts = preparePipelinePrompts(loadedPrompts);
 
 	return {
