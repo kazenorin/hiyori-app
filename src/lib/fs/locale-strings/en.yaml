@@ -167,6 +167,11 @@ pipeline:
       Return only the JSON array.
     writer:
       providedSummary: "\n- the summary of events up to Scene {{summarizedScenes}}"
+      openingSceneNote: 'This is the opening scene of this act. There are no prior scenes in this act, player response, or `# Upcoming Scene Plot` yet — establish the opening situation directly from the provided sections above.'
+      providedScenes: "- `# Scenes` — for each recent scene: `### Scene title`, `### Background`, `### Narrative Body`, `### Turn Of Events`, `### Player Response`; the last block is Scene {{previousScene}}, carrying the player's response you continue from"
+      providedUpcomingScenePlotGuidance: '- `# Upcoming Scene Plot` — the Scene Plot planning Scene {{currentScene}}'
+      providedUpcomingScenePlotPhaseEvent: '- `# Upcoming Scene Plot` — lists event names, prerequisites, triggers, and open threads for the {{currentActPhase}} phase; event outcomes and ending alignments are retrieved on demand via the `read-phase-event` tool'
+      skipPreviousSceneRead: 'Do not use `read-scene` on Scene {{previousScene}} — you already have its full narrative body.'
       providedTurnOfEvents: "\n- the Turn Of Events instructions"
       turnOfEventsReinforcementPhrase: "\nYou must also consider the Turn Of Events that may drive the story to a different direction."
       providedDirectorNotes: "\n- the Director's Notes"
@@ -707,13 +712,6 @@ tools:
       events: 'List of inventory events that occurred during this scene'
     messages:
       empty: 'No events provided. Nothing was updated.'
-  readActPlot:
-    description: >
-      Read the act plot document for the current act. The act plot contains the story's planned structure: premise,
-      target session count, major climactic events, possible endings, storytelling style, and presentation notes.
-      Use this to understand the planned narrative arc and guide the story accordingly.
-    messages:
-      noActPlot: 'No act plot has been generated for this act yet.'
   introduceCharacter:
     description: >
       Introduce a new character by creating their baseline profile in the database.

@@ -1,7 +1,6 @@
 import { buildMemoryTools } from '#lib/ai/tools/query-memories.ts';
 import { buildInventoryTools } from '#lib/ai/tools/query-inventory.ts';
 import { buildUpdateInventoryTools } from '#lib/ai/tools/update-inventory.ts';
-import { buildActPlotTools } from '#lib/ai/tools/read-act-plot.ts';
 import { buildSceneTools } from '#lib/ai/tools/read-scene.ts';
 import { buildRiskTools } from '#lib/ai/tools/evaluate-risk.ts';
 import { allowAdvancePhaseTools, buildAdvancePhaseTools } from '#lib/ai/tools/advance-phase.ts';
@@ -105,7 +104,6 @@ export async function buildTools(
 	const tools: ToolSet = {
 		...buildMemoryTools(storyId, actLine.id),
 		...buildInventoryTools(storyId, actLine.id, act.actNumber),
-		...buildActPlotTools(ctx),
 		...buildSceneTools(ctx, includeDistantScene),
 		...buildRiskTools(ctx),
 		...buildIntroduceCharacterTools(ctx),

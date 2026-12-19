@@ -143,6 +143,14 @@ export const summarizerTranscriptEnd = () => ls('pipeline.extraction.summarizerT
 
 // Writer sub-prompts
 export const writerProvidedSummary = (summarizedScenes: number) => ls('pipeline.extraction.writer.providedSummary', { summarizedScenes });
+export const writerOpeningSceneNote = () => ls('pipeline.extraction.writer.openingSceneNote');
+export const writerProvidedScenes = (previousScene: number | string) => ls('pipeline.extraction.writer.providedScenes', { previousScene });
+export const writerProvidedUpcomingScenePlotGuidance = (currentScene: number | string) =>
+	ls('pipeline.extraction.writer.providedUpcomingScenePlotGuidance', { currentScene });
+export const writerProvidedUpcomingScenePlotPhaseEvent = (currentActPhase: string) =>
+	ls('pipeline.extraction.writer.providedUpcomingScenePlotPhaseEvent', { currentActPhase });
+export const writerSkipPreviousSceneRead = (previousScene: number | string) =>
+	ls('pipeline.extraction.writer.skipPreviousSceneRead', { previousScene });
 export const writerProvidedTurnOfEvents = () => ls('pipeline.extraction.writer.providedTurnOfEvents');
 export const writerTurnOfEventsReinforcementPhrase = () => ls('pipeline.extraction.writer.turnOfEventsReinforcementPhrase');
 export const writerProvidedDirectorNotes = () => ls('pipeline.extraction.writer.providedDirectorNotes');

@@ -5,6 +5,7 @@ import {
 	buildPhaseMessages,
 	buildSummariesMessage,
 	formatExistingProfilesForCompressor,
+	hasUpcomingScenePlot,
 	mergeVariables,
 } from '#lib/ai/pipeline/message-builder.ts';
 import { createNarrativeOverrides, type NarrativeVariables } from '#lib/ai/narrative-types.ts';
@@ -261,7 +262,9 @@ describe('buildPhaseMessages', () => {
 		const msgs = buildPhaseMessages({ ...ctx, upcomingScenePlot: plan, plotMode: 'phaseEvent' }, [], 'TASK', '');
 		const joined = msgs.map((m) => m.content).join('\n');
 
-		expect(joined).toContain('# Upcoming Scene Plot\n\nPhase Events summary guide.\n\n---\n\n# Phase Events\n\n## Standalone Events\n\n- **Event:** The Vault');
+		expect(joined).toContain(
+			'# Upcoming Scene Plot\n\nPhase Events summary guide.\n\n---\n\n# Phase Events\n\n## Standalone Events\n\n- **Event:** The Vault'
+		);
 		expect(joined).toContain('**Prerequisite:** Have the brass key');
 		expect(joined).toContain('**Trigger:** Open the vault door');
 		expect(joined).toContain('The missing ledger');
@@ -346,6 +349,20 @@ describe('buildPhaseMessages', () => {
 	it('omits the Upcoming Scene Plot message when there is no plot', () => {
 		const msgs = buildPhaseMessages(ctx, [], 'TASK', '');
 		expect(msgs.map((m) => m.content).join('\n')).not.toContain('Upcoming Scene Plot');
+	});
+	it('hasUpcomingScenePlot matches whether buildPhaseMessages emits the Upcoming Scene Plot message', () => {
+		const cases: Partial<PipelineContext>[] = [
+			{ upcomingScenePlot: undefined, plotMode: 'guidance' },
+			{ upcomingScenePlot: '   ', plotMode: 'guidance' },
+			{ upcomingScenePlot: '## Arbitrary heading\n\n7', plotMode: 'guidance' },
+			{ upcomingScenePlot: 'PLAN', plotMode: 'guidance' },
+			{ upcomingScenePlot: 'PLAN', plotMode: 'phaseEvent' },
+		];
+		for (const override of cases) {
+			const probe = { ...ctx, ...override };
+			const emitted = buildPhaseMessages(probe, [], 'TASK', '').some((m) => m.content.includes('# Upcoming Scene Plot'));
+			expect(hasUpcomingScenePlot(probe), JSON.stringify(override)).toBe(emitted);
+		}
 	});
 	it('strips legacy estimate footers from the Upcoming Scene Plot sent to every phase', () => {
 		const body = '## Standalone Events\n\n- **Event:** Hold the bridge for 3 scenes.\n- **Outcome:** The road stays closed for 12 scenes.';

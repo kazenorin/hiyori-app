@@ -6,6 +6,7 @@ import {
 	buildPhaseMessages,
 	editorHasTemplateMetadata,
 	fullOutput,
+	hasUpcomingScenePlot,
 	mergeGameData,
 	mergeVariables,
 	applyNarrativeOverrides,
@@ -25,12 +26,17 @@ import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.
 import { shouldRefreshPlanForReview } from '../act-phase-pacing';
 import { sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
 import {
+	writerOpeningSceneNote,
+	writerProvidedScenes,
 	writerProvidedSummary,
+	writerProvidedUpcomingScenePlotGuidance,
+	writerProvidedUpcomingScenePlotPhaseEvent,
 	writerProvidedTurnOfEvents,
 	writerTurnOfEventsReinforcementPhrase,
 	writerProvidedDirectorNotes,
 	writerDirectorNotesReinforcementPhrase,
 	writerClosingSceneRules,
+	writerSkipPreviousSceneRead,
 	writerActEndPhaseEvent,
 	writerActEndGuidance,
 } from '#lib/definitions/pipeline-prompts.ts';
@@ -306,6 +312,13 @@ export async function runWriterPhase(
 	const previousTurnOfEvents = ctx.previousTurnOfEvents;
 	const directorNotes = ctx.directorNotes;
 	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
+	const isOpeningScene = ctx.completedScenes === 0;
+	const isFirstActOpeningScene = isOpeningScene && ctx.story.actLine.actNumber === 1;
+	const showUpcomingScenePlot = hasUpcomingScenePlot(ctx.context);
+	const currentActPhaseLabel = resolveCurrentActPhase(ctx);
+	const upcomingScenePlotBullet = isPhaseEvent
+		? writerProvidedUpcomingScenePlotPhaseEvent(currentActPhaseLabel)
+		: writerProvidedUpcomingScenePlotGuidance(ctx.currentScene);
 
 	const pacing = ctx.story.actLine.phasePacing;
 	const unavailableLabel = ls('pipeline.phasePacing.labels.unavailable');
@@ -321,7 +334,7 @@ export async function runWriterPhase(
 			.replaceAll('{{providedSummary}}', resolveSummarizedScenes(summarizedScenes))
 			.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
 			.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
-			.replaceAll('{{currentActPhase}}', resolveCurrentActPhase(ctx))
+			.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
 			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing))
 			.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
 			.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
@@ -344,13 +357,32 @@ export async function runWriterPhase(
 		writerExtractionPrompt,
 		'memoryToolsInstruction',
 		writerMemoryToolsInstruction(),
-		isMemoryAvailable()
+		isMemoryAvailable() && !isFirstActOpeningScene
 	);
 	writerExtractionPrompt = substituteToolsLine(
 		writerExtractionPrompt,
 		'inventoryToolsInstruction',
 		writerInventoryToolsInstruction(),
-		isInventoryAvailable()
+		isInventoryAvailable() && !isFirstActOpeningScene
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'providedScenes',
+		writerProvidedScenes(previousSceneNumber),
+		!isOpeningScene
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'providedUpcomingScenePlot',
+		upcomingScenePlotBullet,
+		showUpcomingScenePlot
+	);
+	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'openingSceneNote', writerOpeningSceneNote(), isOpeningScene);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'skipPreviousSceneRead',
+		writerSkipPreviousSceneRead(previousSceneNumber),
+		!isOpeningScene
 	);
 	const scenePriorities = resolveScenePriorities(
 		resolveActEndInstruction(ctx.story.actLine.plotMode, ctx.story.actLine.currentActPhase ?? null),
@@ -358,6 +390,7 @@ export async function runWriterPhase(
 		directorNotes
 	);
 	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'scenePriorities', scenePriorities, scenePriorities.length > 0);
+	writerExtractionPrompt = writerExtractionPrompt.replace(/(?:\r?\n){3,}/g, '\n\n');
 
 	const result = await executeStreamingPhase(
 		{

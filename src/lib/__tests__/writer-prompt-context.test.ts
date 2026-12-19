@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('#lib/localization/index.ts', () => ({
 	ls: (key: string, params?: Record<string, string | number>) => (params ? `${key} ${JSON.stringify(params)}` : key),
@@ -10,8 +10,8 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	isQuickReview: () => false,
 	isPlotPlannerEnabled: () => true,
 	getReevaluationFrequency: () => 5,
-	isMemoryAvailable: () => false,
-	isInventoryAvailable: () => false,
+	isMemoryAvailable: vi.fn(() => false),
+	isInventoryAvailable: vi.fn(() => false),
 	isPhraseHighlightingEnabled: () => false,
 }));
 
@@ -31,6 +31,7 @@ vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
 
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
+import { isInventoryAvailable, isMemoryAvailable } from '#lib/stores/settings.svelte.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
 import { createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
@@ -46,7 +47,16 @@ function makeMetadata(): StreamResultMetadata {
  * point — not `completedScenes - 1`. Overstating coverage makes the writer discount the raw
  * Scenes blocks that carry the newer scenes.
  */
-function makeCtx(summarizationPoint: number): PipelineRunContext {
+interface MakeCtxOptions {
+	completedScenes?: number;
+	currentScene?: string;
+	actNumber?: number;
+}
+
+function makeCtx(summarizationPoint: number, opts: MakeCtxOptions = {}): PipelineRunContext {
+	const completedScenes = opts.completedScenes ?? 7;
+	const currentScene = opts.currentScene ?? '8';
+	const actNumber = opts.actNumber ?? 1;
 	return {
 		sharedParams: {
 			abortSignal: new AbortController().signal,
@@ -74,7 +84,7 @@ function makeCtx(summarizationPoint: number): PipelineRunContext {
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: '',
 			writerRole: '',
-			guidanceWriterExtractionPrompt: 'TASK[{{providedSummary}}]',
+			guidanceWriterExtractionPrompt: 'TASK[{{providedSummary}}]\n{{memoryToolsInstruction}}\n{{inventoryToolsInstruction}}\n',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
 			reviewerExtractionPrompt: '',
@@ -86,8 +96,8 @@ function makeCtx(summarizationPoint: number): PipelineRunContext {
 			phaseEventGameMasterExtractionPrompt: '',
 		},
 		effectiveTargetWordCount: '400',
-		currentScene: '8',
-		completedScenes: 7,
+		currentScene,
+		completedScenes,
 		directorNotes: '',
 		previousScenePlot: 'previous plot',
 		tools: undefined,
@@ -104,9 +114,9 @@ function makeCtx(summarizationPoint: number): PipelineRunContext {
 				currentActPhase: null,
 				actPhaseBoundaries: [],
 				lastPlotGeneration: null,
-				actNumber: 1,
+				actNumber,
 				phasePacing: null,
-				currentScene: 8,
+				currentScene: Number(currentScene),
 			} as ActLineContext,
 		},
 		assistant: { messageId: 'msg-1', messageSequence: 1 },
@@ -121,7 +131,7 @@ function makeCtx(summarizationPoint: number): PipelineRunContext {
 			scenesSections: [],
 			plotMode: 'guidance',
 		},
-		compression: { completedScenes: 7, newActSummary: undefined, attemptCount: 0, successCount: 0 },
+		compression: { completedScenes, newActSummary: undefined, attemptCount: 0, successCount: 0 },
 	};
 }
 
@@ -160,5 +170,33 @@ describe('runWriterPhase — summary coverage claim', () => {
 		// Mirrors buildSummariesMessage(), which omits the # Summaries message when SP is 0.
 		expect(rendered).toContain('TASK[]');
 		expect(rendered).not.toContain('summarizedScenes');
+	});
+});
+
+describe('runWriterPhase — Act 1 opening scene instructions', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.mocked(isMemoryAvailable).mockReturnValue(true);
+		vi.mocked(isInventoryAvailable).mockReturnValue(true);
+	});
+
+	afterEach(() => {
+		vi.mocked(isMemoryAvailable).mockReturnValue(false);
+		vi.mocked(isInventoryAvailable).mockReturnValue(false);
+	});
+
+	it('omits memory and inventory instructions on Act 1 Scene 1', async () => {
+		const rendered = await renderWriterMessages(makeCtx(0, { actNumber: 1, completedScenes: 0, currentScene: '1' }));
+		expect(rendered).not.toContain('pipeline.memoryTools.writer');
+		expect(rendered).not.toContain('pipeline.inventoryTools.writer');
+	});
+
+	it.each([
+		['Act 2 Scene 1', { actNumber: 2, completedScenes: 0, currentScene: '1' }],
+		['Act 1 Scene 2', { actNumber: 1, completedScenes: 1, currentScene: '2' }],
+	] as const)('includes memory and inventory instructions on %s', async (_label, opts) => {
+		const rendered = await renderWriterMessages(makeCtx(0, opts));
+		expect(rendered).toContain('pipeline.memoryTools.writer');
+		expect(rendered).toContain('pipeline.inventoryTools.writer');
 	});
 });

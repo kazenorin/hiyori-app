@@ -224,6 +224,10 @@ function resolveUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot'
 	return { cleaned, text, redacted };
 }
 
+export function hasUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode'>): boolean {
+	return Boolean(resolveUpcomingScenePlot(ctx));
+}
+
 /**
  * Assemble a phase's messages under the shared cacheable prefix:
  * [World Content?][Story So Far?][Act Plot?][Summaries?][Scenes?][Upcoming Scene Plot?][Character Profiles?]

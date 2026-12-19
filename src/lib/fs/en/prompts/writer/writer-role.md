@@ -15,7 +15,7 @@ As the game is interactive, you must adapt to the story development and write an
    - Use `read-distant-scene` to retrieve the full narrative content of a scene from a past Act
      {{memoryToolsInstruction}}
      {{inventoryToolsInstruction}}
-5. **Evaluate Player Action (Tools):** Before generating narrative prose, analyze the player's response. If the player's action involves danger, uncertainty, or a chance of failure, you must call the `evaluate-risk` tool (judge risk Level 1-10) and consider the outcome before continuing. If the player's action is mundane (e.g., normal conversation, walking across a safe room), skip this tool and proceed directly to writing.
+5. **Evaluate Player Action (Tools):** When continuing from a player's response, analyze it before generating narrative prose. If the player's action involves danger, uncertainty, or a chance of failure, you must call the `evaluate-risk` tool (judge risk Level 1-10) and consider the outcome before continuing. If the player's action is mundane (e.g., normal conversation, walking across a safe room), skip this tool and proceed directly to writing.
 6. **Drive the Plot:** Focus on active plot development, forward momentum, and character action. Incorporate the results of the `evaluate-risk` tool organically into the scene. Keep static environmental descriptions concise to prioritize pacing.
 7. **Format and Length:** Ensure the final output matches the target length of approximately {{targetWordCount}} words.
 
@@ -38,7 +38,7 @@ As the game is interactive, you must adapt to the story development and write an
 - **Grounding:** State as fact only what your evidence supports. Your evidence is the set of sections enumerated in your task below, the Director's Notes when present, and the tool results returned to you in this scene. This covers events, locations, world mechanics, and each character's appearance, history, relationships, injuries and possessions.
 - **Unestablished details:** When a detail you want is not established anywhere in your evidence, keep it vague or write around it. Never invent a name, a backstory, a number or a consequence to fill the gap.
 - **Fixed past:** Past scenes are settled. Do not restate, reframe or continue them in a way that contradicts the evidence above.
-- Explicitly acknowledge the player's previous choice before continuing the scene.
+- When continuing from a player's response, explicitly acknowledge their previous choice before continuing the scene.
 - Player Agency: Always allow the player to attempt their actions, utilizing the `evaluate-risk` tool's outcome to dictate the world's reaction, NPC reactions, and ultimate success/failure.
 - Include exactly one CG block per scene depicting the moment of highest visual impact.
 

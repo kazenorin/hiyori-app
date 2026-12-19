@@ -34,9 +34,16 @@ import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings } from '#lib/localization/index.ts';
 import { runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
 import {
+	getLocalizedActPhase,
 	writerClosingSceneRules,
 	writerDirectorNotesReinforcementPhrase,
+	writerOpeningSceneNote,
+	writerProvidedDirectorNotes,
+	writerProvidedScenes,
+	writerProvidedUpcomingScenePlotGuidance,
+	writerProvidedUpcomingScenePlotPhaseEvent,
 	writerScenePrioritiesHeader,
+	writerSkipPreviousSceneRead,
 	writerTurnOfEventsReinforcementPhrase,
 } from '#lib/definitions/pipeline-prompts.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
@@ -108,9 +115,17 @@ interface RenderOptions {
 	summarizationPoint?: number;
 	previousTurnOfEvents?: string;
 	directorNotes?: string;
+	completedScenes?: number;
+	currentScene?: string;
+	upcomingScenePlot?: string;
+	actNumber?: number;
 }
 
 function makeCtx(opts: RenderOptions): PipelineRunContext {
+	const completedScenes = opts.completedScenes ?? 7;
+	const currentScene = opts.currentScene ?? '8';
+	const upcomingScenePlot = 'upcomingScenePlot' in opts ? opts.upcomingScenePlot : completedScenes > 0 ? 'previous plot' : undefined;
+	const actNumber = opts.actNumber ?? 1;
 	return {
 		sharedParams: {
 			abortSignal: new AbortController().signal,
@@ -146,8 +161,8 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 			...writerPrompts(opts.locale),
 		},
 		effectiveTargetWordCount: '400',
-		currentScene: '8',
-		completedScenes: 7,
+		currentScene,
+		completedScenes,
 		directorNotes: opts.directorNotes ?? '',
 		previousTurnOfEvents: opts.previousTurnOfEvents,
 		previousScenePlot: 'previous plot',
@@ -165,9 +180,9 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 				currentActPhase: opts.currentActPhase ?? null,
 				actPhaseBoundaries: [],
 				lastPlotGeneration: null,
-				actNumber: 1,
+				actNumber,
 				phasePacing: null,
-				currentScene: 8,
+				currentScene: Number(currentScene),
 			} as ActLineContext,
 		},
 		assistant: { messageId: 'msg-1', messageSequence: 1 },
@@ -180,9 +195,10 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 			characterProfiles: [],
 			actSummaryAtSP: '',
 			scenesSections: [],
+			upcomingScenePlot,
 			plotMode: opts.plotMode,
 		},
-		compression: { completedScenes: 7, newActSummary: undefined, attemptCount: 0, successCount: 0 },
+		compression: { completedScenes, newActSummary: undefined, attemptCount: 0, successCount: 0 },
 	};
 }
 
@@ -208,6 +224,15 @@ async function renderTail(opts: RenderOptions): Promise<string> {
 	const tail = rendered.map((m) => m.content).find((c) => c.includes(ROLE_HEADING[opts.locale]));
 	if (tail === undefined) throw new Error('extraction prompt not found in writer messages');
 	return tail;
+}
+
+async function withLocale<T>(locale: Locale, fn: () => Promise<T>): Promise<T> {
+	await loadLocaleStrings(locale);
+	try {
+		return await fn();
+	} finally {
+		await loadLocaleStrings('en');
+	}
 }
 
 describe('writer prompt assembly', () => {
@@ -249,24 +274,32 @@ describe('writer prompt assembly', () => {
 	 * never emits makes the writer confidently describe content that was never sent — the class
 	 * of defect fixed in commit 1b90e50.
 	 */
-	it.each(LOCALES)('%s: guidance evidence map names only sections the runtime can emit', (locale) => {
+	it.each(LOCALES)('%s: guidance evidence map names only sections the runtime can emit', async (locale) => {
 		// KNOWN LIMITATION: these allow-lists are hand-copied from common.headers.* rather than read
-		// via ls(), because the suite loads only the 'en' locale and the zh file names are literal text
-		// in the markdown. This catches a prompt-side rename (the 世界背景 class of bug fixed in
-		// 1b90e50); it does NOT catch a header renamed in zh-Hant-HK.yaml. Re-check the lists whenever
-		// a common.headers.* value changes.
+		// via ls(); re-check the lists whenever a common.headers.* value changes.
 		const allowed =
 			locale === 'en'
 				? ['# World Content', '# Story So Far', '# Act Plot', '# Act Summary', '# Scenes', '# Upcoming Scene Plot', '## Character Profiles']
 				: ['# 世界觀內容', '# 故事回顧', '# 章節劇情', '# 章節摘要', '# 場景', '# 下一場景劇情', '## 角色檔案'];
-		const guidance = writerPrompts(locale).guidanceWriterExtractionPrompt;
-		const map = guidance
-			.split('\n')
-			.filter((l) => l.startsWith('- `#'))
-			.join('\n');
-		const named = [...map.matchAll(/`#{1,2} [^`]+`/g)].map((m) => m[0].slice(1, -1));
-		expect(named.length).toBeGreaterThan(0);
-		for (const name of named) expect(allowed, name).toContain(name);
+		const extractNamed = (text: string) => {
+			const map = text
+				.split('\n')
+				.filter((l) => l.startsWith('- `#'))
+				.join('\n');
+			return [...map.matchAll(/`#{1,2} [^`]+`/g)].map((m) => m[0].slice(1, -1));
+		};
+
+		const staticNamed = extractNamed(writerPrompts(locale).guidanceWriterExtractionPrompt);
+		expect(staticNamed.length).toBeGreaterThan(0);
+		for (const name of staticNamed) expect(allowed, name).toContain(name);
+
+		await withLocale(locale, async () => {
+			const tail = await renderTail({ locale, plotMode: 'guidance' });
+			const renderedNamed = extractNamed(tail);
+			const dynamicNames = locale === 'en' ? ['# Scenes', '# Upcoming Scene Plot'] : ['# 場景', '# 下一場景劇情'];
+			for (const name of dynamicNames) expect(renderedNamed, name).toContain(name);
+			for (const name of renderedNamed) expect(allowed, name).toContain(name);
+		});
 	});
 
 	/**
@@ -298,7 +331,7 @@ describe('writer prompt assembly', () => {
 
 	/**
 	 * Every retrieval tool belongs to the role's single tool list; the variants keep only the
-	 * caveat that depends on {{previousScene}}, which the role cannot know.
+	 * conditional `{{skipPreviousSceneRead}}` caveat, which depends on the prior scene number.
 	 */
 	it.each(LOCALES)('%s: retrieval-tool guidance has one home in the assembled prompt', (locale) => {
 		expect(writerPrompts(locale).writerRole).toContain('read-distant-scene');
@@ -495,5 +528,137 @@ describe('writer prompt assembly', () => {
 		for (const snippet of requiredSnippets) {
 			expect(tail, snippet).toContain(snippet);
 		}
+	});
+
+	it.each(LOCALES)('%s: opening scene omits prior-scene context and resolves every placeholder', async (locale) => {
+		await withLocale(locale, async () => {
+			const openingNote = writerOpeningSceneNote();
+			const scenesBullet = locale === 'en' ? '- `# Scenes`' : '- `# 場景`';
+			const plotBullet = locale === 'en' ? '- `# Upcoming Scene Plot`' : '- `# 下一場景劇情`';
+			for (const plotMode of ['guidance', 'phaseEvent'] as const) {
+				const tail = await renderTail({
+					locale,
+					plotMode,
+					completedScenes: 0,
+					currentScene: '1',
+					upcomingScenePlot: undefined,
+					currentActPhase: plotMode === 'phaseEvent' ? 'introduction' : null,
+				});
+				expect(tail, plotMode).not.toContain('Scene 0');
+				expect(tail, plotMode).not.toContain('場景 0');
+				expect(tail, plotMode).toContain(openingNote);
+				expect(tail, plotMode).not.toContain(scenesBullet);
+				expect(tail, plotMode).not.toContain(plotBullet);
+				expect(tail, plotMode).not.toContain(writerSkipPreviousSceneRead(0));
+				expect(tail, plotMode).not.toMatch(/{{\w+}}/);
+				expect(tail, plotMode).not.toMatch(/^[ \t]+$/m);
+				expect(tail, plotMode).not.toMatch(/\n{3,}/);
+			}
+		});
+	});
+
+	it.each(LOCALES)('%s: opening scene with Director Notes composes cleanly (Scene 1 regeneration)', async (locale) => {
+		await withLocale(locale, async () => {
+			const openingNote = writerOpeningSceneNote();
+			const directorMapItem = writerProvidedDirectorNotes().trim();
+			const directorPhrase = writerDirectorNotesReinforcementPhrase().trim();
+			for (const plotMode of ['guidance', 'phaseEvent'] as const) {
+				const tail = await renderTail({
+					locale,
+					plotMode,
+					completedScenes: 0,
+					currentScene: '1',
+					upcomingScenePlot: undefined,
+					directorNotes: 'Start in medias res during the storm.',
+					currentActPhase: plotMode === 'phaseEvent' ? 'introduction' : null,
+				});
+				expect(tail, plotMode).toContain(openingNote);
+				expect(tail, plotMode).toContain(directorMapItem);
+				expect(tail, plotMode).toContain(`## ${writerScenePrioritiesHeader()}`);
+				expect(tail, plotMode).toContain(directorPhrase);
+				expect(tail, plotMode).not.toContain('Scene 0');
+				expect(tail, plotMode).not.toContain('場景 0');
+				expect(tail, plotMode).not.toMatch(/{{\w+}}/);
+				expect(tail, plotMode).not.toMatch(/^[ \t]+$/m);
+				expect(tail, plotMode).not.toMatch(/\n{3,}/);
+			}
+		});
+	});
+
+	it.each(LOCALES)('%s: continuing scene with an Upcoming Scene Plot includes the localized plot bullet', async (locale) => {
+		await withLocale(locale, async () => {
+			const guidanceTail = await renderTail({
+				locale,
+				plotMode: 'guidance',
+				completedScenes: 7,
+				currentScene: '8',
+				upcomingScenePlot: '## Beat\nConfront the informant.',
+			});
+			expect(guidanceTail).toContain(writerProvidedUpcomingScenePlotGuidance('8'));
+			expect(guidanceTail).toContain(writerProvidedScenes(7));
+			expect(guidanceTail).toContain(writerSkipPreviousSceneRead(7));
+			expect(guidanceTail).not.toContain(writerOpeningSceneNote());
+
+			const phaseEventTail = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				completedScenes: 7,
+				currentScene: '8',
+				upcomingScenePlot: '## Standalone Events\n- Event: Ambush',
+				currentActPhase: 'rising-action',
+			});
+			expect(phaseEventTail).toContain(writerProvidedUpcomingScenePlotPhaseEvent(getLocalizedActPhase('rising-action')));
+			expect(phaseEventTail).toContain(writerProvidedScenes(7));
+			expect(phaseEventTail).toContain(writerSkipPreviousSceneRead(7));
+			expect(phaseEventTail).not.toContain(writerOpeningSceneNote());
+		});
+	});
+
+	it('preserves {{previousScene}} substitution and collapses CRLF blank lines in custom prompts', async () => {
+		const ctx = makeCtx({ locale: 'en', plotMode: 'guidance', completedScenes: 4, currentScene: '5' });
+		ctx.prompts.guidanceWriterExtractionPrompt =
+			'Continue from Scene {{previousScene}}.\r\n\r\n{{openingSceneNote}}\r\n\r\n{{scenePriorities}}\r\n\r\nWrite Scene {{currentScene}}.';
+		let tail = '';
+		executeStreamingPhaseMock.mockImplementation(async (params, state) => {
+			tail = params.messages[params.messages.length - 1].content;
+			return {
+				state: { ...state } as PipelineState,
+				streamState: { content: '', reasoning: null, variables: null },
+				metadata: makeMetadata(),
+			};
+		});
+		const trackPhase: TrackPhase = (_phaseName, result) => result.state;
+		await runWriterPhase(ctx, {}, trackPhase);
+
+		expect(tail).toContain('Continue from Scene 4.');
+		expect(tail).toContain('Write Scene 5.');
+		expect(tail).not.toMatch(/{{\w+}}/);
+		expect(tail).not.toMatch(/(?:\r?\n){3,}/);
+	});
+
+	it.each(LOCALES)('%s: continuing scene without an Upcoming Scene Plot keeps scene context only', async (locale) => {
+		await withLocale(locale, async () => {
+			const scenesBullet = writerProvidedScenes(7);
+			const skipCaveat = writerSkipPreviousSceneRead(7);
+			const openingNote = writerOpeningSceneNote();
+			const plotBullet = locale === 'en' ? '- `# Upcoming Scene Plot`' : '- `# 下一場景劇情`';
+			for (const plotMode of ['guidance', 'phaseEvent'] as const) {
+				const tail = await renderTail({
+					locale,
+					plotMode,
+					completedScenes: 7,
+					currentScene: '8',
+					upcomingScenePlot: undefined,
+					currentActPhase: plotMode === 'phaseEvent' ? 'rising-action' : null,
+				});
+				expect(tail, plotMode).toContain(scenesBullet);
+				expect(tail, plotMode).toContain(skipCaveat);
+				expect(tail, plotMode).not.toContain(openingNote);
+				expect(tail, plotMode).not.toContain(plotBullet);
+				expect(tail, plotMode).not.toMatch(/{{\w+}}/);
+				expect(tail, plotMode).not.toMatch(/^[ \t]+$/m);
+				expect(tail, plotMode).not.toMatch(/\n{3,}/);
+			}
+		});
 	});
 });

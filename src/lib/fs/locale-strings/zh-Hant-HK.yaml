@@ -166,6 +166,11 @@ pipeline:
       只回傳 JSON 陣列。
     writer:
       providedSummary: "\n- 場景 {{summarizedScenes}} 以前的事件摘要"
+      openingSceneNote: '這是本章節的開場場景。本章節目前尚未有先前場景、玩家回應或 `# 下一場景劇情`——請直接依據上方提供的區塊建立開場情境。'
+      providedScenes: '- `# 場景` — 每個近期場景的 `### 場景標題`、`### 背景`、`### 敘事正文`、`### 劇情轉折`、`### 玩家回應`；最後一個區塊是場景 {{previousScene}}，其中帶有你要延續的玩家回應'
+      providedUpcomingScenePlotGuidance: '- `# 下一場景劇情` — 規劃場景 {{currentScene}} 的場景劇情'
+      providedUpcomingScenePlotPhaseEvent: '- `# 下一場景劇情` — 列出 {{currentActPhase}} 階段的事件名稱、前置條件、觸發條件與未解線索；事件的結果與結局傾向透過 `read-phase-event` 工具按需取得'
+      skipPreviousSceneRead: '請勿對場景 {{previousScene}} 使用 `read-scene`，因為你已擁有其完整敘事正文。'
       providedTurnOfEvents: "\n- 劇情轉折指令"
       turnOfEventsReinforcementPhrase: "\n你也必須考慮可能使故事轉向不同方向的劇情轉折。"
       providedDirectorNotes: "\n- 導演備註"
@@ -702,13 +707,6 @@ tools:
       events: '此場景中發生的物品欄事件列表'
     messages:
       empty: '未提供事件。未更新任何內容。'
-  readActPlot:
-    description: >
-      閱讀目前章節的章節劇情文件。章節劇情包含故事已規劃的結構: 故事前置、目標場景數目、
-      主要高潮事件、可能的結局、敘事風格和呈現備註。
-      使用此工具來了解已規劃的敘事走向，並依此引導故事發展。
-    messages:
-      noActPlot: '此章節尚未生成章節劇情。'
   introduceCharacter:
     description: >
       透過在資料庫建立基準檔案來引入新角色。
