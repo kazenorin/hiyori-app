@@ -101,10 +101,15 @@ pipeline:
       fullPreviousPlan: 'Previous Phase Events (Full Plan)'
       activePlannedReference: 'Active Phase Events (Planned Reference)'
       turnStatusUpdates: 'Phase Event Status Updates (Scene {{sceneNumber}})'
+      phaseTransition: 'Phase Transition (Scene {{sceneNumber}})'
+      newPhasePlan: 'New Phase Events ({{nextPhase}})'
     descriptions:
       fullPreviousPlan: 'Complete version of the # Upcoming Scene Plot above, including Outcome and Ending Alignment, provided for preserving or revising active events.'
       activePlannedReference: 'Planned Outcome and Ending Alignment for currently active Phase Events, recalled for continuity. Treat these strictly as planned intent, NOT established canon — what has actually happened is defined solely by # Scenes and # Act Summary. Adapt the remaining planned outcome to what actually unfolded in the narrative (including any evaluate-risk results), and call update-phase-event-status to mark an event resolved once its conflict has landed.'
       turnStatusUpdates: 'The Writer recorded the following Phase Event status transitions for Scene {{sceneNumber}}, superseding the pre-scene statuses shown in # Upcoming Scene Plot above. Treat these strictly as status bookkeeping — ground what actually happened in # Editor Output and # Scenes.'
+      plotPlannerPhaseTransition: 'The Writer advanced the story from {{previousPhase}} to {{nextPhase}} at the end of Scene {{sceneNumber}}, taking effect from the next scene onward. The `# Upcoming Scene Plot` shown above belonged to {{previousPhase}} and is now retired — do not preserve or carry forward its events as active. Plan a fresh slate of Phase Events for {{nextPhase}}, retaining only relevant unresolved `Open Threads` grounded in `# Scenes` and `# Editor Output`.'
+      gmPhaseTransitionFallback: 'The Writer advanced the story from {{previousPhase}} to {{nextPhase}} at the end of Scene {{sceneNumber}}, taking effect from the next scene onward. The `# Upcoming Scene Plot` shown above belonged to {{previousPhase}} and is now retired — do not target its events. Generate natural transitional choices grounded in `# Editor Output` and `# Act Plot` that open into {{nextPhase}}, strictly maintaining the player knowledge boundary (No Spoilers).'
+      gmNewPhasePlan: 'The Writer advanced the story from {{previousPhase}} to {{nextPhase}} at the end of Scene {{sceneNumber}}, taking effect from the next scene onward. This new Phase Events plan for {{nextPhase}} supersedes the retired `# Upcoming Scene Plot` shown above — ignore the retired plan above, select your target event from this new plan (all events start untriggered), and craft choices that invite the next scene''s progression into {{nextPhase}} without revealing or presupposing unrevealed plan details.'
     labels:
       event: 'Event'
       prerequisite: 'Prerequisite'

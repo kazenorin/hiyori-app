@@ -174,7 +174,7 @@ src:
               updatedAt: "2026-09-19T13:08:25.273Z"
             phase-event-plot-planner-prompt.md:
               configPath: en/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: 0a96fd60867a66ebb2bdd67b64c29511e51e5e9e7f823f4e46e339f7243481c3
+              hash: 41e2f6d6e82a39278c5fad39383b3d51745922cd83b0c1a58237d353a68f2952
               oldHashes:
                 - f812f82f1288cced754cb7817395fc18275dba87e4ef837386d68733d314d665
                 - 58af30391bf18481d8026fdf85f1dde28da750067eb2128b482d5b017bdcc7f9
@@ -182,7 +182,7 @@ src:
                 - 9921424820de899992588aafb580c6a30a5b62899aab4fec0122c2bf8e258f70
                 - 419b985708c8bdf4b1a1d3423e9c048d2b2154d8abf269364a58b5aa705e3a5f
                 - eba123a0e017f11c0c00b83c5e76ec0ff4ac4a89e30d830558bd3ca39e611508
-              updatedAt: "2026-12-19T12:41:25.953Z"
+              updatedAt: "2026-12-19T15:30:30.712Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/quick-reviewer-prompt.md
@@ -585,7 +585,7 @@ src:
               updatedAt: "2026-09-19T13:33:52.518Z"
             phase-event-plot-planner-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: 830c861b697a084a232d4230c7f7c25c86e5d9b2b36fb6310b72738994ccb84b
+              hash: 4bc54ea72e9f9e6dbc2e21fac871107bd158f49f2df3a5a8fd13918467c667c6
               oldHashes:
                 - 1b1181c004384abfabc321da10b44d66c1699788c2f8e83609391db5f245c603
                 - f1ab0a16270acea27b8a35dc16a69e6c7cc8fa8579c589e20822b4c30bdebb94
@@ -593,7 +593,7 @@ src:
                 - 705e1e2e39be910df7fc22e3a16d866b444d26d9de7eab1941787a1ff771b727
                 - 85a5908a81f1f55b94501878ad45851ce51d8069b636f661c275977a7857b207
                 - c1415926c1645bfedc4d80bae7615c61f911861b20a576701756d5546d3d6516
-              updatedAt: "2026-12-19T12:41:25.953Z"
+              updatedAt: "2026-12-19T15:30:30.712Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/quick-reviewer-prompt.md
@@ -823,7 +823,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: f9d6edf91659c82af71bb50da04ef4d3cf70ae30d81fa67fc970d1e53498f6bc
+          hash: 72717aae0423fc0a959a2e7f9d352ea98722d46e034b271b23decdff99631cc8
           oldHashes:
             - df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
             - 17a1c3b028ca2355aa9e36b623e3005c24146f1e76033b59ecaf25514d0367dd
@@ -843,10 +843,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-19T12:41:25.953Z"
+          updatedAt: "2026-12-19T15:30:30.712Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: 5b2b1088a92c1e16a45a57713d106f54b869cdf72013bc34712241ba569cacd5
+          hash: 83dded6cc88c8883e7a53c1195e230f2061c7feaeb74e3d16ea49ea1d5ecf2e0
           oldHashes:
             - fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
             - f740088a22aad11eef4ae646014a74fc05b7c6c16ffa347a640edcd96a1aeb5b
@@ -866,4 +866,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-19T12:41:25.953Z"
+          updatedAt: "2026-12-19T15:30:30.712Z"

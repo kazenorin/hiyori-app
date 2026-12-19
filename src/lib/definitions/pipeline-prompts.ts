@@ -130,6 +130,21 @@ export const phaseEventTurnUpdatesHeader = (sceneNumber: number | string) =>
 	ls('pipeline.phaseEvents.headers.turnStatusUpdates', { sceneNumber });
 export const phaseEventTurnUpdatesDescription = (sceneNumber: number | string) =>
 	ls('pipeline.phaseEvents.descriptions.turnStatusUpdates', { sceneNumber });
+export const phaseEventPhaseTransitionHeader = (sceneNumber: number | string) =>
+	ls('pipeline.phaseEvents.headers.phaseTransition', { sceneNumber });
+export const phaseEventPlotPlannerTransitionDescription = (params: {
+	sceneNumber: number | string;
+	previousPhase: string;
+	nextPhase: string;
+}) => ls('pipeline.phaseEvents.descriptions.plotPlannerPhaseTransition', params);
+export const phaseEventGmTransitionFallbackDescription = (params: {
+	sceneNumber: number | string;
+	previousPhase: string;
+	nextPhase: string;
+}) => ls('pipeline.phaseEvents.descriptions.gmPhaseTransitionFallback', params);
+export const phaseEventNewPhasePlanHeader = (nextPhase: string) => ls('pipeline.phaseEvents.headers.newPhasePlan', { nextPhase });
+export const phaseEventGmNewPhasePlanDescription = (params: { sceneNumber: number | string; previousPhase: string; nextPhase: string }) =>
+	ls('pipeline.phaseEvents.descriptions.gmNewPhasePlan', params);
 export const phaseEventEventLabel = () => ls('pipeline.phaseEvents.labels.event');
 export const phaseEventPrerequisiteLabel = () => ls('pipeline.phaseEvents.labels.prerequisite');
 export const phaseEventTriggerLabel = () => ls('pipeline.phaseEvents.labels.trigger');

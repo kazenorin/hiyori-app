@@ -48,6 +48,11 @@ import {
 	phaseEventActiveReferenceDescription,
 	phaseEventTurnUpdatesHeader,
 	phaseEventTurnUpdatesDescription,
+	phaseEventPhaseTransitionHeader,
+	phaseEventPlotPlannerTransitionDescription,
+	phaseEventGmTransitionFallbackDescription,
+	phaseEventNewPhasePlanHeader,
+	phaseEventGmNewPhasePlanDescription,
 	phaseEventOutcomeLabel,
 	phaseEventEndingAlignmentLabel,
 	phaseEventStatusActiveSince,
@@ -55,7 +60,7 @@ import {
 } from './pipeline-prompts';
 import { actWithNumberLabel, aliasesLabel } from '#lib/definitions/common-labels.ts';
 import type { CharacterProfileEntity } from '#lib/db/character-profiles.ts';
-import type { PlotMode } from '#lib/ai/narrative-types.ts';
+import type { ActPhase, PlotMode } from '#lib/ai/narrative-types.ts';
 import type { PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
 import type { PhaseEventTransition, ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 
@@ -120,6 +125,54 @@ export function phaseEventTurnUpdatesSection(sceneNumber: number | string, trans
 	if (transitions.length === 0) return '';
 	const lines = transitions.map((t) => `- **${t.title}:** ${phaseEventStatusName(t.fromStatus)} → ${phaseEventStatusName(t.toStatus)}`);
 	return sectionWithRule(phaseEventTurnUpdatesHeader(sceneNumber), phaseEventTurnUpdatesDescription(sceneNumber)) + lines.join('\n');
+}
+
+export function plotPlannerPhaseTransitionSection(sceneNumber: number | string, previousPhase: ActPhase, nextPhase: ActPhase): string {
+	const previousPhaseLabel = getLocalizedActPhase(previousPhase);
+	const nextPhaseLabel = getLocalizedActPhase(nextPhase);
+	return (
+		sectionWithRule(phaseEventPhaseTransitionHeader(sceneNumber)) +
+		phaseEventPlotPlannerTransitionDescription({
+			sceneNumber,
+			previousPhase: previousPhaseLabel,
+			nextPhase: nextPhaseLabel,
+		})
+	);
+}
+
+export function gmPhaseTransitionSection(sceneNumber: number | string, previousPhase: ActPhase, nextPhase: ActPhase): string {
+	const previousPhaseLabel = getLocalizedActPhase(previousPhase);
+	const nextPhaseLabel = getLocalizedActPhase(nextPhase);
+	return (
+		sectionWithRule(phaseEventPhaseTransitionHeader(sceneNumber)) +
+		phaseEventGmTransitionFallbackDescription({
+			sceneNumber,
+			previousPhase: previousPhaseLabel,
+			nextPhase: nextPhaseLabel,
+		})
+	);
+}
+
+export function gmNewPhasePlanSection(
+	sceneNumber: number | string,
+	previousPhase: ActPhase,
+	nextPhase: ActPhase,
+	redactedPlan: string
+): string {
+	const trimmed = redactedPlan.trim();
+	if (!trimmed) return '';
+	const previousPhaseLabel = getLocalizedActPhase(previousPhase);
+	const nextPhaseLabel = getLocalizedActPhase(nextPhase);
+	return (
+		sectionWithRule(
+			phaseEventNewPhasePlanHeader(nextPhaseLabel),
+			phaseEventGmNewPhasePlanDescription({
+				sceneNumber,
+				previousPhase: previousPhaseLabel,
+				nextPhase: nextPhaseLabel,
+			})
+		) + trimmed
+	);
 }
 
 /** Markdown section headings used in LLM message construction. */
