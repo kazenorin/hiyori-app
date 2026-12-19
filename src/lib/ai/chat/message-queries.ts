@@ -23,21 +23,36 @@ export function getLatestActSummary(messages: UIMessage[], minSceneNumber?: numb
 	return '';
 }
 
-export function findScenePlotMessage(messages: UIMessage[], sceneNumber: number, plotMode: PlotMode): UIMessage | undefined {
+export function findScenePlotMessage(
+	messages: UIMessage[],
+	sceneNumber: number,
+	plotMode: PlotMode,
+	options?: { minSequence?: number }
+): UIMessage | undefined {
 	if (plotMode === 'guidance') {
 		for (let i = messages.length - 1; i >= 0; i--) {
 			if (messages[i].sceneNumber === sceneNumber && messages[i].scenePlot) return messages[i];
 		}
 	} else if (plotMode === 'phaseEvent') {
+		const minSequence = options?.minSequence;
 		for (let i = messages.length - 1; i >= 0; i--) {
+			const seq = messages[i].sequence;
+			if (minSequence !== undefined && (seq === undefined ? minSequence > 0 : seq < minSequence)) {
+				continue;
+			}
 			if (messages[i].scenePlot) return messages[i];
 		}
 	}
 	return undefined;
 }
 
-export function getScenePlotForScene(messages: UIMessage[], sceneNumber: number, plotMode: PlotMode): string | undefined {
-	return findScenePlotMessage(messages, sceneNumber, plotMode)?.scenePlot;
+export function getScenePlotForScene(
+	messages: UIMessage[],
+	sceneNumber: number,
+	plotMode: PlotMode,
+	options?: { minSequence?: number }
+): string | undefined {
+	return findScenePlotMessage(messages, sceneNumber, plotMode, options)?.scenePlot;
 }
 
 export function getPreviousNarrativeMessage(messages: UIMessage[]): NarrativeVariables | undefined {

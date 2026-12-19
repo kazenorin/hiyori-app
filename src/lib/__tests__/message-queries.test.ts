@@ -10,8 +10,8 @@ vi.mock('#lib/db/database.ts', () => ({
 
 import { findScenePlotMessage, getCurrentGameData, getScenePlotForScene, hasGameDataDecisions } from '#lib/ai/chat/message-queries.ts';
 
-function msg(id: string, sceneNumber: number, scenePlot?: string): UIMessage {
-	return { id, role: 'assistant', content: '', sceneNumber, scenePlot };
+function msg(id: string, sceneNumber: number, scenePlot?: string, sequence?: number): UIMessage {
+	return { id, role: 'assistant', content: '', sceneNumber, scenePlot, sequence };
 }
 
 function gameData(overrides: Partial<GameDataFields> = {}): GameDataFields {
@@ -68,6 +68,34 @@ describe('scene plot resolution', () => {
 	it('returns undefined / null-safe on an empty message list', () => {
 		expect(findScenePlotMessage([], 1, 'guidance')).toBeUndefined();
 		expect(getScenePlotForScene([], 1, 'phaseEvent')).toBeUndefined();
+	});
+
+	it('scopes phaseEvent plot lookup to minSequence so retired plans are not returned', () => {
+		const withSequences = [msg('m1', 1, 'Old plan', 1), msg('m3', 2, undefined, 3), msg('m5', 3, 'New plan', 5)];
+
+		expect(findScenePlotMessage(withSequences, 3, 'phaseEvent', { minSequence: 4 })?.id).toBe('m5');
+		expect(findScenePlotMessage(withSequences, 3, 'phaseEvent', { minSequence: 5 })?.id).toBe('m5');
+		expect(getScenePlotForScene(withSequences, 3, 'phaseEvent', { minSequence: 4 })).toBe('New plan');
+
+		const onlyOlder = [msg('m1', 1, 'Old plan', 1), msg('m2', 2, undefined, 2)];
+		expect(findScenePlotMessage(onlyOlder, 2, 'phaseEvent', { minSequence: 4 })).toBeUndefined();
+		expect(getScenePlotForScene(onlyOlder, 2, 'phaseEvent', { minSequence: 4 })).toBeUndefined();
+
+		// Missing sequence fails closed when minSequence > 0, but stays permitted for seeded minSequence === 0.
+		const unsequenced = [msg('m1', 1, 'Legacy plan'), msg('m2', 2, undefined, 5)];
+		expect(findScenePlotMessage(unsequenced, 2, 'phaseEvent', { minSequence: 4 })).toBeUndefined();
+		expect(findScenePlotMessage(unsequenced, 2, 'phaseEvent', { minSequence: 0 })?.id).toBe('m1');
+
+		// Out-of-order sequences skip older entries rather than breaking early.
+		const outOfOrder = [msg('m5', 3, 'New plan', 5), msg('m1', 1, 'Old plan', 1)];
+		expect(findScenePlotMessage(outOfOrder, 3, 'phaseEvent', { minSequence: 4 })?.id).toBe('m5');
+	});
+
+	it('ignores minSequence in guidance mode', () => {
+		const withSequences = [msg('m1', 1, 'Scene one plan', 1), msg('m3', 2, undefined, 5)];
+
+		expect(findScenePlotMessage(withSequences, 1, 'guidance', { minSequence: 10 })?.id).toBe('m1');
+		expect(getScenePlotForScene(withSequences, 1, 'guidance', { minSequence: 10 })).toBe('Scene one plan');
 	});
 });
 

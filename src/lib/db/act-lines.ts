@@ -363,39 +363,59 @@ export async function deleteEventsForMessage(messageId: string): Promise<void> {
 	await db.execute('DELETE FROM act_line_events WHERE message_id = $1', [messageId]);
 }
 
-export async function hasEventForMessage(messageId: string, event: ActLineEventType): Promise<boolean> {
+export async function hasEventForMessage(messageId: string, event: ActLineEventType, actLineId?: string): Promise<boolean> {
 	const db = getDatabase();
-	const rows = await db.select<{ cnt: number }[]>('SELECT COUNT(*) as cnt FROM act_line_events WHERE message_id = $1 AND event = $2', [
-		messageId,
-		event,
-	]);
+	const params: unknown[] = [messageId, event];
+	let lineFilter = '';
+	if (actLineId !== undefined) {
+		params.push(actLineId);
+		lineFilter = ` AND act_line_id = $${params.length}`;
+	}
+	const rows = await db.select<{ cnt: number }[]>(
+		`SELECT COUNT(*) as cnt FROM act_line_events WHERE message_id = $1 AND event = $2${lineFilter}`,
+		params
+	);
 	return rows.length > 0 && rows[0].cnt > 0;
 }
 
 // === act_line_events — read operations ===
 
-export async function getActPhase(actLineId: string): Promise<ActPhase | null> {
+export async function getActPhase(actLineId: string, options?: { beforeSequence?: number }): Promise<ActPhase | null> {
 	const db = getDatabase();
+	const params: unknown[] = [actLineId];
+	let seqFilter = '';
+	if (options?.beforeSequence !== undefined) {
+		params.push(options.beforeSequence);
+		seqFilter = ` AND message_sequence < $${params.length}`;
+	}
 	const rows = await db.select<{ value: string }[]>(
 		`SELECT value FROM act_line_events
 		 WHERE act_line_id = $1 AND event = 'act-phase-transition'
-		 ORDER BY message_sequence DESC LIMIT 1`,
-		[actLineId]
+		 ${seqFilter}
+		 ORDER BY message_sequence DESC, created_at DESC LIMIT 1`,
+		params
 	);
 	if (rows.length === 0) return null;
 	const val = rows[0].value;
 	return val && getActPhaseIndex(val) >= 0 ? (val as ActPhase) : null;
 }
 
-export async function getActPhaseBoundaries(actLineId: string): Promise<ActPhaseBoundary[]> {
+export async function getActPhaseBoundaries(actLineId: string, options?: { beforeSequence?: number }): Promise<ActPhaseBoundary[]> {
 	const db = getDatabase();
+	const params: unknown[] = [actLineId];
+	let seqFilter = '';
+	if (options?.beforeSequence !== undefined) {
+		params.push(options.beforeSequence);
+		seqFilter = ` AND ale.message_sequence < $${params.length}`;
+	}
 	const rows = await db.select<{ value: string; scene_number: number | null }[]>(
 		`SELECT ale.value, m.scene_number
 		 FROM act_line_events ale
 		 LEFT JOIN messages m ON ale.message_id = m.id
 		 WHERE ale.act_line_id = $1 AND ale.event = 'act-phase-transition'
+		 ${seqFilter}
 		 ORDER BY ale.message_sequence ASC`,
-		[actLineId]
+		params
 	);
 	return rows
 		.filter((row) => row.value && getActPhaseIndex(row.value) >= 0)
@@ -406,27 +426,70 @@ export async function getActPhaseBoundaries(actLineId: string): Promise<ActPhase
 		}));
 }
 
-export async function getLastPlotGeneration(actLineId: string): Promise<number | null> {
+export async function getLastPlotGeneration(actLineId: string, options?: { beforeSequence?: number }): Promise<number | null> {
 	const db = getDatabase();
+	const params: unknown[] = [actLineId];
+	let cteFilter = '';
+	let outerFilter = '';
+	if (options?.beforeSequence !== undefined) {
+		params.push(options.beforeSequence);
+		cteFilter = ` AND message_sequence < $${params.length}`;
+		outerFilter = ` AND ale.message_sequence < $${params.length}`;
+	}
 	const rows = await db.select<{ value: string }[]>(
 		`WITH last_phase_transition AS (
 				SELECT MAX(message_sequence) AS max_seq
 				FROM act_line_events
-				WHERE act_line_id = $1 AND event = 'act-phase-transition'
+				WHERE act_line_id = $1 AND event = 'act-phase-transition'${cteFilter}
 			)
 			SELECT ale.value
 			FROM act_line_events ale
 			CROSS JOIN last_phase_transition lpt
 			WHERE ale.act_line_id = $1
 			  AND ale.event = 'plot-generated'
-			  AND ale.message_sequence > COALESCE(lpt.max_seq, 0)
-			ORDER BY ale.message_sequence DESC
+			  AND ale.message_sequence >= COALESCE(lpt.max_seq, 0)${outerFilter}
+			ORDER BY ale.message_sequence DESC, ale.created_at DESC
 			LIMIT 1`,
-		[actLineId]
+		params
 	);
 	if (rows.length === 0 || rows[0].value == null) return null;
 	const parsed = parseInt(rows[0].value, 10);
 	return isNaN(parsed) ? null : parsed;
+}
+
+export type PhaseTransitionSequenceOptions =
+	{ beforeSequence: number; upToSequence?: never } | { upToSequence: number; beforeSequence?: never };
+
+export async function getLatestPhaseTransitionSequence(actLineId: string, options?: PhaseTransitionSequenceOptions): Promise<number> {
+	const db = getDatabase();
+	const params: unknown[] = [actLineId];
+	let seqFilter = '';
+	if (options?.beforeSequence !== undefined) {
+		params.push(options.beforeSequence);
+		seqFilter = ` AND message_sequence < $${params.length}`;
+	} else if (options?.upToSequence !== undefined) {
+		params.push(options.upToSequence);
+		seqFilter = ` AND message_sequence <= $${params.length}`;
+	}
+	const rows = await db.select<{ max_seq: number }[]>(
+		`SELECT COALESCE(MAX(message_sequence), 0) AS max_seq
+		 FROM act_line_events
+		 WHERE act_line_id = $1 AND event = 'act-phase-transition'${seqFilter}`,
+		params
+	);
+	return rows[0]?.max_seq ?? 0;
+}
+
+export async function getPhaseTransitionAtSequence(actLineId: string, sequence: number): Promise<ActPhase | null> {
+	const db = getDatabase();
+	const rows = await db.select<{ value: string }[]>(
+		`SELECT value FROM act_line_events
+		 WHERE act_line_id = $1 AND message_sequence = $2 AND event = 'act-phase-transition'
+		 ORDER BY created_at DESC LIMIT 1`,
+		[actLineId, sequence]
+	);
+	const val = rows[0]?.value;
+	return val && getActPhaseIndex(val) >= 0 ? (val as ActPhase) : null;
 }
 
 export async function getLastCompressionScene(actLineId: string): Promise<number | null> {
@@ -521,7 +584,9 @@ export async function batchGetActLineEventSummary(actLineIds: string[]): Promise
 		`SELECT id, act_line_id, message_id, message_sequence, event, value, created_at
 		 FROM act_line_events
 		 WHERE act_line_id IN (${ph})
-		 ORDER BY act_line_id, message_sequence DESC`,
+		 ORDER BY act_line_id, message_sequence DESC,
+		          CASE WHEN event = 'act-phase-transition' THEN 0 ELSE 1 END,
+		          created_at DESC`,
 		actLineIds
 	);
 
@@ -540,7 +605,7 @@ export async function batchGetActLineEventSummary(actLineIds: string[]): Promise
 		} else if (row.event === 'plot-generated') {
 			if (summary.lastPlotGeneration === null) {
 				const phaseSeq = phaseTransitionSeqs.get(row.act_line_id) ?? 0;
-				if (row.message_sequence > phaseSeq && row.value != null) {
+				if (row.message_sequence >= phaseSeq && row.value != null) {
 					const parsed = parseInt(row.value, 10);
 					if (!isNaN(parsed)) {
 						summary.lastPlotGeneration = parsed;
@@ -562,9 +627,13 @@ export async function batchGetActLineEventSummary(actLineIds: string[]): Promise
 
 // === act_lines operations ===
 
-export async function getMessagesForLine(actLineId: string): Promise<Message[]> {
+export interface ActLineMessage extends Message {
+	sequence: number;
+}
+
+export async function getMessagesForLine(actLineId: string): Promise<ActLineMessage[]> {
 	const db = getDatabase();
-	const rows = await db.select<MessageRow[]>(
+	const rows = await db.select<(MessageRow & { sequence: number })[]>(
 		`
 		SELECT m.id, m.role, m.content, m.reasoning, m.metadata, m.variables, m.scene_number, m.act_summary, m.scene_plot, m.important_phrases, m.created_at, al.sequence
 		FROM act_lines al
@@ -575,7 +644,7 @@ export async function getMessagesForLine(actLineId: string): Promise<Message[]> 
 		[actLineId]
 	);
 
-	return rows.map(mapRowToMessage);
+	return rows.map((row) => ({ ...mapRowToMessage(row), sequence: row.sequence }));
 }
 
 export async function addMessageToLine(actLineId: string, messageId: string, sequence: number): Promise<void> {

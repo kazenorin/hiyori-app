@@ -26,7 +26,8 @@ vi.mock('#lib/db/inventory.ts', () => ({ deleteInventoryByMessages: vi.fn(async 
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbMessages from '#lib/db/messages.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
-import { loadActLineMessagesFromDB, removeMessagesById } from '#lib/ai/chat/persistence.ts';
+import { loadActLineMessagesFromDB, persistUserMessage, removeMessagesById, updateLastPlotGeneration } from '#lib/ai/chat/persistence.ts';
+import type { PhaseMetadata } from '#lib/ai/chat-stream.ts';
 import type { UIScenePhase } from '#lib/ai/narrative-types.ts';
 
 const phases: UIScenePhase[] = [
@@ -59,8 +60,42 @@ describe('loadActLineMessagesFromDB phase attachment', () => {
 		const messages = await loadActLineMessagesFromDB('line-1');
 
 		expect(messages).toHaveLength(2);
+		expect(messages[0].sequence).toBe(0);
+		expect(messages[1].sequence).toBe(1);
 		expect(messages[0].phases).toEqual(phases);
 		expect(messages[1].phases).toEqual([{ phaseName: 'SUMMARIZER', content: 'summary' }]);
+	});
+
+	it('populates sequence on persistUserMessage and makes updateLastPlotGeneration idempotent per act line', async () => {
+		const userMsg = await persistUserMessage('hello', 1, 'line-1');
+		expect(userMsg.sequence).toBe(1);
+
+		const phaseMeta: PhaseMetadata[] = [
+			{
+				phaseName: 'PLOT_PLANNER',
+				model: 'm',
+				inputTokens: 1,
+				outputTokens: 1,
+				totalTokens: 2,
+				durationMs: 1,
+				finishReason: 'stop',
+			},
+		];
+		const assistant = { messageId: 'm-plot', messageSequence: 2 };
+		await updateLastPlotGeneration(phaseMeta, 'line-1', assistant, 1);
+		await updateLastPlotGeneration(phaseMeta, 'line-1', assistant, 1);
+		await updateLastPlotGeneration(phaseMeta, 'line-2', assistant, 1);
+
+		const line1Count = await testDb.select<{ cnt: number }[]>(
+			`SELECT COUNT(*) as cnt FROM act_line_events WHERE act_line_id = $1 AND message_id = $2 AND event = 'plot-generated'`,
+			['line-1', 'm-plot']
+		);
+		const line2Count = await testDb.select<{ cnt: number }[]>(
+			`SELECT COUNT(*) as cnt FROM act_line_events WHERE act_line_id = $1 AND message_id = $2 AND event = 'plot-generated'`,
+			['line-2', 'm-plot']
+		);
+		expect(line1Count[0].cnt).toBe(1);
+		expect(line2Count[0].cnt).toBe(1);
 	});
 
 	it('leaves phases undefined for messages without rows (pre-feature messages, user messages)', async () => {

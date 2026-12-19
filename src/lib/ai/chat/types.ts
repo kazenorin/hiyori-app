@@ -3,6 +3,7 @@ import type { NarrativeVariables, UIScenePhase } from '../narrative-types';
 
 export interface UIMessage {
 	id: string;
+	sequence?: number;
 	role: 'user' | 'assistant';
 	content: string;
 	reasoning?: string;

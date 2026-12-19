@@ -148,16 +148,45 @@ export async function clonePhaseEventStatuses(
  * - `upToSequence`: state as of a completed message at `upToSequence` (includes transitions at
  *   `<= upToSequence` while scoping to the phase active during that scene, i.e. phase transitions
  *   strictly before `upToSequence`).
+ * - `phaseBoundaryAtOrBefore` (with optional `upToSequence`): scopes to the phase active at
+ *   `<= phaseBoundaryAtOrBefore` (so a same-turn phase advance starts the new phase with no
+ *   statuses); omit `upToSequence` only when no later phase transition exists after that boundary.
  * - Neither: latest state for the next turn at the tip of the act line.
  */
+export type PhaseEventTransitionQueryOptions =
+	| { beforeSequence: number; upToSequence?: never; phaseBoundaryAtOrBefore?: never }
+	| { upToSequence: number; beforeSequence?: never; phaseBoundaryAtOrBefore?: never }
+	| { phaseBoundaryAtOrBefore: number; upToSequence?: number; beforeSequence?: never };
+
 export async function getPhaseEventTransitionsForCurrentPhase(
 	actLineId: string,
-	options?: { beforeSequence?: number; upToSequence?: number }
+	options?: PhaseEventTransitionQueryOptions
 ): Promise<PhaseEventTransition[]> {
 	const db = getDatabase();
 	let rows: Pick<PhaseEventStatusRow, 'event_title' | 'from_status' | 'to_status' | 'scene_number'>[];
 
-	if (options?.beforeSequence !== undefined) {
+	if (options?.phaseBoundaryAtOrBefore !== undefined) {
+		const params: unknown[] = [actLineId, options.phaseBoundaryAtOrBefore];
+		let upToFilter = '';
+		if (options.upToSequence !== undefined) {
+			params.push(options.upToSequence);
+			upToFilter = ` AND pes.message_sequence <= $${params.length}`;
+		}
+		rows = await db.select<Pick<PhaseEventStatusRow, 'event_title' | 'from_status' | 'to_status' | 'scene_number'>[]>(
+			`WITH last_phase_transition AS (
+				SELECT MAX(message_sequence) AS max_seq
+				FROM act_line_events
+				WHERE act_line_id = $1 AND event = 'act-phase-transition' AND message_sequence <= $2
+			)
+			SELECT pes.event_title, pes.from_status, pes.to_status, pes.scene_number
+			FROM phase_event_statuses pes
+			CROSS JOIN last_phase_transition lpt
+			WHERE pes.act_line_id = $1
+			  AND pes.message_sequence > COALESCE(lpt.max_seq, 0)${upToFilter}
+			ORDER BY pes.message_sequence ASC, pes.created_at ASC`,
+			params
+		);
+	} else if (options?.beforeSequence !== undefined) {
 		rows = await db.select<Pick<PhaseEventStatusRow, 'event_title' | 'from_status' | 'to_status' | 'scene_number'>[]>(
 			`WITH last_phase_transition AS (
 				SELECT MAX(message_sequence) AS max_seq

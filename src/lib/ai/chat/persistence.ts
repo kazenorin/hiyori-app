@@ -48,8 +48,10 @@ export async function persistMessage(actLineId: string, message: UIMessage, sequ
 }
 
 export async function persistUserMessage(playerResponse: string, sceneNumber: number, actLineId: string): Promise<UIMessage> {
+	const userSeq = await dbActLines.getNextSequence(actLineId);
 	const userMessage: UIMessage = {
 		id: crypto.randomUUID(),
+		sequence: userSeq,
 		role: 'user',
 		content: playerResponse,
 		sceneNumber: sceneNumber,
@@ -62,7 +64,6 @@ export async function persistUserMessage(playerResponse: string, sceneNumber: nu
 		sceneNumber: userMessage.sceneNumber,
 	});
 
-	const userSeq = await dbActLines.getNextSequence(actLineId);
 	await dbActLines.addMessageToLine(actLineId, userMessage.id, userSeq);
 	return userMessage;
 }
@@ -76,6 +77,7 @@ export async function loadActLineMessagesFromDB(actLineId: string): Promise<UIMe
 		const phases = phasesByMessage.get(m.id);
 		return {
 			id: m.id,
+			sequence: m.sequence,
 			role: m.role,
 			content: m.content,
 			reasoning: m.reasoning,
@@ -181,6 +183,7 @@ export async function updateLastPlotGeneration(
 	sceneNumber: number
 ): Promise<void> {
 	if (phases?.some((p) => p.phaseName === 'PLOT_PLANNER')) {
+		if (await dbActLines.hasEventForMessage(assistant.messageId, 'plot-generated', actLineId)) return;
 		await dbActLines.recordPlotGeneration(actLineId, assistant, sceneNumber);
 	}
 }
