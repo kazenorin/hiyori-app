@@ -10,7 +10,8 @@ Default to caution over speed on non-trivial or irreversible work. Use judgment 
 State assumptions briefly. Stop and ask before making architectural, destructive, or requirement-level guesses. For minor, reversible ambiguities, pick the idiomatic option, state it, and proceed.
 
 ### 2. Simplicity & Surgical Diffs
-Write the minimum code that solves the problem—no speculative abstractions, single-use wrappers, or dead compatibility shims. Touch only what the task requires; do not reformat or refactor adjacent code.
+Minimum code that solves the problem cleanly. Nothing speculative. No features beyond what was asked. No abstractions for single-use code. Test: would a senior engineer call this overcomplicated or hacky? If yes, rework it.
+Touch only what's relevant to the task and only clean up code you changed. Don't "improve" unrelated code, comments, or formatting. Refactor directly involved code when needed to avoid a hack—never just because you walked past it.
 
 ### 3. Trace Before Writing
 Inspect types, exports, immediate callers, and shared utilities before editing. Use targeted searches and symbol lookups rather than dumping whole files into context.
