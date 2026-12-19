@@ -6,10 +6,15 @@
 	import { getIsBusy, getMessages, updateMessageInState } from '#lib/ai/chat.svelte.ts';
 	import { getActiveActLine, getActiveActLineId } from '#lib/stores/stories.svelte.ts';
 	import { getDefaultPlotMode, isPlotPlannerEnabled } from '#lib/stores/settings.svelte.ts';
-	import { getLastSceneNumber } from '#lib/db/act-lines.ts';
+	import { getLastSceneNumber, getMessageSequence } from '#lib/db/act-lines.ts';
+	import { getPhaseEventTransitionsForCurrentPhase } from '#lib/db/phase-event-statuses.ts';
 	import { updateMessageFields } from '#lib/db/messages.ts';
-	import { resolveScenePlot } from '#lib/features/context-manager.ts';
+	import { resolveScenePlot, resolveScenePlotStatusSequence } from '#lib/features/context-manager.ts';
+	import { findScenePlotMessage } from '#lib/ai/chat/message-queries.ts';
 	import { stripLegacyScenePlotEstimate } from '#lib/ai/scene-plot-legacy-estimate.ts';
+	import { segmentPhaseEventsForDisplay } from '#lib/ai/phase-event-parser.ts';
+	import { reconcilePhaseEventStates, reducePhaseEventTransitions, type ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
+	import { phaseEventEventLabel } from '#lib/definitions/pipeline-prompts.ts';
 
 	interface Props {
 		messageId: string;
@@ -23,32 +28,63 @@
 	const plannerEnabled = $derived(isPlotPlannerEnabled());
 
 	let lastSceneNumber = $state<number | null>(null);
+	let phaseEventStates = $state<ResolvedPhaseEventState[]>([]);
 	let loaded = $state(false);
 	let loadError = $state(false);
 	let editing = $state(false);
 	let draft = $state('');
 	let saving = $state(false);
+	let loadGeneration = 0;
 
 	$effect(() => {
 		const actLineId = getActiveActLineId();
+		const targetMessageId = messageId;
+		const mode = plotMode;
+		const msgs = getMessages();
 		// Reload when the message set changes: a run completing while the dialog is open advances
 		// the latest scene, and a stale value would mark a non-latest plot editable.
-		void getMessages().length;
+		void msgs.length;
+		const clickedMsg = msgs.find((m) => m.id === targetMessageId);
+		const ownerMessageId =
+			mode === 'phaseEvent' && clickedMsg ? (findScenePlotMessage(msgs, clickedMsg.sceneNumber, mode)?.id ?? null) : null;
+		const generation = ++loadGeneration;
 		loaded = false;
 		loadError = false;
 		editing = false;
+		phaseEventStates = [];
 		if (actLineId === null) return;
-		void loadLastScene(actLineId);
+		void loadPanelData(actLineId, targetMessageId, ownerMessageId, mode, generation);
 	});
 
-	async function loadLastScene(actLineId: string): Promise<void> {
+	async function loadPanelData(
+		actLineId: string,
+		targetMessageId: string,
+		ownerMessageId: string | null,
+		mode: 'guidance' | 'phaseEvent',
+		generation: number
+	): Promise<void> {
 		try {
-			lastSceneNumber = await getLastSceneNumber(actLineId);
+			const [latestScene, clickedSeq, ownerSeq] = await Promise.all([
+				getLastSceneNumber(actLineId),
+				mode === 'phaseEvent' ? getMessageSequence(actLineId, targetMessageId) : Promise.resolve(null),
+				mode === 'phaseEvent' && ownerMessageId && ownerMessageId !== targetMessageId
+					? getMessageSequence(actLineId, ownerMessageId)
+					: Promise.resolve(null),
+			]);
+			const targetSeq = resolveScenePlotStatusSequence(clickedSeq, ownerSeq);
+			const transitions =
+				mode === 'phaseEvent' && targetSeq !== null
+					? await getPhaseEventTransitionsForCurrentPhase(actLineId, { upToSequence: targetSeq })
+					: [];
+			if (generation !== loadGeneration) return;
+			lastSceneNumber = latestScene;
+			phaseEventStates = reducePhaseEventTransitions(transitions);
 		} catch (err) {
+			if (generation !== loadGeneration) return;
 			loadError = true;
-			await log.error('context-manager', 'Failed to load the last scene number', err);
+			await log.error('context-manager', 'Failed to load scene plot context', err);
 		} finally {
-			loaded = true;
+			if (generation === loadGeneration) loaded = true;
 		}
 	}
 
@@ -56,6 +92,14 @@
 		clicked && loaded && !loadError ? resolveScenePlot(getMessages(), clicked.sceneNumber, plotMode, lastSceneNumber) : null
 	);
 	const scenePlot = $derived(plot ? stripLegacyScenePlotEstimate(plot.scenePlot) : '');
+	const segmented = $derived(plotMode === 'phaseEvent' && !editing && scenePlot ? segmentPhaseEventsForDisplay(scenePlot) : null);
+	const hasParsedEvents = $derived((segmented?.events.length ?? 0) > 0);
+	const reconciledStates = $derived(
+		segmented && hasParsedEvents
+			? reconcilePhaseEventStates(segmented.events, phaseEventStates)
+			: new Map<string, ResolvedPhaseEventState>()
+	);
+	const eventLabel = $derived(hasParsedEvents ? phaseEventEventLabel() : '');
 
 	function startEdit(): void {
 		if (getIsBusy() || !plot?.editable) return;
@@ -131,6 +175,52 @@
 				<button class="btn preset-tonal text-xs py-1 px-3" type="button" disabled={saving} onclick={() => (editing = false)}>
 					{t('chat.cancel')}
 				</button>
+			</div>
+		{:else if segmented && hasParsedEvents}
+			<div class="leading-relaxed text-surface-800-200 space-y-2">
+				{#each segmented.blocks as block, blockIndex (blockIndex)}
+					{#if block.type === 'markdown'}
+						<MarkdownContent content={block.content} />
+					{:else}
+						<ul class="list-disc pl-5 mb-3 space-y-2">
+							{#each block.items as item, itemIndex (itemIndex)}
+								{#if item.kind === 'event'}
+									{@const status = reconciledStates.get(item.entry.normalizedTitle)}
+									<li class="leading-relaxed">
+										<div class="flex flex-wrap items-center gap-2">
+											<span>
+												<strong class="font-semibold text-primary-900-100">{eventLabel}:</strong>
+												{item.entry.title}
+											</span>
+											{#if status?.status === 'active'}
+												<span class="badge preset-tonal-warning text-xs">
+													{t('chat.context.phaseEventStatusActive', {
+														sceneNumber: status.activatedScene ?? status.updatedScene,
+													})}
+												</span>
+											{:else if status?.status === 'resolved'}
+												<span class="badge preset-tonal-success text-xs">
+													{t('chat.context.phaseEventStatusResolved', {
+														sceneNumber: status.resolvedScene ?? status.updatedScene,
+													})}
+												</span>
+											{/if}
+										</div>
+										{#if item.rawBodyMarkdown}
+											<div class="mt-1">
+												<MarkdownContent content={item.rawBodyMarkdown} />
+											</div>
+										{/if}
+									</li>
+								{:else}
+									<li class="leading-relaxed">
+										<MarkdownContent content={item.rawMarkdown} />
+									</li>
+								{/if}
+							{/each}
+						</ul>
+					{/if}
+				{/each}
 			</div>
 		{:else}
 			<div class="leading-relaxed text-surface-800-200">

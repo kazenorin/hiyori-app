@@ -36,6 +36,17 @@ export function resolveScenePlot(
 	};
 }
 
+/**
+ * Resolve which message sequence should bound the Phase Event status lookup in ScenePlotPanel.
+ * In `phaseEvent` mode the panel displays the latest plan (`ownerSeq`), which may belong to a
+ * newer scene than the clicked message (`clickedSeq`), or an older scene if Plot Planner has not
+ * refreshed since; using `Math.max` ensures statuses align with the displayed plan's phase.
+ */
+export function resolveScenePlotStatusSequence(clickedSeq: number | null, ownerSeq: number | null): number | null {
+	if (clickedSeq !== null && ownerSeq !== null) return Math.max(clickedSeq, ownerSeq);
+	return ownerSeq ?? clickedSeq;
+}
+
 /** Mirrors run-manager.ts:600-608 — this list IS previousActSummaries, newest act first. */
 export async function getStorySoFar(actLineId: string): Promise<StorySoFarEntry[]> {
 	const chain = await traceActLineChain(actLineId);

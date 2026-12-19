@@ -18,7 +18,7 @@ vi.mock('#lib/db/database.ts', () => ({
 	getDatabase: () => ({ select: vi.fn(async () => []), execute: vi.fn(async () => ({ rowsAffected: 0 })) }),
 }));
 
-import { resolveScenePlot, getStorySoFar, saveActShortSummary } from '#lib/features/context-manager.ts';
+import { resolveScenePlot, resolveScenePlotStatusSequence, getStorySoFar, saveActShortSummary } from '#lib/features/context-manager.ts';
 
 function msg(id: string, sceneNumber: number, scenePlot?: string): UIMessage {
 	return { id, role: 'assistant', content: '', sceneNumber, scenePlot };
@@ -71,6 +71,26 @@ describe('resolveScenePlot', () => {
 
 	it('returns null on an empty message list', () => {
 		expect(resolveScenePlot([], 1, 'phaseEvent', 1)).toBeNull();
+	});
+});
+
+describe('resolveScenePlotStatusSequence', () => {
+	it('picks the newer owner sequence when viewing an earlier scene in phaseEvent mode', () => {
+		expect(resolveScenePlotStatusSequence(1, 9)).toBe(9);
+	});
+
+	it('picks the clicked sequence when Plot Planner has not refreshed since the owner scene', () => {
+		expect(resolveScenePlotStatusSequence(9, 3)).toBe(9);
+	});
+
+	it('returns the matching sequence when clicked and owner coincide', () => {
+		expect(resolveScenePlotStatusSequence(5, 5)).toBe(5);
+	});
+
+	it('falls back to the non-null sequence or null when both are absent', () => {
+		expect(resolveScenePlotStatusSequence(null, 7)).toBe(7);
+		expect(resolveScenePlotStatusSequence(4, null)).toBe(4);
+		expect(resolveScenePlotStatusSequence(null, null)).toBeNull();
 	});
 });
 
