@@ -57,12 +57,17 @@ vi.mock('#lib/ai/pipeline/prompt-loader.ts', () => ({
 	}),
 }));
 
+const dbSpies = vi.hoisted(() => ({
+	getActPhase: vi.fn(async (_actLineId: string, _options?: { beforeSequence?: number }) => 'rising-action' as const),
+	getActPhaseBoundaries: vi.fn(async (_actLineId: string, _options?: { beforeSequence?: number }) => [
+		{ phase: 'introduction' as const, sceneNumber: 1 },
+		{ phase: 'rising-action' as const, sceneNumber: 6 },
+	]),
+}));
+
 vi.mock('#lib/db/act-lines.ts', () => ({
-	getActPhase: async () => 'rising-action',
-	getActPhaseBoundaries: async () => [
-		{ phase: 'introduction', sceneNumber: 1 },
-		{ phase: 'rising-action', sceneNumber: 6 },
-	],
+	getActPhase: dbSpies.getActPhase,
+	getActPhaseBoundaries: dbSpies.getActPhaseBoundaries,
 }));
 
 vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
@@ -85,9 +90,16 @@ vi.mock('#lib/localization/index.ts', async (importOriginal) => {
 
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
-import { runGameMasterRegeneration } from '#lib/ai/game-data-regenerator.ts';
+import { runGameMasterRegeneration, type GameMasterRegenerationInput } from '#lib/ai/game-data-regenerator.ts';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
-import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
+import { formatActPhaseBoundariesSection, gmPhaseTransitionSection } from '#lib/definitions/pipeline-sections.ts';
+import {
+	getLocalizedActPhase,
+	phaseEventEndingAlignmentLabel,
+	phaseEventNewPhasePlanHeader,
+	phaseEventOutcomeLabel,
+	phaseEventPhaseTransitionHeader,
+} from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { PipelineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
@@ -141,10 +153,13 @@ function makeContext(
 	};
 }
 
+type GmRegenerationOverrides = Pick<GameMasterRegenerationInput, 'messageSequence' | 'advancedToPhase' | 'newPhaseScenePlot'>;
+
 async function regenerateGm(
 	plotMode: 'guidance' | 'phaseEvent',
 	upcomingScenePlot?: string,
-	phaseEventStates?: ResolvedPhaseEventState[]
+	phaseEventStates?: ResolvedPhaseEventState[],
+	overrides?: GmRegenerationOverrides
 ): Promise<string> {
 	let prompt = '';
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
@@ -176,6 +191,7 @@ async function regenerateGm(
 		editorOutput: 'Edited scene text.',
 		context: makeContext(plotMode, upcomingScenePlot, phaseEventStates),
 		abortSignal: new AbortController().signal,
+		...overrides,
 	});
 
 	expect(result?.decisions).toEqual(['Hold the gate.']);
@@ -193,6 +209,8 @@ describe('game-data regeneration phase pacing', () => {
 		await loadLocaleStrings('en');
 		loadLocaleStringsSpy.mockClear();
 		executeStreamingPhaseMock.mockReset();
+		dbSpies.getActPhase.mockClear();
+		dbSpies.getActPhaseBoundaries.mockClear();
 	});
 
 	it('passes the same formatted pacing facts to the regenerated GM prompt', async () => {
@@ -297,5 +315,94 @@ describe('game-data regeneration phase pacing', () => {
 		expect(prompt).not.toContain('Secret ending alignment');
 		expect(prompt).not.toContain('Secret moon outcome');
 		expect(prompt).not.toContain('# Active Phase Events (Planned Reference)');
+	});
+
+	it('scopes phase and boundary lookups before the regenerated message sequence', async () => {
+		await regenerateGm('phaseEvent', undefined, undefined, { messageSequence: 14 });
+
+		expect(dbSpies.getActPhase).toHaveBeenCalledWith('line-1', { beforeSequence: 14 });
+		expect(dbSpies.getActPhaseBoundaries).toHaveBeenCalledWith('line-1', { beforeSequence: 14 });
+	});
+
+	it('queries tip phase context with no options when no message sequence is supplied', async () => {
+		await regenerateGm('phaseEvent');
+
+		expect(dbSpies.getActPhase).toHaveBeenCalledWith('line-1');
+		expect(dbSpies.getActPhaseBoundaries).toHaveBeenCalledWith('line-1');
+	});
+
+	it('invokes the GM-3 new-phase plan flow when advancing a phase with a parseable plan', async () => {
+		const outcome = 'New secret outcome';
+		const endingAlignment = 'Toward **Bad** if *Rosa* lies';
+		const secondOutcome = 'Second new secret outcome';
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Clocktower Gate',
+			'  - **Prerequisite:** The brass key',
+			'  - **Trigger:** Ascend the clocktower',
+			`  - **Outcome:** ${outcome}`,
+			`  - **Ending Alignment:** ${endingAlignment}`,
+			'',
+			'- **Event:** The Last Bell',
+			'  - **Trigger:** Ring the bell',
+			`  - **Outcome:** ${secondOutcome}`,
+		].join('\n');
+
+		const prompt = await regenerateGm('phaseEvent', undefined, undefined, {
+			advancedToPhase: 'climax',
+			newPhaseScenePlot: plan,
+		});
+
+		const nextPhaseLabel = getLocalizedActPhase('climax');
+		const boundaries = [...BOUNDARIES, { phase: 'climax' as const, sceneNumber: 21, isSeeded: false }];
+		const expectedPacing = resolvePhasePacing(parseActPlotPhaseBudgets(budgetedActPlot()), 'climax', boundaries, 21);
+		expect(expectedPacing).toMatchObject({ phase: 'climax', scenesInPhase: 0 });
+		const formattedPacing = formatPhasePacingSection(expectedPacing);
+		const formattedBoundaries = formatActPhaseBoundariesSection(boundaries).join('\n');
+
+		expect(prompt).toContain(`PHASE EVENT GM\n\n21\n${nextPhaseLabel}\n${formattedPacing}\n${formattedBoundaries}`);
+		expect(prompt).toContain(`# ${phaseEventNewPhasePlanHeader(nextPhaseLabel)}`);
+		expect(prompt).toContain('The Clocktower Gate');
+		expect(prompt).toContain('The Last Bell');
+		expect(prompt).not.toContain(outcome);
+		expect(prompt).not.toContain(endingAlignment);
+		expect(prompt).not.toContain(secondOutcome);
+		expect(prompt).not.toContain(`**${phaseEventOutcomeLabel()}:**`);
+		expect(prompt).not.toContain(`**${phaseEventEndingAlignmentLabel()}:**`);
+		expect(prompt).not.toContain(`# ${phaseEventPhaseTransitionHeader(21)}`);
+		expect(prompt).not.toMatch(/\{\{\w+\}\}/);
+		expect(prompt).toContain(budgetedActPlot());
+	});
+
+	it.each([
+		['missing', undefined],
+		[
+			'unredacted',
+			[
+				'# Phase Events',
+				'',
+				'## Standalone Events',
+				'',
+				'- **Event:** Leaky Event',
+				'  - **Trigger:** Do the thing',
+				'  - **Unrecognized Secret Field:** Leak-secret-value',
+			].join('\n'),
+		],
+	])('falls back to the Phase Transition notice when the new-phase plot is %s', async (_label, newPhaseScenePlot) => {
+		const prompt = await regenerateGm('phaseEvent', undefined, undefined, {
+			advancedToPhase: 'climax',
+			...(newPhaseScenePlot !== undefined ? { newPhaseScenePlot } : {}),
+		});
+
+		const nextPhaseLabel = getLocalizedActPhase('climax');
+		expect(prompt).toContain(gmPhaseTransitionSection(21, 'rising-action', 'climax'));
+		expect(prompt).toContain(`# ${phaseEventPhaseTransitionHeader(21)}`);
+		expect(prompt).not.toContain(`# ${phaseEventNewPhasePlanHeader(nextPhaseLabel)}`);
+		expect(prompt).not.toContain('Leaky Event');
+		expect(prompt).not.toContain('Leak-secret-value');
+		expect(prompt).toContain(`PHASE EVENT GM\n\n21\n${nextPhaseLabel}`);
 	});
 });

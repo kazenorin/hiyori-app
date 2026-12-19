@@ -1,4 +1,4 @@
-import type { GameDataFields, PhaseName } from './narrative-types';
+import type { ActPhase, GameDataFields, PhaseName } from './narrative-types';
 import type { Story } from '#lib/db/stories.ts';
 import { getActPhase, getActPhaseBoundaries, type ActLineMeta } from '#lib/db/act-lines.ts';
 import { getDefaultPlotMode } from '#lib/stores/settings.svelte.ts';
@@ -23,6 +23,9 @@ export interface GameMasterRegenerationInput {
 	/** Caller-assembled Tiers 0–2 prefix (rich for the chat flow, reduced for fork enrichment). */
 	context: PipelineContext;
 	abortSignal: AbortSignal;
+	messageSequence?: number;
+	advancedToPhase?: ActPhase;
+	newPhaseScenePlot?: string;
 }
 
 /**
@@ -36,7 +39,18 @@ export interface GameMasterRegenerationInput {
  * unusable game data.
  */
 export async function runGameMasterRegeneration(params: GameMasterRegenerationInput): Promise<GameDataFields | null> {
-	const { story, actLine, actNumber, sceneNumber, editorOutput, context, abortSignal } = params;
+	const {
+		story,
+		actLine,
+		actNumber,
+		sceneNumber,
+		editorOutput,
+		context,
+		abortSignal,
+		messageSequence,
+		advancedToPhase,
+		newPhaseScenePlot,
+	} = params;
 	const providerConfigs = buildPipelineProviderConfigs();
 	if (!providerConfigs.gameMaster?.model) {
 		await log.warn('regenerate-metadata', 'No GM provider configured, skipping game data regeneration');
@@ -45,8 +59,9 @@ export async function runGameMasterRegeneration(params: GameMasterRegenerationIn
 
 	const plotMode = actLine.plotMode ?? getDefaultPlotMode();
 	await loadLocaleStrings(story.locale || 'en', story.id, story.name);
-	const currentActPhase = await getActPhase(actLine.id);
-	const actPhaseBoundaries = await getActPhaseBoundaries(actLine.id);
+	const phaseOptions = messageSequence !== undefined ? { beforeSequence: messageSequence } : undefined;
+	const currentActPhase = phaseOptions ? await getActPhase(actLine.id, phaseOptions) : await getActPhase(actLine.id);
+	const actPhaseBoundaries = phaseOptions ? await getActPhaseBoundaries(actLine.id, phaseOptions) : await getActPhaseBoundaries(actLine.id);
 	const phasePacing =
 		plotMode === 'phaseEvent'
 			? resolvePhasePacing(parseActPlotPhaseBudgets(context.actPlot), currentActPhase, actPhaseBoundaries, sceneNumber)
@@ -88,7 +103,11 @@ export async function runGameMasterRegeneration(params: GameMasterRegenerationIn
 	);
 
 	const trackPhase: TrackPhase = (_phaseName, result) => result.state;
-	let state: PipelineState = { editorOutput };
+	let state: PipelineState = {
+		editorOutput,
+		...(advancedToPhase ? { advancedToPhase } : {}),
+		...(advancedToPhase && newPhaseScenePlot ? { scenePlot: newPhaseScenePlot } : {}),
+	};
 	const gmResult = await executeGmPhase(ctx, state);
 	state = await trackPhase('GAME_MASTER', gmResult, providerConfigs.gameMaster?.model);
 	state = await runGmTemplateFitter(ctx, state, trackPhase);

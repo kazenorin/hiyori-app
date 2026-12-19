@@ -20,8 +20,8 @@ vi.mock('#lib/db/database.ts', () => ({
 
 import { resolveScenePlot, resolveScenePlotStatusSequence, getStorySoFar, saveActShortSummary } from '#lib/features/context-manager.ts';
 
-function msg(id: string, sceneNumber: number, scenePlot?: string): UIMessage {
-	return { id, role: 'assistant', content: '', sceneNumber, scenePlot };
+function msg(id: string, sceneNumber: number, scenePlot?: string, sequence?: number): UIMessage {
+	return { id, role: 'assistant', content: '', sceneNumber, scenePlot, ...(sequence !== undefined ? { sequence } : {}) };
 }
 
 beforeEach(() => {
@@ -71,6 +71,34 @@ describe('resolveScenePlot', () => {
 
 	it('returns null on an empty message list', () => {
 		expect(resolveScenePlot([], 1, 'phaseEvent', 1)).toBeNull();
+	});
+
+	it('phaseEvent mode with minSequence hides retired previous-phase plans', () => {
+		const messagesWithSequences = [msg('m_old', 1, 'Old phase plan', 2), msg('m_new', 4, 'New phase plan', 12)];
+		expect(resolveScenePlot(messagesWithSequences, 1, 'phaseEvent', 4, { minSequence: 10 })).toEqual({
+			messageId: 'm_new',
+			scenePlot: 'New phase plan',
+			ownerSceneNumber: 4,
+			editable: true,
+		});
+	});
+
+	it('phaseEvent mode with minSequence keeps current-phase plans at the boundary sequence', () => {
+		const messagesWithSequences = [msg('m_old', 1, 'Old phase plan', 2), msg('m_new', 5, 'New phase plan', 5)];
+		expect(resolveScenePlot(messagesWithSequences, 2, 'phaseEvent', 5, { minSequence: 5 })?.messageId).toBe('m_new');
+	});
+
+	it('phaseEvent mode with minSequence returns null when every plot predates the phase boundary', () => {
+		const messagesWithSequences = [msg('m_old', 1, 'Old phase plan', 2)];
+		expect(resolveScenePlot(messagesWithSequences, 1, 'phaseEvent', 1, { minSequence: 10 })).toBeNull();
+	});
+
+	it('guidance mode ignores minSequence', () => {
+		const guidanceMessages = [msg('m1', 1, 'Scene one plan', 1), msg('m3', 3, 'Scene three plan', 9)];
+		expect(resolveScenePlot(guidanceMessages, 3, 'guidance', 3, { minSequence: 10 })).toMatchObject({
+			messageId: 'm3',
+			scenePlot: 'Scene three plan',
+		});
 	});
 });
 

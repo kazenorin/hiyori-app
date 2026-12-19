@@ -24,9 +24,10 @@ export function resolveScenePlot(
 	messages: UIMessage[],
 	clickedSceneNumber: number,
 	plotMode: PlotMode,
-	lastSceneNumber: number | null
+	lastSceneNumber: number | null,
+	options?: { minSequence?: number }
 ): ScenePlotContext | null {
-	const owner = findScenePlotMessage(messages, clickedSceneNumber, plotMode);
+	const owner = findScenePlotMessage(messages, clickedSceneNumber, plotMode, options);
 	if (!owner?.scenePlot) return null;
 	return {
 		messageId: owner.id,

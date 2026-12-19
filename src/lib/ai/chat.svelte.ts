@@ -20,7 +20,7 @@ import {
 	updatePersistentMessageMetadata,
 } from './chat/persistence';
 import { updateMessageFields } from '#lib/db/messages.ts';
-import type { GameDataFields, NarrativeVariables, PhaseName } from './narrative-types';
+import type { ActPhase, GameDataFields, NarrativeVariables, PhaseName } from './narrative-types';
 import { emptyVariables } from './narrative-types';
 import type { UIMessage } from './chat/types';
 import { generateFullSummary, type SummarizerInput, type SummarizerPrompts } from './pipeline/summarizer';
@@ -557,21 +557,28 @@ async function regenerateGameData(
 	// Everything before the message being regenerated: scenes 1..N-1 plus the player turn
 	// that triggered it, matching what a live GM run folds into its shared prefix.
 	const priorMessages = msgs.slice(0, assistantIdx);
-	const previousScenePlot = _getScenePlotForScene(priorMessages, completedScenes, plotMode);
+	const seq = await dbActLines.getMessageSequence(actLine.id, assistantMsg.id);
+	let phaseEventStates: ResolvedPhaseEventState[] | undefined;
+	let previousScenePlot: string | undefined;
+	let advancedToPhase: ActPhase | null = null;
+	if (plotMode === 'phaseEvent' && seq !== null) {
+		const [minPlotSequence, transitions, transitionPhase] = await Promise.all([
+			dbActLines.getLatestPhaseTransitionSequence(actLine.id, { beforeSequence: seq }),
+			getPhaseEventTransitionsForCurrentPhase(actLine.id, { upToSequence: seq }),
+			dbActLines.getPhaseTransitionAtSequence(actLine.id, seq),
+		]);
+		previousScenePlot = _getScenePlotForScene(priorMessages, completedScenes, plotMode, { minSequence: minPlotSequence });
+		advancedToPhase = transitionPhase;
+		const reduced = reducePhaseEventTransitions(transitions);
+		if (reduced.length > 0) phaseEventStates = reduced;
+	} else {
+		previousScenePlot = _getScenePlotForScene(priorMessages, completedScenes, plotMode);
+	}
 
 	// Rebuild the shared-prefix context so the GM sees the same Tiers 0–2 a live run would.
 	// Character profiles and prior-act summaries are not fetched for a one-off regeneration.
 	const worldContent = await ensureWorldFile(story.id, story.name, abortController.signal);
 	const actPlot = await ensureActPlot({ story, actLine, worldContent, abortSignal: abortController.signal });
-	let phaseEventStates: ResolvedPhaseEventState[] | undefined;
-	if (plotMode === 'phaseEvent') {
-		const seq = await dbActLines.getMessageSequence(actLine.id, assistantMsg.id);
-		if (seq !== null) {
-			const transitions = await getPhaseEventTransitionsForCurrentPhase(actLine.id, { upToSequence: seq });
-			const reduced = reducePhaseEventTransitions(transitions);
-			if (reduced.length > 0) phaseEventStates = reduced;
-		}
-	}
 	const context: PipelineContext = {
 		worldContent,
 		actPlot,
@@ -593,6 +600,13 @@ async function regenerateGameData(
 		editorOutput: assistantMsg.content,
 		context,
 		abortSignal: abortController.signal,
+		...(seq !== null ? { messageSequence: seq } : {}),
+		...(advancedToPhase
+			? {
+					advancedToPhase,
+					...(assistantMsg.scenePlot ? { newPhaseScenePlot: assistantMsg.scenePlot } : {}),
+				}
+			: {}),
 	});
 
 	if (gameData) {

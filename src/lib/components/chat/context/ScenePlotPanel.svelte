@@ -6,14 +6,19 @@
 	import { getIsBusy, getMessages, updateMessageInState } from '#lib/ai/chat.svelte.ts';
 	import { getActiveActLine, getActiveActLineId } from '#lib/stores/stories.svelte.ts';
 	import { getDefaultPlotMode, isPlotPlannerEnabled } from '#lib/stores/settings.svelte.ts';
-	import { getLastSceneNumber, getMessageSequence } from '#lib/db/act-lines.ts';
+	import { getLastSceneNumber, getLatestPhaseTransitionSequence, getMessageSequence } from '#lib/db/act-lines.ts';
 	import { getPhaseEventTransitionsForCurrentPhase } from '#lib/db/phase-event-statuses.ts';
 	import { updateMessageFields } from '#lib/db/messages.ts';
 	import { resolveScenePlot, resolveScenePlotStatusSequence } from '#lib/features/context-manager.ts';
 	import { findScenePlotMessage } from '#lib/ai/chat/message-queries.ts';
 	import { stripLegacyScenePlotEstimate } from '#lib/ai/scene-plot-legacy-estimate.ts';
 	import { segmentPhaseEventsForDisplay } from '#lib/ai/phase-event-parser.ts';
-	import { reconcilePhaseEventStates, reducePhaseEventTransitions, type ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
+	import {
+		reconcilePhaseEventStates,
+		reducePhaseEventTransitions,
+		type PhaseEventTransition,
+		type ResolvedPhaseEventState,
+	} from '#lib/ai/phase-event-status.ts';
 	import { phaseEventEventLabel } from '#lib/definitions/pipeline-prompts.ts';
 
 	interface Props {
@@ -33,6 +38,8 @@
 	const isBusy = $derived(getIsBusy());
 
 	let lastSceneNumber = $state<number | null>(null);
+	let latestPhaseTransitionSeq = $state<number>(0);
+	let ownerSeqForPanel = $state<number | null>(null);
 	let phaseEventStates = $state<ResolvedPhaseEventState[]>([]);
 	let loaded = $state(false);
 	let loadError = $state(false);
@@ -58,6 +65,8 @@
 			loadedScope = scope;
 			loaded = false;
 			editing = false;
+			latestPhaseTransitionSeq = 0;
+			ownerSeqForPanel = null;
 			phaseEventStates = [];
 		}
 		loadError = false;
@@ -73,20 +82,30 @@
 		generation: number
 	): Promise<void> {
 		try {
-			const [latestScene, clickedSeq, ownerSeq] = await Promise.all([
+			const [latestScene, tipTransitionSeq, clickedSeq, fetchedOwnerSeq] = await Promise.all([
 				getLastSceneNumber(actLineId),
+				mode === 'phaseEvent' ? getLatestPhaseTransitionSequence(actLineId) : Promise.resolve(0),
 				mode === 'phaseEvent' ? getMessageSequence(actLineId, targetMessageId) : Promise.resolve(null),
 				mode === 'phaseEvent' && ownerMessageId && ownerMessageId !== targetMessageId
 					? getMessageSequence(actLineId, ownerMessageId)
 					: Promise.resolve(null),
 			]);
-			const targetSeq = resolveScenePlotStatusSequence(clickedSeq, ownerSeq);
-			const transitions =
-				mode === 'phaseEvent' && targetSeq !== null
-					? await getPhaseEventTransitionsForCurrentPhase(actLineId, { upToSequence: targetSeq })
-					: [];
+			const resolvedOwnerSeq = ownerMessageId === targetMessageId ? clickedSeq : fetchedOwnerSeq;
+			const isRetired = resolvedOwnerSeq !== null && resolvedOwnerSeq < tipTransitionSeq;
+			let transitions: PhaseEventTransition[] = [];
+			if (mode === 'phaseEvent' && resolvedOwnerSeq !== null && !isRetired) {
+				const targetSeq = resolveScenePlotStatusSequence(clickedSeq, resolvedOwnerSeq);
+				if (targetSeq !== null) {
+					transitions = await getPhaseEventTransitionsForCurrentPhase(actLineId, {
+						upToSequence: targetSeq,
+						phaseBoundaryAtOrBefore: resolvedOwnerSeq,
+					});
+				}
+			}
 			if (generation !== loadGeneration) return;
 			lastSceneNumber = latestScene;
+			latestPhaseTransitionSeq = tipTransitionSeq;
+			ownerSeqForPanel = resolvedOwnerSeq;
 			phaseEventStates = reducePhaseEventTransitions(transitions);
 		} catch (err) {
 			if (generation !== loadGeneration) return;
@@ -97,9 +116,17 @@
 		}
 	}
 
-	const plot = $derived(
-		clicked && loaded && !loadError ? resolveScenePlot(getMessages(), clicked.sceneNumber, plotMode, lastSceneNumber) : null
-	);
+	const plot = $derived.by(() => {
+		if (!clicked || !loaded || loadError) return null;
+		if (plotMode === 'phaseEvent' && ownerSeqForPanel !== null && ownerSeqForPanel < latestPhaseTransitionSeq) return null;
+		return resolveScenePlot(
+			getMessages(),
+			clicked.sceneNumber,
+			plotMode,
+			lastSceneNumber,
+			plotMode === 'phaseEvent' ? { minSequence: latestPhaseTransitionSeq } : undefined
+		);
+	});
 	const scenePlot = $derived(plot ? stripLegacyScenePlotEstimate(plot.scenePlot) : '');
 	const segmented = $derived(plotMode === 'phaseEvent' && !editing && scenePlot ? segmentPhaseEventsForDisplay(scenePlot) : null);
 	const hasParsedEvents = $derived((segmented?.events.length ?? 0) > 0);
