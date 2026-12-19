@@ -26,6 +26,11 @@
 	// Resolve the same way run-manager.ts:595 does, or the panel would disagree with the pipeline.
 	const plotMode = $derived(getActiveActLine()?.plotMode ?? getDefaultPlotMode());
 	const plannerEnabled = $derived(isPlotPlannerEnabled());
+	const messageCount = $derived(getMessages().length);
+	const ownerMessageId = $derived(
+		plotMode === 'phaseEvent' && clicked ? (findScenePlotMessage(getMessages(), clicked.sceneNumber, plotMode)?.id ?? null) : null
+	);
+	const isBusy = $derived(getIsBusy());
 
 	let lastSceneNumber = $state<number | null>(null);
 	let phaseEventStates = $state<ResolvedPhaseEventState[]>([]);
@@ -35,25 +40,29 @@
 	let draft = $state('');
 	let saving = $state(false);
 	let loadGeneration = 0;
+	let loadedScope = '';
 
 	$effect(() => {
 		const actLineId = getActiveActLineId();
 		const targetMessageId = messageId;
 		const mode = plotMode;
-		const msgs = getMessages();
-		// Reload when the message set changes: a run completing while the dialog is open advances
-		// the latest scene, and a stale value would mark a non-latest plot editable.
-		void msgs.length;
-		const clickedMsg = msgs.find((m) => m.id === targetMessageId);
-		const ownerMessageId =
-			mode === 'phaseEvent' && clickedMsg ? (findScenePlotMessage(msgs, clickedMsg.sceneNumber, mode)?.id ?? null) : null;
+		const ownerId = ownerMessageId;
+		// Track primitive triggers rather than reading `getMessages()` directly here: streaming
+		// mutates `messages[idx]` on every chunk, which would otherwise re-run this effect and
+		// flash the loading state continuously.
+		void messageCount;
+		void isBusy;
 		const generation = ++loadGeneration;
-		loaded = false;
+		const scope = `${actLineId ?? ''}:${targetMessageId}:${mode}`;
+		if (scope !== loadedScope) {
+			loadedScope = scope;
+			loaded = false;
+			editing = false;
+			phaseEventStates = [];
+		}
 		loadError = false;
-		editing = false;
-		phaseEventStates = [];
 		if (actLineId === null) return;
-		void loadPanelData(actLineId, targetMessageId, ownerMessageId, mode, generation);
+		void loadPanelData(actLineId, targetMessageId, ownerId, mode, generation);
 	});
 
 	async function loadPanelData(
