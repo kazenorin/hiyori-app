@@ -2,14 +2,13 @@ import { ls } from '#lib/localization/index.ts';
 import type { ToolSet } from 'ai';
 import { tool } from 'ai';
 import { z } from 'zod';
-import { recordActPhaseTransition } from '#lib/db/act-lines.ts';
 import { ACT_PHASE_ORDER, type ActPhase } from '#lib/ai/narrative-types.ts';
 import { getNextActPhase } from '#lib/ai/narrative-types.ts';
 import type { PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
 import { actWithNumberLabel } from '#lib/definitions/common-labels.ts';
 import { settings } from '#lib/stores/settings.svelte.ts';
-import type { ActLineContext, AssistantContext } from '#lib/ai/pipeline/types.ts';
+import type { ActLineContext } from '#lib/ai/pipeline/types.ts';
 import { log } from './utils';
 
 const ADVANCE_TOOL_REFERENCE_FACTOR = 0.5;
@@ -46,6 +45,26 @@ function getGatingSchema(actNumber: number) {
 
 // Derived automatically from Zod to ensure single source of truth
 export type GatingMetrics = z.infer<ReturnType<typeof getGatingSchema>>;
+
+/** Run-scoped holder for a validated phase advance, committed when the run finalizes. */
+export interface PhaseAdvanceTracker {
+	getAdvancedToPhase(): ActPhase | undefined;
+	recordAdvance(phase: ActPhase): void;
+	reset(): void;
+}
+
+export function createPhaseAdvanceTracker(): PhaseAdvanceTracker {
+	let advancedToPhase: ActPhase | undefined;
+	return {
+		getAdvancedToPhase: () => advancedToPhase,
+		recordAdvance: (phase: ActPhase) => {
+			advancedToPhase = phase;
+		},
+		reset: () => {
+			advancedToPhase = undefined;
+		},
+	};
+}
 
 /**
  * Creates the dynamic schema depending on whether gating evaluation metrics are enabled.
@@ -102,9 +121,7 @@ async function passesGating(
 /**
  * Factory function creating the `advance-phase` tool bound to a specific ActLine context.
  */
-export function createAdvancePhaseTool(actLine: ActLineContext, assistant: AssistantContext) {
-	let hasAdvancedPhase = false;
-	const actLineId = actLine.id;
+export function createAdvancePhaseTool(actLine: ActLineContext, tracker: PhaseAdvanceTracker) {
 	const currentPhase = actLine.currentActPhase;
 	const actNumber = actLine.actNumber;
 	const milestoneThreshold = settings.phaseAdvancementThreshold;
@@ -125,7 +142,7 @@ export function createAdvancePhaseTool(actLine: ActLineContext, assistant: Assis
 		inputSchema,
 		execute: async (input): Promise<{ result: string }> => {
 			// Guard 1: Prevent duplicate phase transitions within a single turn execution
-			if (hasAdvancedPhase) {
+			if (tracker.getAdvancedToPhase() !== undefined) {
 				await log('advance-phase triggered: already advanced');
 				return { result: ls('tools.advancePhase.messages.alreadyAdvanced') };
 			}
@@ -171,9 +188,8 @@ export function createAdvancePhaseTool(actLine: ActLineContext, assistant: Assis
 			}
 
 			// Transition state commit
-			await recordActPhaseTransition(actLineId, assistant, nextPhase);
+			tracker.recordAdvance(nextPhase);
 			await log(`advance-phase triggered: advancing to ${nextPhase}`);
-			hasAdvancedPhase = true;
 
 			return {
 				result: ls('tools.advancePhase.messages.success', {
@@ -211,8 +227,8 @@ export function allowAdvancePhaseTools(plotMode: string, actPhase: ActPhase | nu
 	return scenesInPhase >= threshold;
 }
 
-export function buildAdvancePhaseTools(actLine: ActLineContext, assistant: AssistantContext): ToolSet {
+export function buildAdvancePhaseTools(actLine: ActLineContext, tracker: PhaseAdvanceTracker): ToolSet {
 	return {
-		'advance-phase': createAdvancePhaseTool(actLine, assistant),
+		'advance-phase': createAdvancePhaseTool(actLine, tracker),
 	};
 }

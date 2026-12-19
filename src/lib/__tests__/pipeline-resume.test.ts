@@ -303,6 +303,73 @@ describe('runGamePhases resume gates', () => {
 		expect(result.scenePlot).toBe('next plot');
 	});
 
+	it('forces Plot Planner before GM sequentially on a phase-advance turn even when the re-evaluation frequency has not elapsed', async () => {
+		const order: string[] = [];
+		const gmBaseStates: PipelineState[] = [];
+		executeStreamingPhaseMock.mockImplementation(async (params, state) => {
+			order.push(params.phaseName);
+			if (params.phaseName === 'GAME_MASTER') gmBaseStates.push(state);
+			const patch: Partial<PipelineState> =
+				params.phaseName === 'GAME_MASTER' ? { gameMasterOutput: 'gm' } : { scenePlot: 'new phase plan' };
+			return {
+				state: { ...state, ...patch },
+				streamState: { content: '', reasoning: null, variables: null },
+				metadata: makeMetadata(),
+			};
+		});
+		const { trackPhase, tracked } = makeTrackPhase();
+		flags.reevalFrequency = 5;
+		const ctx = makeCtx({ plotMode: 'phaseEvent', lastPlotGeneration: 2 }, 2);
+		const state: PipelineState = { advancedToPhase: 'climax' };
+
+		const result = await runGamePhases(ctx, state, trackPhase);
+
+		expect(order).toEqual(['PLOT_PLANNER', 'GAME_MASTER']);
+		expect(tracked).toEqual(['PLOT_PLANNER', 'GAME_MASTER']);
+		expect(gmBaseStates[0]?.scenePlot).toBe('new phase plan');
+		expect(result.scenePlot).toBe('new phase plan');
+		expect(result.gameMasterOutput).toBe('gm');
+	});
+
+	it('keeps GM and Plot Planner concurrent on non-advance turns', async () => {
+		let releaseGm!: () => void;
+		let releasePlot!: () => void;
+		const gmGate = new Promise<void>((resolve) => (releaseGm = resolve));
+		const plotGate = new Promise<void>((resolve) => (releasePlot = resolve));
+		const started: string[] = [];
+		executeStreamingPhaseMock.mockImplementation(async (params, state) => {
+			started.push(params.phaseName);
+			if (params.phaseName === 'GAME_MASTER') {
+				await gmGate;
+				return {
+					state: { ...state, gameMasterOutput: 'gm' },
+					streamState: { content: '', reasoning: null, variables: null },
+					metadata: makeMetadata(),
+				};
+			}
+			await plotGate;
+			return {
+				state: { ...state, scenePlot: 'plot' },
+				streamState: { content: '', reasoning: null, variables: null },
+				metadata: makeMetadata(),
+			};
+		});
+		const { trackPhase } = makeTrackPhase();
+		flags.reevalFrequency = 5;
+		const ctx = makeCtx({ plotMode: 'phaseEvent', lastPlotGeneration: null }, 2);
+
+		const runPromise = runGamePhases(ctx, {}, trackPhase);
+		await new Promise((resolve) => setTimeout(resolve, 10));
+		const startedBeforeRelease = [...started].sort();
+		releaseGm();
+		releasePlot();
+		const result = await runPromise;
+
+		expect(startedBeforeRelease).toEqual(['GAME_MASTER', 'PLOT_PLANNER']);
+		expect(result.gameMasterOutput).toBe('gm');
+		expect(result.scenePlot).toBe('plot');
+	});
+
 	it('keeps the completed concurrent phase cached when its sibling fails', async () => {
 		executeStreamingPhaseMock.mockImplementation(async (params) => {
 			if (params.phaseName === 'GAME_MASTER') throw new Error('gm provider down');

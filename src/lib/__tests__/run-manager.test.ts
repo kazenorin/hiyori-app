@@ -34,14 +34,17 @@ vi.mock('#lib/db/act-lines.ts', () => ({
 	getStoryForActLine: vi.fn(async () => ({ id: 'story-1', name: 'Story', locale: 'en', createdAt: 0, updatedAt: 0 })),
 	getActLine: vi.fn(async () => ({ id: 'line-1', actId: 'act-1', name: 'Main', isMainLine: true, createdAt: 0, plotMode: 'guidance' })),
 	getLastSceneNumber: vi.fn(async () => 0),
+	getMessageSequence: vi.fn(async () => null),
 	getNextSequence: vi.fn(async () => 1),
 	getActNumberForActLine: vi.fn(async () => 1),
 	getActPhase: vi.fn(async () => null),
 	getActPhaseBoundaries: vi.fn(async () => []),
 	getLastPlotGeneration: vi.fn(async () => null),
+	getLatestPhaseTransitionSequence: vi.fn(async () => 0),
 	isActLineEnded: vi.fn(async () => false),
 	deleteEventsForMessage: vi.fn(async () => {}),
 	recordPlotGeneration: vi.fn(async () => {}),
+	recordActPhaseTransition: vi.fn(async () => {}),
 	recordEpilogueWritten: vi.fn(async () => {}),
 	getEndingType: vi.fn(async () => null),
 	hasEventForMessage: vi.fn(async () => false),
@@ -86,6 +89,7 @@ import {
 	abortRun,
 	draftMessageFromRecord,
 	getActiveSession,
+	resumeInterruptedRun,
 	resumedSessionMessage,
 	startMainRun,
 	subscribeRuns,
@@ -93,14 +97,16 @@ import {
 	type RunEvent,
 } from '#lib/ai/chat/run-manager.ts';
 import { runPipeline } from '#lib/ai/pipeline/index.ts';
-import { persistMessage, updatePersistentMessageMetadata } from '#lib/ai/chat/persistence.ts';
+import { loadActLineMessagesFromDB, persistMessage, updatePersistentMessageMetadata } from '#lib/ai/chat/persistence.ts';
 import { fileLog } from '#lib/logging/logger.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
+import * as dbPipelineRuns from '#lib/db/pipeline-runs.ts';
 import type { PipelineRunRecord } from '#lib/db/pipeline-runs.ts';
 import type { PipelineCallbacks } from '#lib/ai/pipeline/types.ts';
 import type { GameDataFields, NarrativeVariables, PhaseName } from '#lib/ai/narrative-types.ts';
+import type { UIMessage } from '#lib/ai/chat/types.ts';
 
 const vars = (over: Partial<NarrativeVariables>): NarrativeVariables => ({
 	sceneTitle: null,
@@ -119,18 +125,26 @@ const gameData = (over: Partial<GameDataFields>): GameDataFields => ({
 	...over,
 });
 
-function makeRecord(state: PipelineRunRecord['state'], completedScenes = 2): PipelineRunRecord {
+function makeRecord(
+	state: PipelineRunRecord['state'],
+	completedScenes = 2,
+	phaseMetadata: PipelineRunRecord['phaseMetadata'] = []
+): PipelineRunRecord {
 	return {
 		messageId: 'msg-1',
 		actLineId: 'line-1',
 		storyId: 'story-1',
 		kind: 'main',
 		state,
-		phaseMetadata: [],
+		phaseMetadata,
 		inputSnapshot: { directorNotes: '', completedScenes },
 		createdAt: 0,
 		updatedAt: 0,
 	};
+}
+
+function phaseEntry(phaseName: string): PipelineRunRecord['phaseMetadata'][number] {
+	return { phaseName, model: 'm', finishReason: 'stop', inputTokens: 0, outputTokens: 0, totalTokens: 0, durationMs: 0 };
 }
 
 describe('draftMessageFromRecord', () => {
@@ -266,6 +280,31 @@ describe('resumedSessionMessage', () => {
 		expect(message.content).toBe('');
 		expect(message.phases).toEqual([]);
 		expect(message.variables).toBeUndefined();
+	});
+});
+
+describe('cached-session scenePlot preservation and sequence', () => {
+	it('preserves scenePlot only when PLOT_PLANNER is present in phaseMetadata', () => {
+		const state = { writerOutput: 'rough', scenePlot: 'new phase plan' };
+		const withPlotPlanner = makeRecord(state, 2, [phaseEntry('PLOT_PLANNER')]);
+		const withoutPlotPlanner = makeRecord(state, 2, [phaseEntry('WRITER'), phaseEntry('GAME_MASTER')]);
+
+		expect(draftMessageFromRecord(withPlotPlanner).scenePlot).toBe('new phase plan');
+		expect(draftMessageFromRecord(withoutPlotPlanner).scenePlot).toBeUndefined();
+		expect(resumedSessionMessage(withPlotPlanner).scenePlot).toBe('new phase plan');
+		expect(resumedSessionMessage(withoutPlotPlanner).scenePlot).toBeUndefined();
+	});
+
+	it('omits an empty carried-forward scenePlot even when PLOT_PLANNER metadata exists', () => {
+		const record = makeRecord({ writerOutput: 'rough', scenePlot: '' }, 2, [phaseEntry('PLOT_PLANNER')]);
+		expect(draftMessageFromRecord(record).scenePlot).toBeUndefined();
+		expect(resumedSessionMessage(record).scenePlot).toBeUndefined();
+	});
+
+	it('populates sequence on resumed messages while keeping the draft signature compatible', () => {
+		const resumed = resumedSessionMessage(makeRecord({}), 7);
+		expect(resumed.sequence).toBe(7);
+		expect(draftMessageFromRecord(makeRecord({})).sequence).toBeUndefined();
 	});
 });
 
@@ -722,5 +761,146 @@ describe('background session reachability', () => {
 
 		expect(dbPhaseEventStatuses.hasPhaseEventStatusesForMessage).toHaveBeenCalledWith('line-1', expect.any(String));
 		expect(dbPhaseEventStatuses.recordPhaseEventStatuses).not.toHaveBeenCalled();
+	});
+});
+
+describe('run-manager phase-advance scoping and commit', () => {
+	beforeEach(() => {
+		settingsMock.reviewerEnabled = false;
+		vi.mocked(dbActLines.recordActPhaseTransition).mockClear();
+		vi.mocked(dbActLines.hasEventForMessage).mockClear();
+		vi.mocked(dbActLines.getLatestPhaseTransitionSequence).mockClear();
+		vi.mocked(dbActLines.getActPhase).mockClear();
+		vi.mocked(dbActLines.getActPhaseBoundaries).mockClear();
+		vi.mocked(dbActLines.getLastPlotGeneration).mockClear();
+		vi.mocked(persistMessage).mockClear();
+	});
+
+	async function runAndSettle(action: () => Promise<unknown>): Promise<void> {
+		let resolveSettled!: () => void;
+		const settled = new Promise<void>((resolve) => (resolveSettled = resolve));
+		const off = subscribeRuns((event) => {
+			if (event.type === 'settled') resolveSettled();
+		});
+		try {
+			await action();
+			await settled;
+		} finally {
+			off();
+		}
+	}
+
+	it('scopes act-line phase queries and scene plot lookup before the assistant sequence', async () => {
+		vi.mocked(dbActLines.getActLine).mockResolvedValueOnce({
+			id: 'line-1',
+			actId: 'act-1',
+			name: 'Main',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode: 'phaseEvent',
+		});
+		vi.mocked(dbActLines.getNextSequence).mockResolvedValueOnce(9);
+		vi.mocked(dbActLines.getLastSceneNumber).mockResolvedValueOnce(4);
+		vi.mocked(dbActLines.getLatestPhaseTransitionSequence).mockResolvedValueOnce(7);
+		vi.mocked(loadActLineMessagesFromDB).mockResolvedValueOnce([
+			{ id: 'm-old', sequence: 5, role: 'assistant', content: 'old', sceneNumber: 3, scenePlot: 'retired old phase plan' },
+			{ id: 'm-new', sequence: 7, role: 'assistant', content: 'new', sceneNumber: 4, scenePlot: 'current phase plan' },
+			{ id: 'user-1', sequence: 8, role: 'user', content: 'go', sceneNumber: 4 },
+		]);
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go' }));
+
+		expect(dbActLines.getActPhase).toHaveBeenCalledWith('line-1', { beforeSequence: 9 });
+		expect(dbActLines.getActPhaseBoundaries).toHaveBeenCalledWith('line-1', { beforeSequence: 9 });
+		expect(dbActLines.getLastPlotGeneration).toHaveBeenCalledWith('line-1', { beforeSequence: 9 });
+		expect(dbActLines.getLatestPhaseTransitionSequence).toHaveBeenCalledWith('line-1', { beforeSequence: 9 });
+		expect(capturedInput?.previousScenePlot).toBe('current phase plan');
+		expect(capturedInput?.context.upcomingScenePlot).toBe('current phase plan');
+	});
+
+	it('omits a retired old-phase scenePlot when no plot exists at or after the latest phase transition', async () => {
+		vi.mocked(dbActLines.getActLine).mockResolvedValueOnce({
+			id: 'line-1',
+			actId: 'act-1',
+			name: 'Main',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode: 'phaseEvent',
+		});
+		vi.mocked(dbActLines.getNextSequence).mockResolvedValueOnce(9);
+		vi.mocked(dbActLines.getLastSceneNumber).mockResolvedValueOnce(4);
+		vi.mocked(dbActLines.getLatestPhaseTransitionSequence).mockResolvedValueOnce(8);
+		vi.mocked(loadActLineMessagesFromDB).mockResolvedValueOnce([
+			{ id: 'm-old', sequence: 5, role: 'assistant', content: 'old', sceneNumber: 3, scenePlot: 'retired old phase plan' },
+			{ id: 'm-new', sequence: 7, role: 'assistant', content: 'new', sceneNumber: 4 },
+		]);
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go' }));
+
+		expect(capturedInput?.previousScenePlot).toBeUndefined();
+		expect(capturedInput?.context.upcomingScenePlot).toBeUndefined();
+	});
+
+	it('commits advancedToPhase on finalize and populates the new assistant message sequence', async () => {
+		vi.mocked(dbActLines.hasEventForMessage).mockResolvedValue(false);
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			const cb = input.execution.callbacks;
+			cb.onPhaseStart('EDITOR');
+			cb.onPhaseComplete('EDITOR', { editorOutput: 'prose' });
+			return { state: { editorOutput: 'prose', advancedToPhase: 'climax' }, phases: [] };
+		});
+		let assistantMessage: UIMessage | undefined;
+
+		await runAndSettle(async () => {
+			const result = await startMainRun({ actLineId: 'line-1', message: 'go' });
+			assistantMessage = result.assistantMessage;
+		});
+
+		expect(assistantMessage?.sequence).toBe(1);
+		expect(dbActLines.hasEventForMessage).toHaveBeenCalledWith(assistantMessage!.id, 'act-phase-transition', 'line-1');
+		expect(dbActLines.recordActPhaseTransition).toHaveBeenCalledTimes(1);
+		expect(dbActLines.recordActPhaseTransition).toHaveBeenCalledWith(
+			'line-1',
+			expect.objectContaining({ messageId: assistantMessage!.id, messageSequence: 1 }),
+			'climax'
+		);
+	});
+
+	it('skips duplicate advancedToPhase commit on crash-recovery resume when the event already exists', async () => {
+		const record = makeRecord(
+			{ editorOutput: 'prose', gameMasterOutput: 'gm output', scenePlot: 'cached new plan', advancedToPhase: 'climax' },
+			2,
+			[phaseEntry('PLOT_PLANNER')]
+		);
+		vi.mocked(dbPipelineRuns.getPipelineRunForActLine).mockResolvedValueOnce(record).mockResolvedValueOnce(record);
+		vi.mocked(dbActLines.getNextSequence).mockResolvedValueOnce(5);
+		vi.mocked(dbActLines.hasEventForMessage).mockResolvedValueOnce(true);
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => ({
+			state: { ...input.initialState, editorOutput: 'prose', gameMasterOutput: 'gm output', advancedToPhase: 'climax' },
+			phases: [],
+		}));
+		let resumedMessage: UIMessage | null = null;
+
+		await runAndSettle(async () => {
+			resumedMessage = await resumeInterruptedRun('line-1');
+		});
+
+		expect(resumedMessage).not.toBeNull();
+		expect((resumedMessage as UIMessage | null)?.sequence).toBe(5);
+		expect((resumedMessage as UIMessage | null)?.scenePlot).toBe('cached new plan');
+		expect(dbActLines.hasEventForMessage).toHaveBeenCalledWith(record.messageId, 'act-phase-transition', 'line-1');
+		expect(dbActLines.recordActPhaseTransition).not.toHaveBeenCalled();
+		expect(vi.mocked(persistMessage).mock.calls[0]?.[1].scenePlot).toBe('cached new plan');
+		expect(vi.mocked(persistMessage).mock.calls[0]?.[2]).toBe(5);
 	});
 });

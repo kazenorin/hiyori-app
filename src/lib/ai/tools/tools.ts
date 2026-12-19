@@ -3,7 +3,12 @@ import { buildInventoryTools } from '#lib/ai/tools/query-inventory.ts';
 import { buildUpdateInventoryTools } from '#lib/ai/tools/update-inventory.ts';
 import { buildSceneTools } from '#lib/ai/tools/read-scene.ts';
 import { buildRiskTools } from '#lib/ai/tools/evaluate-risk.ts';
-import { allowAdvancePhaseTools, buildAdvancePhaseTools } from '#lib/ai/tools/advance-phase.ts';
+import {
+	allowAdvancePhaseTools,
+	buildAdvancePhaseTools,
+	createPhaseAdvanceTracker,
+	type PhaseAdvanceTracker,
+} from '#lib/ai/tools/advance-phase.ts';
 import { allowEndActTools, buildEndActTools } from '#lib/ai/tools/end-act.ts';
 import { allowReadPhaseEventTools, createReadPhaseEventTool } from '#lib/ai/tools/read-phase-event.ts';
 import { allowUpdatePhaseEventStatusTools, createUpdatePhaseEventStatusTool } from '#lib/ai/tools/update-phase-event-status.ts';
@@ -94,7 +99,8 @@ export async function buildTools(
 	pipeline: PipelineContext,
 	overrides: NarrativeOverrides,
 	compression: ProfileCompressionState,
-	phaseEventTracker: PhaseEventRunTracker
+	phaseEventTracker: PhaseEventRunTracker,
+	phaseAdvanceTracker: PhaseAdvanceTracker = createPhaseAdvanceTracker()
 ): Promise<ToolSet | undefined> {
 	const story = await getStory(storyId);
 
@@ -127,7 +133,7 @@ export async function buildTools(
 	const ended = await isActLineEnded(actLine.id);
 
 	if (allowAdvancePhaseTools(actLine.plotMode, currentPhase, actLine.phasePacing)) {
-		Object.assign(tools, buildAdvancePhaseTools(actLine, assistant));
+		Object.assign(tools, buildAdvancePhaseTools(actLine, phaseAdvanceTracker));
 	}
 
 	if (allowEndActTools(ended)) {

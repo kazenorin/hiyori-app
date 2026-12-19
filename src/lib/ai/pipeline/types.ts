@@ -33,6 +33,8 @@ export interface PipelineState {
 	profileMarkdownOutput?: string;
 	/** Phase Event status transitions recorded by the Writer during this run. */
 	phaseEventTransitions?: PhaseEventTransition[];
+	/** Act phase advanced to by the Writer during this turn (deferred commit until finalization). */
+	advancedToPhase?: ActPhase;
 }
 
 /** Stream state for a single phase during streaming */

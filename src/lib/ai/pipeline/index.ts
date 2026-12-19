@@ -32,6 +32,7 @@ import { buildPipelineProviderConfigs, resolveParallelRunMode } from '#lib/ai/ch
 import { settings } from '#lib/stores/settings.svelte.ts';
 import { buildTools } from '#lib/ai/tools/tools.ts';
 import { createPhaseEventRunTracker } from '#lib/ai/phase-event-status.ts';
+import { createPhaseAdvanceTracker } from '#lib/ai/tools/advance-phase.ts';
 import { createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
 import { assertGmDecisions } from './gm-output-validation';
 
@@ -84,7 +85,17 @@ async function buildPipelineContext(
 	const narrativeOverrides = createNarrativeOverrides();
 	const compression: ProfileCompressionState = { completedScenes, newActSummary: undefined, attemptCount: 0, successCount: 0 };
 	const phaseEventTracker = createPhaseEventRunTracker(context.phaseEventStates);
-	const tools = await buildTools(story.storyId, story.actLine, assistant, context, narrativeOverrides, compression, phaseEventTracker);
+	const phaseAdvanceTracker = createPhaseAdvanceTracker();
+	const tools = await buildTools(
+		story.storyId,
+		story.actLine,
+		assistant,
+		context,
+		narrativeOverrides,
+		compression,
+		phaseEventTracker,
+		phaseAdvanceTracker
+	);
 	const prompts = preparePipelinePrompts(loadedPrompts);
 
 	return {
@@ -102,6 +113,7 @@ async function buildPipelineContext(
 		assistant,
 		narrativeOverrides,
 		phaseEventTracker,
+		phaseAdvanceTracker,
 		context,
 		compression,
 	};

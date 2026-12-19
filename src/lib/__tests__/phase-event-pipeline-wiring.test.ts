@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { streamWithRetryMock } = vi.hoisted(() => ({ streamWithRetryMock: vi.fn() }));
+const flags = vi.hoisted(() => ({
+	plotPlannerEnabled: true,
+	reevaluationFrequency: 1,
+}));
 
 vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	isReviewerEnabled: () => false,
 	isQuickReview: () => false,
-	isPlotPlannerEnabled: () => true,
-	getReevaluationFrequency: () => 1,
+	isPlotPlannerEnabled: () => flags.plotPlannerEnabled,
+	getReevaluationFrequency: () => flags.reevaluationFrequency,
 	isMemoryAvailable: () => false,
 	isInventoryAvailable: () => false,
 	isPhraseHighlightingEnabled: () => false,
@@ -31,10 +35,15 @@ vi.mock('#lib/ai/provider/provider.ts', () => ({ createModel: vi.fn() }));
 import { runGamePhases, runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
 import { parsePhaseEvents } from '#lib/ai/phase-event-parser.ts';
 import { createPhaseEventRunTracker, reconcilePhaseEventStates } from '#lib/ai/phase-event-status.ts';
-import { createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
+import { ACT_PHASE_ORDER, createNarrativeOverrides, type ActPhase } from '#lib/ai/narrative-types.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
-import { loadLocaleStrings } from '#lib/localization/index.ts';
+import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
+import { createPhaseAdvanceTracker } from '#lib/ai/tools/advance-phase.ts';
+import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
+import { formatActPhaseBoundariesSection, gmPhaseTransitionSection } from '#lib/definitions/pipeline-sections.ts';
+import { getLocalizedActPhase, phaseEventNewPhasePlanHeader, phaseEventPhaseTransitionHeader } from '#lib/definitions/pipeline-prompts.ts';
 
 const METADATA: StreamResultMetadata = {
 	finishReason: 'stop',
@@ -57,6 +66,54 @@ const PLAN = [
 	'  - **Trigger:** Enter the shrine',
 	'  - **Outcome:** Secret-moon-outcome',
 ].join('\n');
+
+const NEW_PHASE_PLAN = [
+	'# Phase Events',
+	'',
+	'## Standalone Events',
+	'',
+	'- **Event:** The Clocktower Gate',
+	'  - **Prerequisite:** The brass key',
+	'  - **Trigger:** Ascend the clocktower',
+	'  - **Outcome:** New-secret-outcome',
+	'  - **Ending Alignment:** New-secret-ending',
+	'',
+	'- **Event:** The Last Bell',
+	'  - **Trigger:** Ring the bell',
+	'  - **Outcome:** New-second-outcome',
+].join('\n');
+
+const PHASE_BUDGETS: Record<ActPhase, number> = {
+	introduction: 2,
+	'rising-action': 4,
+	climax: 5,
+	'falling-action': 3,
+	resolution: 2,
+};
+
+function budgetedActPlot(): string {
+	const header = ls('pipeline.headers.phaseBudgets');
+	const lines = ACT_PHASE_ORDER.map((phase) => `- **${getLocalizedActPhase(phase)}:** ${PHASE_BUDGETS[phase]}`);
+	return ['# Act Plot', '', `### ${header}`, '', ...lines].join('\n');
+}
+
+function gmResponse() {
+	return {
+		state: {
+			content: 'GM output',
+			reasoning: null,
+			variables: {
+				sceneTitle: null,
+				background: null,
+				narrativeBody: null,
+				turnOfEvents: null,
+				cg: null,
+				gameData: { activePlotThreads: [], decisionContext: 'Choose', decisions: ['Advance into the new phase'] },
+			},
+		},
+		resultMetadata: Promise.resolve(METADATA),
+	};
+}
 
 function makeCtx(): PipelineRunContext {
 	const phaseEventStates = [
@@ -97,9 +154,11 @@ function makeCtx(): PipelineRunContext {
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: '',
 			guidancePlotPlannerExtractionPrompt: '',
-			phaseEventPlotPlannerExtractionPrompt: 'PP_TASK',
+			phaseEventPlotPlannerExtractionPrompt:
+				'PP_TASK phase={{currentActPhase}} | boundaries={{actPhaseBoundaries}} | pacing={{phasePacing}}',
 			guidanceGameMasterExtractionPrompt: '',
-			phaseEventGameMasterExtractionPrompt: 'GM_TASK',
+			phaseEventGameMasterExtractionPrompt:
+				'GM_TASK phase={{currentActPhase}} | boundaries={{actPhaseBoundaries}} | pacing={{phasePacing}}',
 		},
 		effectiveTargetWordCount: '400',
 		currentScene: '5',
@@ -128,6 +187,7 @@ function makeCtx(): PipelineRunContext {
 		assistant: { messageId: 'msg-5', messageSequence: 9 },
 		narrativeOverrides: createNarrativeOverrides(),
 		phaseEventTracker: tracker,
+		phaseAdvanceTracker: createPhaseAdvanceTracker(),
 		context: {
 			worldContent: 'WORLD',
 			actPlot: 'PLOT',
@@ -144,10 +204,29 @@ function makeCtx(): PipelineRunContext {
 	};
 }
 
+function makeAdvanceCtx(): PipelineRunContext {
+	const ctx = makeCtx();
+	ctx.context.actPlot = budgetedActPlot();
+	ctx.story.actLine = {
+		...ctx.story.actLine,
+		plotMode: 'phaseEvent',
+		currentActPhase: 'rising-action',
+		actPhaseBoundaries: [
+			{ phase: 'introduction', sceneNumber: 1 },
+			{ phase: 'rising-action', sceneNumber: 3 },
+		],
+		lastPlotGeneration: 4,
+		currentScene: 5,
+	};
+	return ctx;
+}
+
 describe('phase-event pipeline wiring (Writer retry, tails, GM/PP prefix sharing)', () => {
 	beforeEach(async () => {
 		await loadLocaleStrings('en');
 		streamWithRetryMock.mockReset();
+		flags.plotPlannerEnabled = true;
+		flags.reevaluationFrequency = 1;
 	});
 
 	it('resets failed Writer retry transitions via onAttemptStart, emits active outcomes to Writer, and shares same-turn updates across GM & Plot Planner without spoiling GM', async () => {
@@ -309,5 +388,263 @@ describe('phase-event pipeline wiring (Writer retry, tails, GM/PP prefix sharing
 		expect(gmText).not.toContain('Secret-vault-outcome');
 		expect(gmText).not.toContain('Secret-vault-ending');
 		expect(gmText).not.toContain('Secret-moon-outcome');
+	});
+
+	it('resets deferred phase advance on Writer retry so a failed attempt does not leak into the retry', async () => {
+		const ctx = makeCtx();
+		let writerCalls = 0;
+		streamWithRetryMock.mockImplementation(async (_sys, messages, opts: { onAttemptStart?: () => void }) => {
+			if (!messages.some((m: { content: string }) => m.content.includes('WRITER_TASK'))) throw new Error('unexpected phase');
+			writerCalls++;
+			opts.onAttemptStart?.();
+			if (writerCalls === 1) {
+				ctx.phaseAdvanceTracker!.recordAdvance('climax');
+				throw new Error('transient stream error');
+			}
+			return {
+				state: { content: '## Scene Title\nScene 5\n\n## Narrative Body\nRetried without advancing.', reasoning: null, variables: null },
+				resultMetadata: Promise.resolve(METADATA),
+			};
+		});
+		const trackPhase: TrackPhase = (_name, result) => result.state;
+
+		const writerState = await runWriterPhase(ctx, {}, trackPhase);
+
+		expect(writerCalls).toBe(2);
+		expect(writerState.advancedToPhase).toBeUndefined();
+		expect(ctx.phaseAdvanceTracker?.getAdvancedToPhase()).toBeUndefined();
+	});
+
+	it('captures the deferred phase advance from the Writer retry attempt that succeeds', async () => {
+		const ctx = makeCtx();
+		let writerCalls = 0;
+		streamWithRetryMock.mockImplementation(async (_sys, messages, opts: { onAttemptStart?: () => void }) => {
+			if (!messages.some((m: { content: string }) => m.content.includes('WRITER_TASK'))) throw new Error('unexpected phase');
+			writerCalls++;
+			opts.onAttemptStart?.();
+			ctx.phaseAdvanceTracker!.recordAdvance('climax');
+			if (writerCalls === 1) throw new Error('transient stream error');
+			return {
+				state: { content: '## Scene Title\nScene 5\n\n## Narrative Body\nRetried and advanced.', reasoning: null, variables: null },
+				resultMetadata: Promise.resolve(METADATA),
+			};
+		});
+		const trackPhase: TrackPhase = (_name, result) => result.state;
+
+		const writerState = await runWriterPhase(ctx, {}, trackPhase);
+
+		expect(writerCalls).toBe(2);
+		expect(writerState.advancedToPhase).toBe('climax');
+	});
+
+	it('runs Plot Planner before GM on a phase-advance turn, shares the prefix, and hands GM only the redacted new plan', async () => {
+		flags.reevaluationFrequency = 5;
+		const ctx = makeAdvanceCtx();
+		const calls: Record<string, { messages: { content: string }[] }> = {};
+		const order: string[] = [];
+		let trackedWhenGmStarted: string[] = [];
+		const tracked: string[] = [];
+		const trackedStates: { name: string; state: PipelineState }[] = [];
+
+		streamWithRetryMock.mockImplementation(async (_sys, messages, opts: { onAttemptStart?: () => void }) => {
+			const contents = messages.map((m: { content: string }) => m.content);
+			if (contents.some((c: string) => c.includes('WRITER_TASK'))) {
+				order.push('WRITER');
+				opts.onAttemptStart?.();
+				ctx.phaseAdvanceTracker!.recordAdvance('climax');
+				calls.WRITER = { messages };
+				return {
+					state: { content: '## Scene Title\nScene 5\n\n## Narrative Body\nAdvanced.', reasoning: null, variables: null },
+					resultMetadata: Promise.resolve(METADATA),
+				};
+			}
+			if (contents.some((c: string) => c.includes('PP_TASK'))) {
+				order.push('PLOT_PLANNER');
+				calls.PLOT_PLANNER = { messages };
+				return {
+					state: { content: NEW_PHASE_PLAN, reasoning: null, variables: null },
+					resultMetadata: Promise.resolve(METADATA),
+				};
+			}
+			if (contents.some((c: string) => c.includes('GM_TASK'))) {
+				order.push('GAME_MASTER');
+				trackedWhenGmStarted = [...tracked];
+				calls.GAME_MASTER = { messages };
+				return gmResponse();
+			}
+			throw new Error('unexpected phase');
+		});
+
+		const trackPhase: TrackPhase = (name, result) => {
+			tracked.push(name);
+			trackedStates.push({ name, state: result.state });
+			return result.state;
+		};
+
+		const writerState = await runWriterPhase(ctx, {}, trackPhase);
+		expect(writerState.advancedToPhase).toBe('climax');
+		const finalState = await runGamePhases(ctx, writerState, trackPhase);
+
+		expect(finalState.gameData?.decisions).toEqual(['Advance into the new phase']);
+		expect(finalState.scenePlot).toBe(NEW_PHASE_PLAN);
+		expect(order).toEqual(['WRITER', 'PLOT_PLANNER', 'GAME_MASTER']);
+		expect(tracked).toEqual(['WRITER', 'PLOT_PLANNER', 'GAME_MASTER']);
+		expect(trackedWhenGmStarted).toEqual(['WRITER', 'PLOT_PLANNER']);
+		expect(trackedStates.find((entry) => entry.name === 'PLOT_PLANNER')?.state.scenePlot).toBe(NEW_PHASE_PLAN);
+
+		const profilesIdx = (messages: { content: string }[]) => messages.findIndex((m) => m.content.includes('## Character Profiles'));
+		const writerPrefix = calls.WRITER!.messages.slice(0, profilesIdx(calls.WRITER!.messages) + 1);
+		const ppPrefix = calls.PLOT_PLANNER!.messages.slice(0, profilesIdx(calls.PLOT_PLANNER!.messages) + 1);
+		const gmPrefix = calls.GAME_MASTER!.messages.slice(0, profilesIdx(calls.GAME_MASTER!.messages) + 1);
+		expect(writerPrefix.length).toBeGreaterThan(1);
+		expect(ppPrefix).toEqual(writerPrefix);
+		expect(gmPrefix).toEqual(writerPrefix);
+
+		const climaxLabel = getLocalizedActPhase('climax');
+		const boundaries = [...ctx.story.actLine.actPhaseBoundaries, { phase: 'climax' as const, sceneNumber: 5, isSeeded: false }];
+		const expectedPacing = resolvePhasePacing(parseActPlotPhaseBudgets(ctx.context.actPlot), 'climax', boundaries, 5);
+		expect(expectedPacing).toMatchObject({ phase: 'climax', scenesInPhase: 0, overBy: 0, status: 'within' });
+		const formattedPacing = formatPhasePacingSection(expectedPacing);
+		const formattedBoundaries = formatActPhaseBoundariesSection(boundaries).join('\n');
+
+		const ppText = calls.PLOT_PLANNER!.messages.map((m) => m.content).join('\n');
+		expect(ppText).toContain(`PP_TASK phase=${climaxLabel}`);
+		expect(ppText).toContain(formattedBoundaries);
+		expect(ppText).toContain(formattedPacing);
+		expect(ppText).toContain(`# ${phaseEventPhaseTransitionHeader(5)}`);
+		expect(ppText).not.toContain('# Previous Phase Events (Full Plan)');
+		expect(ppText).not.toContain('Secret-vault-outcome');
+		expect(ppText).not.toMatch(/\{\{\w+\}\}/);
+
+		const gmText = calls.GAME_MASTER!.messages.map((m) => m.content).join('\n');
+		expect(gmText).toContain(`GM_TASK phase=${climaxLabel}`);
+		expect(gmText).toContain(formattedBoundaries);
+		expect(gmText).toContain(formattedPacing);
+		expect(gmText).toContain(`# ${phaseEventNewPhasePlanHeader(climaxLabel)}`);
+		expect(gmText).toContain('The Clocktower Gate');
+		expect(gmText).toContain('The Last Bell');
+		expect(gmText).not.toContain('New-secret-outcome');
+		expect(gmText).not.toContain('New-secret-ending');
+		expect(gmText).not.toContain('New-second-outcome');
+		expect(gmText).not.toContain(`**${ls('pipeline.phaseEvents.labels.outcome')}:**`);
+		expect(gmText).not.toContain(`**${ls('pipeline.phaseEvents.labels.endingAlignment')}:**`);
+		expect(gmText).not.toContain(`# ${phaseEventPhaseTransitionHeader(5)}`);
+		expect(gmText).not.toContain('Secret-vault-outcome');
+		expect(gmText).not.toMatch(/\{\{\w+\}\}/);
+	});
+
+	it('falls back to the Phase Transition notice and skips carry-forward when Plot Planner is disabled on an advance turn', async () => {
+		flags.plotPlannerEnabled = false;
+		const ctx = makeAdvanceCtx();
+		const captured: { messages: { content: string }[] }[] = [];
+		streamWithRetryMock.mockImplementation(async (_sys, messages) => {
+			if (!messages.some((m: { content: string }) => m.content.includes('GM_TASK'))) throw new Error('unexpected phase');
+			captured.push({ messages });
+			return gmResponse();
+		});
+		const tracked: string[] = [];
+		const trackPhase: TrackPhase = (name, result) => {
+			tracked.push(name);
+			return result.state;
+		};
+
+		const finalState = await runGamePhases(ctx, { editorOutput: 'Edited scene.', advancedToPhase: 'climax' }, trackPhase);
+
+		expect(tracked).toEqual(['GAME_MASTER']);
+		expect(finalState.scenePlot).toBeUndefined();
+		const gmText = captured[0]!.messages.map((m) => m.content).join('\n');
+		expect(gmText).toContain(gmPhaseTransitionSection(5, 'rising-action', 'climax'));
+		expect(gmText).toContain(`GM_TASK phase=${getLocalizedActPhase('climax')}`);
+		expect(gmText).not.toContain(`# ${phaseEventNewPhasePlanHeader(getLocalizedActPhase('climax'))}`);
+		expect(gmText).not.toContain('Secret-vault-outcome');
+		expect(gmText).not.toContain('New-secret-outcome');
+	});
+
+	it.each([
+		[
+			'unredacted plan',
+			[
+				'# Phase Events',
+				'',
+				'## Standalone Events',
+				'',
+				'- **Event:** Leaky Event',
+				'  - **Trigger:** Do the thing',
+				'  - **Unrecognized Secret Field:** Leak-secret-value',
+			].join('\n'),
+		],
+		['unparseable plan', 'Raw unformatted plan containing Leak-secret-value'],
+	])('falls back to the Phase Transition notice when Plot Planner returns an %s', async (_label, plannerOutput) => {
+		const ctx = makeAdvanceCtx();
+		const captured: { messages: { content: string }[] }[] = [];
+		const order: string[] = [];
+		streamWithRetryMock.mockImplementation(async (_sys, messages) => {
+			const contents = messages.map((m: { content: string }) => m.content);
+			if (contents.some((c: string) => c.includes('PP_TASK'))) {
+				order.push('PLOT_PLANNER');
+				return {
+					state: { content: plannerOutput, reasoning: null, variables: null },
+					resultMetadata: Promise.resolve(METADATA),
+				};
+			}
+			if (contents.some((c: string) => c.includes('GM_TASK'))) {
+				order.push('GAME_MASTER');
+				captured.push({ messages });
+				return gmResponse();
+			}
+			throw new Error('unexpected phase');
+		});
+		const tracked: string[] = [];
+		const trackPhase: TrackPhase = (name, result) => {
+			tracked.push(name);
+			return result.state;
+		};
+
+		const finalState = await runGamePhases(ctx, { editorOutput: 'Edited scene.', advancedToPhase: 'climax' }, trackPhase);
+
+		expect(order).toEqual(['PLOT_PLANNER', 'GAME_MASTER']);
+		expect(tracked).toEqual(['PLOT_PLANNER', 'GAME_MASTER']);
+		expect(finalState.scenePlot).toBe(plannerOutput);
+		const gmText = captured[0]!.messages.map((m) => m.content).join('\n');
+		expect(gmText).toContain(gmPhaseTransitionSection(5, 'rising-action', 'climax'));
+		expect(gmText).not.toContain(`# ${phaseEventNewPhasePlanHeader(getLocalizedActPhase('climax'))}`);
+		expect(gmText).not.toContain('Leaky Event');
+		expect(gmText).not.toContain('Leak-secret-value');
+		expect(gmText).not.toContain('Secret-vault-outcome');
+	});
+
+	it('skips Plot Planner and hands GM the redacted cached plan when resuming an advance turn', async () => {
+		const ctx = makeAdvanceCtx();
+		const captured: { messages: { content: string }[] }[] = [];
+		streamWithRetryMock.mockImplementation(async (_sys, messages) => {
+			if (!messages.some((m: { content: string }) => m.content.includes('GM_TASK'))) {
+				throw new Error('Plot Planner must not run when its output is cached');
+			}
+			captured.push({ messages });
+			return gmResponse();
+		});
+		const tracked: string[] = [];
+		const trackPhase: TrackPhase = (name, result) => {
+			tracked.push(name);
+			return result.state;
+		};
+		const resumedState: PipelineState = {
+			editorOutput: 'Edited scene.',
+			advancedToPhase: 'climax',
+			scenePlot: NEW_PHASE_PLAN,
+		};
+
+		const finalState = await runGamePhases(ctx, resumedState, trackPhase);
+
+		expect(tracked).toEqual(['GAME_MASTER']);
+		expect(finalState.scenePlot).toBe(NEW_PHASE_PLAN);
+		const gmText = captured[0]!.messages.map((m) => m.content).join('\n');
+		expect(gmText).toContain(`# ${phaseEventNewPhasePlanHeader(getLocalizedActPhase('climax'))}`);
+		expect(gmText).toContain('The Clocktower Gate');
+		expect(gmText).toContain(`GM_TASK phase=${getLocalizedActPhase('climax')}`);
+		expect(gmText).not.toContain('New-secret-outcome');
+		expect(gmText).not.toContain('New-secret-ending');
+		expect(gmText).not.toContain('New-second-outcome');
+		expect(gmText).not.toContain('Secret-vault-outcome');
 	});
 });

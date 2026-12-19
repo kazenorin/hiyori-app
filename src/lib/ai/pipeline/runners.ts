@@ -20,10 +20,18 @@ import {
 	isQuickReview,
 	isReviewerEnabled,
 } from '#lib/stores/settings.svelte.ts';
-import type { ActPhase, EndingType, GameDataFields, NarrativeOverrides, NarrativeVariables, PlotMode } from '../narrative-types';
+import {
+	ACT_PHASE_ORDER,
+	type ActPhase,
+	type EndingType,
+	type GameDataFields,
+	type NarrativeOverrides,
+	type NarrativeVariables,
+	type PlotMode,
+} from '../narrative-types';
 import { getActPhaseIndex } from '../narrative-types';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
-import { shouldRefreshPlanForReview } from '../act-phase-pacing';
+import { parseActPlotPhaseBudgets, resolvePhasePacing, shouldRefreshPlanForReview, type PhasePacing } from '../act-phase-pacing';
 import { sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
 import {
 	writerOpeningSceneNote,
@@ -75,8 +83,19 @@ import type { StreamState } from '../chat-callbacks';
 import { variablesToMarkdown } from '../template-renderer';
 import { extractImportantPhrases } from '../important-phrases-extractor';
 import { guardToolsForPhase } from '#lib/ai/tools/tools.ts';
-import { formatActPhaseBoundariesSection, phaseEventTurnUpdatesSection, SECTION } from '#lib/definitions/pipeline-sections.ts';
+import {
+	formatActPhaseBoundariesSection,
+	gmNewPhasePlanSection,
+	gmPhaseTransitionSection,
+	phaseEventTurnUpdatesSection,
+	plotPlannerPhaseTransitionSection,
+	SECTION,
+} from '#lib/definitions/pipeline-sections.ts';
 import type { PhaseEventRunTracker } from '../phase-event-status';
+import type { PhaseAdvanceTracker } from '#lib/ai/tools/advance-phase.ts';
+import { parsePhaseEvents } from '../phase-event-parser';
+import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
+import type { ActPhaseBoundary } from '#lib/db/act-lines.ts';
 import { log } from '#lib/logging/logger.ts';
 import { reviewerAcceptsAsIs } from '../reviewer-output-parser';
 import { assertGmDecisions, assertGmOutput } from './gm-output-validation';
@@ -106,8 +125,42 @@ function substituteToolsLine(source: string, name: string, value: string, availa
 }
 
 /** Act Phase Boundaries section text for phaseEvent extraction prompts (empty in guidance mode). */
-function resolveActPhaseBoundaries(ctx: PipelineRunContext): string {
-	return formatActPhaseBoundariesSection(ctx.story.actLine.actPhaseBoundaries).join('\n');
+function resolveActPhaseBoundaries(boundaries: ActPhaseBoundary[]): string {
+	return formatActPhaseBoundariesSection(boundaries).join('\n');
+}
+
+interface EffectivePhaseContext {
+	currentActPhase: ActPhase | null;
+	actPhaseBoundaries: ActPhaseBoundary[];
+	phasePacing: PhasePacing | null;
+	sceneNumber: number;
+}
+
+/** Resolve the phase context a same-turn advance takes effect in, without mutating the shared prefix. */
+function resolveEffectivePhaseContext(ctx: PipelineRunContext, advancedToPhase: ActPhase | undefined): EffectivePhaseContext {
+	const actLine = ctx.story.actLine;
+	const sceneNumber = actLine.currentScene ?? (Number(ctx.currentScene) || ctx.completedScenes + 1);
+	if (actLine.plotMode !== 'phaseEvent' || !advancedToPhase) {
+		return {
+			currentActPhase: actLine.currentActPhase,
+			actPhaseBoundaries: actLine.actPhaseBoundaries,
+			phasePacing: actLine.phasePacing,
+			sceneNumber,
+		};
+	}
+	const actPhaseBoundaries =
+		actLine.actPhaseBoundaries.at(-1)?.phase === advancedToPhase
+			? actLine.actPhaseBoundaries
+			: [...actLine.actPhaseBoundaries, { phase: advancedToPhase, sceneNumber, isSeeded: false }];
+	const phasePacing = resolvePhasePacing(parseActPlotPhaseBudgets(ctx.context.actPlot), advancedToPhase, actPhaseBoundaries, sceneNumber);
+	return { currentActPhase: advancedToPhase, actPhaseBoundaries, phasePacing, sceneNumber };
+}
+
+/** Resolve the phase the story advanced from when a same-turn advance is pending. */
+function resolvePreviousPhase(ctx: PipelineRunContext, advancedToPhase: ActPhase): ActPhase {
+	if (ctx.story.actLine.currentActPhase) return ctx.story.actLine.currentActPhase;
+	const advancedIndex = ACT_PHASE_ORDER.indexOf(advancedToPhase);
+	return advancedIndex > 0 ? ACT_PHASE_ORDER[advancedIndex - 1]! : 'introduction';
 }
 
 export interface GmExtractionTemplateParams {
@@ -125,19 +178,20 @@ export function resolveGmExtractionPrompt(base: string, params: GmExtractionTemp
 	return substituteToolsLine(resolved, 'inventoryToolsInstruction', params.inventoryToolsInstruction, params.inventoryAvailable);
 }
 
-function resolveGmExtractionPromptForContext(ctx: PipelineRunContext): string {
+function resolveGmExtractionPromptForContext(ctx: PipelineRunContext, advancedToPhase?: ActPhase): string {
 	const base =
 		ctx.story.actLine.plotMode === 'phaseEvent'
 			? ctx.prompts.phaseEventGameMasterExtractionPrompt
 			: ctx.prompts.guidanceGameMasterExtractionPrompt;
+	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
 	return resolveGmExtractionPrompt(base, {
 		currentScene: ctx.currentScene,
-		currentActPhase: resolveCurrentActPhase(ctx),
+		currentActPhase: effective.currentActPhase ? getLocalizedActPhase(effective.currentActPhase) : '',
 		inventoryToolsInstruction: gameMasterInventoryToolsInstruction(),
 		inventoryAvailable: isInventoryAvailable(),
 	})
-		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(ctx.story.actLine.phasePacing));
+		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing));
 }
 
 function resolveSummarizedScenes(summarizedScenes: number) {
@@ -193,7 +247,8 @@ function isActEndPhase(actPhase: ActPhase | null): boolean {
 
 function buildWriterStateUpdate(
 	overrides: NarrativeOverrides,
-	phaseEventTracker?: PhaseEventRunTracker
+	phaseEventTracker?: PhaseEventRunTracker,
+	phaseAdvanceTracker?: PhaseAdvanceTracker
 ): (ss: StreamState) => Partial<PipelineState> {
 	return (ss: StreamState): Partial<PipelineState> => {
 		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
@@ -201,8 +256,13 @@ function buildWriterStateUpdate(
 		const writerVariables = effectiveSs.variables;
 		const turnTransitions = phaseEventTracker?.getTransitions() ?? [];
 		const transitionsPatch = turnTransitions.length > 0 ? { phaseEventTransitions: turnTransitions } : {};
+		const advancedToPhase = phaseAdvanceTracker?.getAdvancedToPhase();
+		const turnPatch = {
+			...transitionsPatch,
+			...(advancedToPhase ? { advancedToPhase } : {}),
+		};
 		if (isReviewerEnabled()) {
-			return { writerOutput, writerVariables, ...transitionsPatch };
+			return { writerOutput, writerVariables, ...turnPatch };
 		}
 		return {
 			writerOutput,
@@ -210,7 +270,7 @@ function buildWriterStateUpdate(
 			editorOutput: writerOutput,
 			editorVariables: writerVariables,
 			editorReasoning: effectiveSs.reasoning,
-			...transitionsPatch,
+			...turnPatch,
 		};
 	};
 }
@@ -290,6 +350,8 @@ export interface PipelineRunContext {
 	narrativeOverrides: NarrativeOverrides;
 	/** Run-scoped Phase Event transition tracker reset on each Writer retry attempt. */
 	phaseEventTracker?: PhaseEventRunTracker;
+	/** Run-scoped deferred phase-advance tracker reset on each Writer retry attempt. */
+	phaseAdvanceTracker?: PhaseAdvanceTracker;
 	/** Shared-prefix context (Tiers 0–2) reused by every phase this run. */
 	context: PipelineContext;
 	compression: ProfileCompressionState;
@@ -360,7 +422,7 @@ export async function runWriterPhase(
 	let writerExtractionPrompt = applyWriterSubstitutions(baseExtractionPrompt)
 		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 		.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
-		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx))
+		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries))
 		.replaceAll('{{endingType}}', epilogueEndingType ?? '');
 	writerExtractionPrompt = substituteToolsLine(
 		writerExtractionPrompt,
@@ -412,8 +474,11 @@ export async function runWriterPhase(
 				phaseEventsTail: 'activeOutcomes',
 			}),
 			providerConfig: ctx.providerConfigs.writer,
-			onAttemptStart: () => ctx.phaseEventTracker?.resetTurn(),
-			buildStateUpdate: buildWriterStateUpdate(ctx.narrativeOverrides, ctx.phaseEventTracker),
+			onAttemptStart: () => {
+				ctx.phaseEventTracker?.resetTurn();
+				ctx.phaseAdvanceTracker?.reset();
+			},
+			buildStateUpdate: buildWriterStateUpdate(ctx.narrativeOverrides, ctx.phaseEventTracker, ctx.phaseAdvanceTracker),
 		},
 		state
 	);
@@ -463,7 +528,7 @@ export async function runReviewerEditorPhases(
 			.replaceAll('{{summary}}', summaryHeader())
 			.replaceAll('{{totalViolations}}', totalViolationsLabel())
 			.replaceAll('{{recommendation}}', recommendationLabel())
-			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx));
+			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries));
 		reviewerExtraction = substituteToolsLine(
 			reviewerExtraction,
 			'memoryToolsInstruction',
@@ -506,7 +571,7 @@ export async function runReviewerEditorPhases(
 			.replaceAll('{{currentScene}}', ctx.currentScene)
 			.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 			.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
-			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx));
+			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries));
 		const editorResult = await executeStreamingPhase(
 			{
 				phaseName: 'EDITOR',
@@ -578,18 +643,19 @@ export function maybeExtractImportantPhrases(state: PipelineState, callbacks: Pi
 }
 
 /** Plot Planner extraction prompt: selects the guidance/phaseEvent variant, then resolves scene/phase and tool placeholders. */
-function resolvePlotPlannerExtractionPromptForContext(ctx: PipelineRunContext): string {
+function resolvePlotPlannerExtractionPromptForContext(ctx: PipelineRunContext, advancedToPhase?: ActPhase): string {
 	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
+	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
 	const base = isPhaseEvent
 		? ctx.prompts.phaseEventPlotPlannerExtractionPrompt.replaceAll(
 				'{{currentActPhase}}',
-				getLocalizedActPhase(ctx.story.actLine.currentActPhase ?? 'introduction')
+				getLocalizedActPhase(effective.currentActPhase ?? 'introduction')
 			)
 		: ctx.prompts.guidancePlotPlannerExtractionPrompt.replaceAll('{{currentScene}}', ctx.currentScene);
 	let resolved = base
 		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
-		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(ctx.story.actLine.phasePacing));
+		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing));
 	resolved = substituteToolsLine(resolved, 'memoryToolsInstruction', plotPlannerMemoryToolsInstruction(), isMemoryAvailable());
 	resolved = substituteToolsLine(resolved, 'inventoryToolsInstruction', plotPlannerInventoryToolsInstruction(), isInventoryAvailable());
 	return resolved;
@@ -602,14 +668,26 @@ export async function runGamePhases(ctx: PipelineRunContext, state: PipelineStat
 	const plotPlannerPending = state.scenePlot === undefined;
 	if (!gmPending && !plotPlannerPending) return state;
 
+	const advancedToPhase = ctx.story.actLine.plotMode === 'phaseEvent' ? state.advancedToPhase : undefined;
 	const plotPlannerShouldRun =
 		isPlotPlannerEnabled() &&
 		(ctx.story.actLine.plotMode === 'guidance' ||
+			advancedToPhase !== undefined ||
 			ctx.story.actLine.lastPlotGeneration == null ||
 			ctx.completedScenes - ctx.story.actLine.lastPlotGeneration >= getReevaluationFrequency() ||
 			shouldRefreshPlanForReview(ctx.story.actLine.phasePacing, ctx.completedScenes, ctx.story.actLine.lastPlotGeneration));
 
 	const runPlotPlanner = plotPlannerPending && plotPlannerShouldRun;
+
+	if (advancedToPhase && gmPending && runPlotPlanner) {
+		// A same-turn advance retires the old phase plan: plan the new phase first and
+		// commit its redacted handoff before the GM starts.
+		const plotResult = await executePlotPlannerPhase(ctx, state);
+		state = await trackPhase('PLOT_PLANNER', plotResult, ctx.providerConfigs.plotPlanner?.model);
+		const gmResult = await executeGmPhase(ctx, state);
+		state = await trackPhase('GAME_MASTER', gmResult, ctx.providerConfigs.gameMaster?.model);
+		return state;
+	}
 
 	if (gmPending && runPlotPlanner) {
 		const gmPromise = executeGmPhase(ctx, state);
@@ -645,7 +723,7 @@ export async function runGamePhases(ctx: PipelineRunContext, state: PipelineStat
 
 	// Plot Planner does not run (disabled, or re-evaluation frequency not elapsed):
 	// when the feature is enabled, carry forward the previous scene plot.
-	if (plotPlannerPending && isPlotPlannerEnabled()) {
+	if (plotPlannerPending && isPlotPlannerEnabled() && !advancedToPhase) {
 		state = updateState(state, { scenePlot: ctx.previousScenePlot ?? '' });
 	}
 	return state;
@@ -682,6 +760,12 @@ function buildGamePhasePriorOutputs(ctx: PipelineRunContext, state: PipelineStat
 }
 
 export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
+	const advancedToPhase = ctx.story.actLine.plotMode === 'phaseEvent' ? state.advancedToPhase : undefined;
+	const priorOutputs = buildGamePhasePriorOutputs(ctx, state);
+	if (advancedToPhase) {
+		const previousPhase = resolvePreviousPhase(ctx, advancedToPhase);
+		priorOutputs.push(resolveGmPhaseTransitionSection(ctx, state, previousPhase, advancedToPhase));
+	}
 	return executeStreamingPhase(
 		{
 			phaseName: 'GAME_MASTER',
@@ -689,12 +773,7 @@ export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 			...ctx.sharedParams,
 			tools: guardToolsForPhase(ctx.tools, 'GAME_MASTER'),
 			descriptors: getGameMasterDescriptors(),
-			messages: buildPhaseMessages(
-				ctx.context,
-				buildGamePhasePriorOutputs(ctx, state),
-				resolveGmExtractionPromptForContext(ctx),
-				ctx.directorNotes
-			),
+			messages: buildPhaseMessages(ctx.context, priorOutputs, resolveGmExtractionPromptForContext(ctx, advancedToPhase), ctx.directorNotes),
 			providerConfig: ctx.providerConfigs.gameMaster,
 			buildStateUpdate: buildGmStateUpdate,
 			validateState: assertGmOutput,
@@ -703,7 +782,40 @@ export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 	);
 }
 
+function resolveGmPhaseTransitionSection(
+	ctx: PipelineRunContext,
+	state: PipelineState,
+	previousPhase: ActPhase,
+	advancedToPhase: ActPhase
+): string {
+	if (state.scenePlot) {
+		const parsed = parsePhaseEvents(stripLegacyScenePlotEstimate(state.scenePlot));
+		if (parsed.events.length > 0 && parsed.redactedFieldCount > 0) {
+			const planSection = gmNewPhasePlanSection(ctx.currentScene, previousPhase, advancedToPhase, parsed.summaryMarkdown);
+			if (planSection) return planSection;
+		}
+	}
+	return gmPhaseTransitionSection(ctx.currentScene, previousPhase, advancedToPhase);
+}
+
 function executePlotPlannerPhase(ctx: PipelineRunContext, state: PipelineState) {
+	const advancedToPhase = ctx.story.actLine.plotMode === 'phaseEvent' ? state.advancedToPhase : undefined;
+	const priorOutputs = buildGamePhasePriorOutputs(ctx, state);
+	let messages: ReturnType<typeof buildPhaseMessages>;
+	if (advancedToPhase) {
+		const previousPhase = resolvePreviousPhase(ctx, advancedToPhase);
+		messages = buildPhaseMessages(
+			ctx.context,
+			[...priorOutputs, plotPlannerPhaseTransitionSection(ctx.currentScene, previousPhase, advancedToPhase)],
+			resolvePlotPlannerExtractionPromptForContext(ctx, advancedToPhase),
+			ctx.directorNotes,
+			{ phaseEventsTail: 'none' }
+		);
+	} else {
+		messages = buildPhaseMessages(ctx.context, priorOutputs, resolvePlotPlannerExtractionPromptForContext(ctx), ctx.directorNotes, {
+			phaseEventsTail: 'full',
+		});
+	}
 	return executeStreamingPhase(
 		{
 			phaseName: 'PLOT_PLANNER',
@@ -711,13 +823,7 @@ function executePlotPlannerPhase(ctx: PipelineRunContext, state: PipelineState) 
 			...ctx.sharedParams,
 			tools: guardToolsForPhase(ctx.tools, 'PLOT_PLANNER'),
 			descriptors: getPlotPlannerDescriptors(),
-			messages: buildPhaseMessages(
-				ctx.context,
-				buildGamePhasePriorOutputs(ctx, state),
-				resolvePlotPlannerExtractionPromptForContext(ctx),
-				ctx.directorNotes,
-				{ phaseEventsTail: 'full' }
-			),
+			messages,
 			providerConfig: ctx.providerConfigs.plotPlanner,
 			buildStateUpdate: buildPlotPlannerStateUpdate(),
 		},

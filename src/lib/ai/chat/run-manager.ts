@@ -220,6 +220,7 @@ export function draftMessageFromRecord(record: PipelineRunRecord): UIMessage {
 	const content = state.editorOutput ?? state.writerOutput ?? '';
 	const editorVariables = state.editorVariables ?? state.writerVariables ?? null;
 	const variables = buildFinalVariables(editorVariables, state.gameData);
+	const preserveScenePlot = Boolean(state.scenePlot) && record.phaseMetadata.some((p) => p.phaseName === 'PLOT_PLANNER');
 
 	return {
 		id: record.messageId,
@@ -229,6 +230,7 @@ export function draftMessageFromRecord(record: PipelineRunRecord): UIMessage {
 		sceneNumber: record.inputSnapshot.completedScenes + 1,
 		phases,
 		...(variables && { variables }),
+		...(preserveScenePlot ? { scenePlot: state.scenePlot } : {}),
 	};
 }
 
@@ -245,7 +247,7 @@ export interface InterruptedRunInfo {
  * `hiddenPhases`) — with the reviewer disabled the writer output IS the final
  * prose (deterministic editor-from-writer seed), so it goes to the body only.
  */
-export function resumedSessionMessage(record: PipelineRunRecord): UIMessage {
+export function resumedSessionMessage(record: PipelineRunRecord, sequence?: number): UIMessage {
 	const state = record.state;
 	const reviewerEnabled = isReviewerEnabled();
 	const phases: UIScenePhase[] = [];
@@ -260,15 +262,18 @@ export function resumedSessionMessage(record: PipelineRunRecord): UIMessage {
 	const editorVariables = state.editorVariables ?? (reviewerEnabled ? null : (state.writerVariables ?? null));
 	const editorOutput = state.editorOutput ?? (reviewerEnabled ? '' : (state.writerOutput ?? ''));
 	const variables = buildFinalVariables(editorVariables, state.gameData);
+	const preserveScenePlot = Boolean(state.scenePlot) && record.phaseMetadata.some((p) => p.phaseName === 'PLOT_PLANNER');
 
 	return {
 		id: record.messageId,
+		...(sequence !== undefined && { sequence }),
 		role: 'assistant',
 		content: editorOutput,
 		reasoning: state.editorReasoning ?? '',
 		sceneNumber: record.inputSnapshot.completedScenes + 1,
 		phases,
 		...(variables && { variables }),
+		...(preserveScenePlot ? { scenePlot: state.scenePlot } : {}),
 	};
 }
 
@@ -425,8 +430,8 @@ function requireMainConfig(): ProviderConfig {
 	return config;
 }
 
-function newAssistantMessage(id: string, sceneNumber: number): UIMessage {
-	return { id, role: 'assistant', content: '', reasoning: '', phases: [], sceneNumber };
+function newAssistantMessage(id: string, sceneNumber: number, sequence: number): UIMessage {
+	return { id, sequence, role: 'assistant', content: '', reasoning: '', phases: [], sceneNumber };
 }
 
 interface PrepareRunParams {
@@ -494,7 +499,8 @@ async function prepareRun(params: PrepareRunParams): Promise<{ session: Internal
 	};
 	if (!resumeRecord) await dbPipelineRuns.upsertPipelineRun(record);
 
-	const assistantSequence = await dbActLines.getNextSequence(actLineId);
+	const assistantSequence =
+		(resumeRecord ? await dbActLines.getMessageSequence(actLineId, messageId) : null) ?? (await dbActLines.getNextSequence(actLineId));
 	const sceneNumber = completedScenes + 1;
 
 	const session: InternalSession = {
@@ -503,7 +509,9 @@ async function prepareRun(params: PrepareRunParams): Promise<{ session: Internal
 		storyId: story.id,
 		kind,
 		status: 'running',
-		message: resumeRecord ? resumedSessionMessage(resumeRecord) : newAssistantMessage(messageId, sceneNumber),
+		message: resumeRecord
+			? resumedSessionMessage(resumeRecord, assistantSequence)
+			: newAssistantMessage(messageId, sceneNumber, assistantSequence),
 		streamingPhases: [],
 		abortController: new AbortController(),
 		record,
@@ -609,7 +617,19 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 	const lineMessages = await loadActLineMessagesFromDB(actLine.id);
 	const actSummary = _getLatestActSummary(lineMessages, completedScenes);
 	const plotMode = actLine.plotMode ?? getDefaultPlotMode();
-	const previousScenePlot = isMain ? _getScenePlotForScene(lineMessages, completedScenes, plotMode) : undefined;
+	let previousScenePlot: string | undefined;
+	if (isMain) {
+		const minPlotSequence =
+			plotMode === 'phaseEvent'
+				? await dbActLines.getLatestPhaseTransitionSequence(actLine.id, { beforeSequence: assistantSequence })
+				: undefined;
+		previousScenePlot = _getScenePlotForScene(
+			lineMessages,
+			completedScenes,
+			plotMode,
+			minPlotSequence === undefined ? undefined : { minSequence: minPlotSequence }
+		);
+	}
 	const previousNarrativeVariables = getPreviousNarrativeMessage(lineMessages);
 	const player = isMain ? getPlayerContext(lineMessages) : undefined;
 
@@ -626,7 +646,7 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 	const latestProfiles = await getLatestProfilesByActLine(actLine.id);
 
 	const actLineContext = isMain
-		? await buildMainActLineContext(actLine, plotMode, actPlot, sceneNumber)
+		? await buildMainActLineContext(actLine, plotMode, actPlot, sceneNumber, assistantSequence)
 		: await buildEpilogueActLineContext(actLine, sceneNumber);
 
 	const callbacks = trackStreamingPhase(
@@ -713,12 +733,14 @@ async function buildMainActLineContext(
 	actLine: ActLineMeta,
 	plotMode: 'guidance' | 'phaseEvent',
 	actPlot: string,
-	currentScene: number
+	currentScene: number,
+	assistantSequence: number
 ): Promise<ActLineContext> {
+	const sequenceScope = { beforeSequence: assistantSequence };
 	const [currentActPhase, actPhaseBoundaries, lastPlotGeneration, actNumber] = await Promise.all([
-		dbActLines.getActPhase(actLine.id),
-		dbActLines.getActPhaseBoundaries(actLine.id),
-		dbActLines.getLastPlotGeneration(actLine.id),
+		dbActLines.getActPhase(actLine.id, sequenceScope),
+		dbActLines.getActPhaseBoundaries(actLine.id, sequenceScope),
+		dbActLines.getLastPlotGeneration(actLine.id, sequenceScope),
 		dbActLines.getActNumberForActLine(actLine.id),
 	]);
 	const phasePacing =
@@ -819,6 +841,12 @@ async function finalizeRun(session: InternalSession, plan: RunPlan, result: Pipe
 	// Background phase rows are owned by the background chain (upserted at its settle).
 	const mainPhases = (session.message.phases ?? []).filter((p) => !BACKGROUND_PHASES.includes(p.phaseName));
 	await dbMessagePhases.upsertMessagePhases(session.messageId, mainPhases);
+	if (
+		result.state.advancedToPhase &&
+		!(await dbActLines.hasEventForMessage(session.messageId, 'act-phase-transition', session.actLineId))
+	) {
+		await dbActLines.recordActPhaseTransition(session.actLineId, assistant, result.state.advancedToPhase);
+	}
 	await updateLastPlotGeneration(result.phases, session.actLineId, assistant, plan.completedScenes);
 	const phaseEventTransitions = result.state.phaseEventTransitions;
 	if (

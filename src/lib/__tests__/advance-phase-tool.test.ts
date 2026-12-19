@@ -32,7 +32,14 @@ vi.mock('#lib/db/act-lines.ts', () => ({
 
 import type { PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { ActLineContext } from '#lib/ai/pipeline/types.ts';
-import { allowAdvancePhaseTools, createAdvancePhaseTool, evaluateAdvanceGating, type GatingMetrics } from '#lib/ai/tools/advance-phase.ts';
+import {
+	allowAdvancePhaseTools,
+	buildAdvancePhaseTools,
+	createAdvancePhaseTool,
+	createPhaseAdvanceTracker,
+	evaluateAdvanceGating,
+	type GatingMetrics,
+} from '#lib/ai/tools/advance-phase.ts';
 import { recordActPhaseTransition } from '#lib/db/act-lines.ts';
 
 const MILESTONE_THRESHOLD = 7;
@@ -179,7 +186,6 @@ describe('allowAdvancePhaseTools', () => {
 });
 
 describe('createAdvancePhaseTool', () => {
-	const assistant = { messageId: 'assistant-1', messageSequence: 2 };
 	const input = {
 		currentPhase: 'rising-action',
 		nextPhase: 'climax',
@@ -211,41 +217,72 @@ describe('createAdvancePhaseTool', () => {
 	}
 
 	it.each(PHASE_POSITIONS)('makes the same decision from identical evidence at $label', async ({ pacing }) => {
-		const blocked = createAdvancePhaseTool(makeActLine(pacing), assistant);
+		const blocked = createAdvancePhaseTool(makeActLine(pacing), createPhaseAdvanceTracker());
 		expect(await executeTool(blocked, { ...input, numberOfPhaseEventsElaborated: 0 })).toEqual({
 			result: 'tools.advancePhase.messages.advancementBlocked',
 		});
 
-		const narrativeOnly = createAdvancePhaseTool(makeActLine(pacing), assistant);
+		const narrativeOnly = createAdvancePhaseTool(makeActLine(pacing), createPhaseAdvanceTracker());
 		expect(await executeTool(narrativeOnly, { ...input, playerDivergenceScore: 0 })).toEqual({
 			result: 'tools.advancePhase.messages.success',
 		});
 
-		const divergenceOnly = createAdvancePhaseTool(makeActLine(pacing), assistant);
+		const divergenceOnly = createAdvancePhaseTool(makeActLine(pacing), createPhaseAdvanceTracker());
 		expect(await executeTool(divergenceOnly, { ...input, narrativeCompletionScore: 0 })).toEqual({
 			result: 'tools.advancePhase.messages.success',
 		});
 
-		const bothWeak = createAdvancePhaseTool(makeActLine(pacing), assistant);
+		const bothWeak = createAdvancePhaseTool(makeActLine(pacing), createPhaseAdvanceTracker());
 		expect(await executeTool(bothWeak, { ...input, narrativeCompletionScore: 6.9, playerDivergenceScore: 5.9 })).toEqual({
 			result: 'tools.advancePhase.messages.advancementBlocked',
 		});
 	});
 
 	it('blocks an over-budget transition when narrative evidence is missing and records nothing', async () => {
-		const toolDef = createAdvancePhaseTool(makeActLine(LATE_OVERRUN), assistant);
+		const tracker = createPhaseAdvanceTracker();
+		const toolDef = createAdvancePhaseTool(makeActLine(LATE_OVERRUN), tracker);
 		const result = await executeTool(toolDef, { ...input, numberOfPhaseEventsElaborated: 0 });
 
 		expect(result).toEqual({ result: 'tools.advancePhase.messages.advancementBlocked' });
+		expect(tracker.getAdvancedToPhase()).toBeUndefined();
 		expect(recordActPhaseTransition).not.toHaveBeenCalled();
 	});
 
-	it('records the transition only when the Writer supplies sufficient narrative evidence', async () => {
-		const toolDef = createAdvancePhaseTool(makeActLine(LATE_OVERRUN), assistant);
+	it('records the transition in the tracker without writing SQLite when the Writer supplies sufficient narrative evidence', async () => {
+		const tracker = createPhaseAdvanceTracker();
+		const toolDef = createAdvancePhaseTool(makeActLine(LATE_OVERRUN), tracker);
 		const result = await executeTool(toolDef, input);
 
 		expect(result).toEqual({ result: 'tools.advancePhase.messages.success' });
-		expect(recordActPhaseTransition).toHaveBeenCalledTimes(1);
-		expect(recordActPhaseTransition).toHaveBeenCalledWith('line-1', assistant, 'climax');
+		expect(tracker.getAdvancedToPhase()).toBe('climax');
+		expect(recordActPhaseTransition).not.toHaveBeenCalled();
+	});
+
+	it('rejects a duplicate advance within the same turn and allows re-advance after reset', async () => {
+		const tracker = createPhaseAdvanceTracker();
+		const toolDef = createAdvancePhaseTool(makeActLine(LATE_OVERRUN), tracker);
+
+		expect(await executeTool(toolDef, input)).toEqual({ result: 'tools.advancePhase.messages.success' });
+		expect(await executeTool(toolDef, input)).toEqual({ result: 'tools.advancePhase.messages.alreadyAdvanced' });
+		expect(tracker.getAdvancedToPhase()).toBe('climax');
+		expect(recordActPhaseTransition).not.toHaveBeenCalled();
+
+		tracker.reset();
+		expect(tracker.getAdvancedToPhase()).toBeUndefined();
+		expect(await executeTool(toolDef, input)).toEqual({ result: 'tools.advancePhase.messages.success' });
+		expect(tracker.getAdvancedToPhase()).toBe('climax');
+		expect(recordActPhaseTransition).not.toHaveBeenCalled();
+	});
+
+	it('exposes the tracker-backed advance-phase tool via buildAdvancePhaseTools', async () => {
+		const tracker = createPhaseAdvanceTracker();
+		const tools = buildAdvancePhaseTools(makeActLine(LATE_OVERRUN), tracker);
+		const toolDef = tools['advance-phase'] as unknown as ReturnType<typeof createAdvancePhaseTool>;
+
+		const result = await executeTool(toolDef, input);
+
+		expect(result).toEqual({ result: 'tools.advancePhase.messages.success' });
+		expect(tracker.getAdvancedToPhase()).toBe('climax');
+		expect(recordActPhaseTransition).not.toHaveBeenCalled();
 	});
 });
