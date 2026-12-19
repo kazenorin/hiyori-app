@@ -217,6 +217,8 @@ describe('GM prompt assembly', () => {
 							'`Prerequisite`',
 							'`Trigger`',
 							'`Open Threads`',
+							'# Phase Event Status Updates',
+							'Status tags are bookkeeping only',
 							'**No Spoilers:**',
 							'Event Steering',
 							'at least 2 decisions',
@@ -228,6 +230,8 @@ describe('GM prompt assembly', () => {
 							'前置條件',
 							'`觸發條件`',
 							'`未解線索`',
+							'# 階段事件狀態更新',
+							'狀態標記僅供追蹤記錄',
 							'**不得劇透:**',
 							'事件引導',
 							'至少 2 個選項',
@@ -248,9 +252,11 @@ describe('GM prompt assembly', () => {
 				expect(tail, snippet).not.toContain(snippet);
 			}
 
-			// GM never receives the deferred outcome fields and must not call read-phase-event.
+			// GM never receives the deferred outcome fields and must not call Writer-only phase-event tools.
 			const deferredFieldSnippets =
-				locale === 'en' ? ['`Outcome`', '`Ending Alignment`', 'read-phase-event'] : ['`結果`', '`結局傾向`', 'read-phase-event'];
+				locale === 'en'
+					? ['`Outcome`', '`Ending Alignment`', 'read-phase-event', 'update-phase-event-status']
+					: ['`結果`', '`結局傾向`', 'read-phase-event', 'update-phase-event-status'];
 			for (const snippet of deferredFieldSnippets) {
 				expect(tail, snippet).not.toContain(snippet);
 			}

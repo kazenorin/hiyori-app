@@ -278,7 +278,7 @@ describe('buildPhaseMessages', () => {
 		expect(idx('# Scenes')).toBeLessThan(idx('# Upcoming Scene Plot'));
 		expect(idx('# Upcoming Scene Plot')).toBeLessThan(idx('## Character Profiles'));
 	});
-	it('appends the full prior Phase Events plan to the Tier-3 tail only when includeFullPhaseEvents is set and redacted', async () => {
+	it('appends the full prior Phase Events plan to the Tier-3 tail only when phaseEventsTail is full and redacted', async () => {
 		await loadLocaleStrings('en');
 		const plan = [
 			'# Phase Events',
@@ -296,7 +296,7 @@ describe('buildPhaseMessages', () => {
 		const redactedCtx = { ...ctx, upcomingScenePlot: plan, plotMode: 'phaseEvent' as const };
 		const baseMsgs = buildPhaseMessages(redactedCtx, ['## Editor Output\n\nEDITED'], 'TASK', 'be concise');
 		const fullMsgs = buildPhaseMessages(redactedCtx, ['## Editor Output\n\nEDITED'], 'TASK', 'be concise', {
-			includeFullPhaseEvents: true,
+			phaseEventsTail: 'full',
 		});
 
 		expect(fullMsgs.length).toBe(baseMsgs.length + 1);
@@ -312,7 +312,7 @@ describe('buildPhaseMessages', () => {
 			['## Editor Output\n\nEDITED'],
 			'TASK',
 			'',
-			{ includeFullPhaseEvents: true }
+			{ phaseEventsTail: 'full' }
 		);
 		expect(unredacted.some((m) => m.content.includes('Previous Phase Events (Full Plan)'))).toBe(false);
 
@@ -321,9 +321,14 @@ describe('buildPhaseMessages', () => {
 			['## Editor Output\n\nEDITED'],
 			'TASK',
 			'',
-			{ includeFullPhaseEvents: true }
+			{ phaseEventsTail: 'full' }
 		);
 		expect(guidance.some((m) => m.content.includes('Previous Phase Events (Full Plan)'))).toBe(false);
+
+		const noneMsgs = buildPhaseMessages(redactedCtx, ['## Editor Output\n\nEDITED'], 'TASK', 'be concise', {
+			phaseEventsTail: 'none',
+		});
+		expect(noneMsgs).toEqual(baseMsgs);
 	});
 	it('fails open for unparseable or already-stripped phase-event text with the original description', async () => {
 		await loadLocaleStrings('en');
@@ -408,6 +413,90 @@ describe('buildPhaseMessages', () => {
 		expect(joined).toContain(body);
 		expect(joined).not.toContain('Estimated length');
 		expect(joined).not.toContain('預計長度');
+	});
+	it('keeps shared prefix byte-identical across phases, protects GM from active outcomes, and shows active-only outcomes in Writer tail', async () => {
+		await loadLocaleStrings('en');
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** Active secret vault outcome',
+			'  - **Ending Alignment:** Active secret alignment',
+			'',
+			'- **Event:** Blood Moon',
+			'  - **Trigger:** Enter the shrine',
+			'  - **Outcome:** Resolved secret moon outcome',
+			'  - **Ending Alignment:** Resolved secret alignment',
+			'',
+			'- **Event:** Quiet Harbor',
+			'  - **Trigger:** Walk to the pier',
+			'  - **Outcome:** Untriggered secret harbor outcome',
+		].join('\n');
+		const trackedCtx: PipelineContext = {
+			...ctx,
+			upcomingScenePlot: plan,
+			plotMode: 'phaseEvent',
+			phaseEventStates: [
+				{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active', activatedScene: 3, updatedScene: 3 },
+				{ title: 'Blood Moon', normalizedTitle: 'blood moon', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
+			],
+		};
+
+		const writerMsgs = buildPhaseMessages(trackedCtx, [], 'WRITER_TASK', '', { phaseEventsTail: 'activeOutcomes' });
+		const reviewerMsgs = buildPhaseMessages(trackedCtx, ['## Writer Output\n\nW'], 'REVIEWER_TASK', '');
+		const gmMsgs = buildPhaseMessages(trackedCtx, ['## Editor Output\n\nE'], 'GM_TASK', '');
+		const ppMsgs = buildPhaseMessages(trackedCtx, ['## Editor Output\n\nE'], 'PP_TASK', '', { phaseEventsTail: 'full' });
+
+		// Shared prefix up through ## Character Profiles must be byte-identical across every phase.
+		const profilesIdx = writerMsgs.findIndex((m) => m.content.includes('## Character Profiles'));
+		expect(profilesIdx).toBeGreaterThan(0);
+		const sharedPrefix = writerMsgs.slice(0, profilesIdx + 1);
+		expect(reviewerMsgs.slice(0, profilesIdx + 1)).toEqual(sharedPrefix);
+		expect(gmMsgs.slice(0, profilesIdx + 1)).toEqual(sharedPrefix);
+		expect(ppMsgs.slice(0, profilesIdx + 1)).toEqual(sharedPrefix);
+
+		// Shared prefix contains status markers and zero outcomes/ending alignments.
+		const sharedText = sharedPrefix.map((m) => m.content).join('\n');
+		expect(sharedText).toContain('- **Status:** Active (since Scene 3)');
+		expect(sharedText).toContain('- **Status:** Resolved (Scene 4)');
+		expect(sharedText).not.toContain('Active secret vault outcome');
+		expect(sharedText).not.toContain('Resolved secret moon outcome');
+		expect(sharedText).not.toContain('Untriggered secret harbor outcome');
+
+		// GM and Reviewer never receive hidden Outcome or Ending Alignment even for active events.
+		const gmText = gmMsgs.map((m) => m.content).join('\n');
+		const reviewerText = reviewerMsgs.map((m) => m.content).join('\n');
+		for (const text of [gmText, reviewerText]) {
+			expect(text).not.toContain('Active secret vault outcome');
+			expect(text).not.toContain('Active secret alignment');
+			expect(text).not.toContain('Resolved secret moon outcome');
+			expect(text).not.toContain('Untriggered secret harbor outcome');
+		}
+
+		// Writer tail receives ONLY active events' outcomes, framed as planned intent (never resolved or untriggered).
+		const writerTail = writerMsgs
+			.slice(profilesIdx + 1)
+			.map((m) => m.content)
+			.join('\n');
+		expect(writerTail).toContain('# Active Phase Events (Planned Reference)');
+		expect(writerTail).toContain('Active secret vault outcome');
+		expect(writerTail).toContain('Active secret alignment');
+		expect(writerTail).toContain('NOT established canon');
+		expect(writerTail).not.toContain('Resolved secret moon outcome');
+		expect(writerTail).not.toContain('Untriggered secret harbor outcome');
+
+		// When all tracked events are resolved, Writer tail omits the Active Phase Events section entirely.
+		const resolvedOnlyCtx: PipelineContext = {
+			...trackedCtx,
+			phaseEventStates: [{ title: 'Blood Moon', normalizedTitle: 'blood moon', status: 'resolved', resolvedScene: 4, updatedScene: 4 }],
+		};
+		const resolvedOnlyWriter = buildPhaseMessages(resolvedOnlyCtx, [], 'WRITER_TASK', '', {
+			phaseEventsTail: 'activeOutcomes',
+		});
+		expect(resolvedOnlyWriter.some((m) => m.content.includes('Active Phase Events'))).toBe(false);
 	});
 });
 

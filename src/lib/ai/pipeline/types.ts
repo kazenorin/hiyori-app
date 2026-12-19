@@ -6,6 +6,7 @@ import type { PhaseMetadata, RetryConfig } from '../chat-stream';
 import type { ProviderConfig } from '#lib/stores/settings.svelte.ts';
 import type { ActLineMeta, ActPhaseBoundary } from '#lib/db/act-lines.ts';
 import type { PhasePacing } from '../act-phase-pacing';
+import type { PhaseEventTransition, ResolvedPhaseEventState } from '../phase-event-status';
 
 export interface ActLineContext extends ActLineMeta {
 	currentActPhase: ActPhase | null;
@@ -30,6 +31,8 @@ export interface PipelineState {
 	profileCompressionLog?: string;
 	/** Last structured-markdown stage body; empty for the tool-calls method. */
 	profileMarkdownOutput?: string;
+	/** Phase Event status transitions recorded by the Writer during this run. */
+	phaseEventTransitions?: PhaseEventTransition[];
 }
 
 /** Stream state for a single phase during streaming */
@@ -227,4 +230,9 @@ export interface PipelineContext {
 	 * (guidance → Scene Plot, phaseEvent → Phase Events).
 	 */
 	plotMode: PlotMode;
+	/**
+	 * Pre-turn tracked statuses (`active` / `resolved`) of Phase Events within the current act phase.
+	 * Frozen once per run so `# Upcoming Scene Plot` stays byte-identical across every phase.
+	 */
+	phaseEventStates?: ResolvedPhaseEventState[];
 }

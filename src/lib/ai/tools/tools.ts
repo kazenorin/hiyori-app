@@ -5,7 +5,11 @@ import { buildSceneTools } from '#lib/ai/tools/read-scene.ts';
 import { buildRiskTools } from '#lib/ai/tools/evaluate-risk.ts';
 import { allowAdvancePhaseTools, buildAdvancePhaseTools } from '#lib/ai/tools/advance-phase.ts';
 import { allowEndActTools, buildEndActTools } from '#lib/ai/tools/end-act.ts';
-import { buildReadPhaseEventTools } from '#lib/ai/tools/read-phase-event.ts';
+import { allowReadPhaseEventTools, createReadPhaseEventTool } from '#lib/ai/tools/read-phase-event.ts';
+import { allowUpdatePhaseEventStatusTools, createUpdatePhaseEventStatusTool } from '#lib/ai/tools/update-phase-event-status.ts';
+import type { PhaseEventRunTracker } from '#lib/ai/phase-event-status.ts';
+import { parsePhaseEvents } from '#lib/ai/phase-event-parser.ts';
+import { stripLegacyScenePlotEstimate } from '#lib/ai/scene-plot-legacy-estimate.ts';
 import { buildIntroduceCharacterTools } from '#lib/ai/tools/introduce-character.ts';
 import { buildCharacterDetailsTools } from '#lib/ai/tools/character-details.ts';
 import { buildSetSceneTitleTools } from '#lib/ai/tools/set-scene-title.ts';
@@ -45,6 +49,7 @@ export const PHASE_TOOLS: Record<PhaseName, readonly string[]> = {
 		'set-scene-title',
 		'suggest-character-name',
 		'read-phase-event',
+		'update-phase-event-status',
 	],
 	REVIEWER: ['read-scene', 'read-distant-scene', 'query-memories', 'query-inventory', 'character-details'],
 	EDITOR: [],
@@ -54,7 +59,7 @@ export const PHASE_TOOLS: Record<PhaseName, readonly string[]> = {
 };
 
 /** Side-effecting tools whose no-op result is `{ result }` rather than a bare string. */
-const RESULT_SHAPED_TOOLS: ReadonlySet<string> = new Set(['advance-phase', 'end-act', 'set-scene-title']);
+const RESULT_SHAPED_TOOLS: ReadonlySet<string> = new Set(['advance-phase', 'end-act', 'set-scene-title', 'update-phase-event-status']);
 
 function phaseGuardNoOp(phase: PhaseName) {
 	return async (name: string) => {
@@ -88,7 +93,8 @@ export async function buildTools(
 	assistant: AssistantContext,
 	pipeline: PipelineContext,
 	overrides: NarrativeOverrides,
-	compression: ProfileCompressionState
+	compression: ProfileCompressionState,
+	phaseEventTracker: PhaseEventRunTracker
 ): Promise<ToolSet | undefined> {
 	const story = await getStory(storyId);
 
@@ -128,7 +134,16 @@ export async function buildTools(
 		Object.assign(tools, buildEndActTools(actLine.id, actLine.plotMode, currentPhase, ended, assistant));
 	}
 
-	Object.assign(tools, buildReadPhaseEventTools(pipeline.plotMode, pipeline.upcomingScenePlot));
+	if (pipeline.plotMode === 'phaseEvent' && pipeline.upcomingScenePlot?.trim()) {
+		const parsed = parsePhaseEvents(stripLegacyScenePlotEstimate(pipeline.upcomingScenePlot));
+		if (allowReadPhaseEventTools(pipeline.plotMode, parsed)) {
+			tools['read-phase-event'] = createReadPhaseEventTool(parsed);
+		}
+		if (allowUpdatePhaseEventStatusTools(pipeline.plotMode, parsed)) {
+			phaseEventTracker.reconcile(parsed.events);
+			tools['update-phase-event-status'] = createUpdatePhaseEventStatusTool(parsed, actLine.currentScene ?? 1, phaseEventTracker);
+		}
+	}
 
 	return Object.keys(tools).length > 0 ? tools : undefined;
 }

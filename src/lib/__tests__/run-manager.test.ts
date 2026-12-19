@@ -44,6 +44,13 @@ vi.mock('#lib/db/act-lines.ts', () => ({
 	recordPlotGeneration: vi.fn(async () => {}),
 	recordEpilogueWritten: vi.fn(async () => {}),
 	getEndingType: vi.fn(async () => null),
+	hasEventForMessage: vi.fn(async () => false),
+}));
+vi.mock('#lib/db/phase-event-statuses.ts', () => ({
+	deletePhaseEventStatusesForMessage: vi.fn(async () => {}),
+	getPhaseEventTransitionsForCurrentPhase: vi.fn(async () => []),
+	hasPhaseEventStatusesForMessage: vi.fn(async () => false),
+	recordPhaseEventStatuses: vi.fn(async () => {}),
 }));
 vi.mock('#lib/db/pipeline-runs.ts', () => ({
 	getPipelineRunForActLine: vi.fn(async () => null),
@@ -88,6 +95,8 @@ import {
 import { runPipeline } from '#lib/ai/pipeline/index.ts';
 import { persistMessage, updatePersistentMessageMetadata } from '#lib/ai/chat/persistence.ts';
 import { fileLog } from '#lib/logging/logger.ts';
+import * as dbActLines from '#lib/db/act-lines.ts';
+import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
 import type { PipelineRunRecord } from '#lib/db/pipeline-runs.ts';
 import type { PipelineCallbacks } from '#lib/ai/pipeline/types.ts';
@@ -640,5 +649,78 @@ describe('background session reachability', () => {
 
 		resolveBackground();
 		off();
+	});
+
+	it('loads pre-turn phaseEventStates before assistantSequence and commits phaseEventTransitions idempotently on finalize', async () => {
+		vi.mocked(dbActLines.getActLine).mockResolvedValueOnce({
+			id: 'line-1',
+			actId: 'act-1',
+			name: 'Main',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode: 'phaseEvent',
+		});
+		vi.mocked(dbActLines.getNextSequence).mockResolvedValueOnce(5);
+		vi.mocked(dbPhaseEventStatuses.getPhaseEventTransitionsForCurrentPhase).mockResolvedValueOnce([
+			{ title: 'The Vault', normalizedTitle: 'the vault', fromStatus: 'untriggered', toStatus: 'active', sceneNumber: 2 },
+		]);
+		vi.mocked(dbPhaseEventStatuses.hasPhaseEventStatusesForMessage).mockResolvedValueOnce(false);
+
+		const newTransitions = [
+			{ title: 'The Vault', normalizedTitle: 'the vault', fromStatus: 'active' as const, toStatus: 'resolved' as const, sceneNumber: 3 },
+		];
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose', phaseEventTransitions: newTransitions }, phases: [] };
+		});
+
+		let resolveSettled!: () => void;
+		const settled = new Promise<void>((r) => (resolveSettled = r));
+		const off = subscribeRuns((e) => {
+			if (e.type === 'settled') resolveSettled();
+		});
+
+		await startMainRun({ actLineId: 'line-1', message: 'go' });
+		await settled;
+		off();
+
+		expect(dbPhaseEventStatuses.getPhaseEventTransitionsForCurrentPhase).toHaveBeenCalledWith('line-1', { beforeSequence: 5 });
+		expect(dbPhaseEventStatuses.hasPhaseEventStatusesForMessage).toHaveBeenCalledWith('line-1', expect.any(String));
+		expect(capturedInput?.context.phaseEventStates).toEqual([
+			{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active', activatedScene: 2, resolvedScene: undefined, updatedScene: 2 },
+		]);
+		expect(dbPhaseEventStatuses.recordPhaseEventStatuses).toHaveBeenCalledWith(
+			'line-1',
+			expect.objectContaining({ messageSequence: 5 }),
+			newTransitions
+		);
+	});
+
+	it('skips duplicate phaseEventTransitions commit on crash-recovery resume when already recorded', async () => {
+		vi.mocked(dbPhaseEventStatuses.recordPhaseEventStatuses).mockClear();
+		vi.mocked(dbPhaseEventStatuses.hasPhaseEventStatusesForMessage).mockResolvedValueOnce(true);
+		vi.mocked(runPipeline).mockImplementationOnce(async () => ({
+			state: {
+				editorOutput: 'prose',
+				phaseEventTransitions: [
+					{ title: 'The Vault', normalizedTitle: 'the vault', fromStatus: 'untriggered', toStatus: 'active', sceneNumber: 1 },
+				],
+			},
+			phases: [],
+		}));
+
+		let resolveSettled!: () => void;
+		const settled = new Promise<void>((r) => (resolveSettled = r));
+		const off = subscribeRuns((e) => {
+			if (e.type === 'settled') resolveSettled();
+		});
+
+		await startMainRun({ actLineId: 'line-1', message: 'go' });
+		await settled;
+		off();
+
+		expect(dbPhaseEventStatuses.hasPhaseEventStatusesForMessage).toHaveBeenCalledWith('line-1', expect.any(String));
+		expect(dbPhaseEventStatuses.recordPhaseEventStatuses).not.toHaveBeenCalled();
 	});
 });

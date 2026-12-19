@@ -25,6 +25,7 @@ export interface StreamWithRetryOptions {
 	providerConfig?: ProviderConfig;
 	tools?: ToolSet;
 	abortSignal?: AbortSignal;
+	onAttemptStart?: () => void;
 	onRetry?: (attempt: number, maxAttempts: number) => void;
 	descriptors?: OutputDescriptor[];
 	allowEmptyText?: boolean;
@@ -142,6 +143,7 @@ export async function streamWithRetry(
 		providerConfig = getMainProviderConfig(),
 		tools,
 		abortSignal,
+		onAttemptStart,
 		onRetry,
 		descriptors,
 		allowEmptyText,
@@ -155,6 +157,7 @@ export async function streamWithRetry(
 		if (abortSignal?.aborted) {
 			throw new DOMException('Aborted', 'AbortError');
 		}
+		onAttemptStart?.();
 
 		try {
 			const accumulator = await streamChatResponse(

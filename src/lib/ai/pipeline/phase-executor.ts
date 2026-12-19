@@ -23,6 +23,8 @@ export interface StreamingPhaseParams {
 	retryConfig: RetryConfig;
 	descriptors: OutputDescriptor[];
 	buildStateUpdate: (streamState: StreamState) => Partial<PipelineState>;
+	/** Runs before each attempt (including inner/outer retries) to clear attempt-scoped tool state. */
+	onAttemptStart?: () => void;
 	/** Runs on the candidate state before an attempt is accepted; throw to retry the phase. */
 	validateState?: (candidateState: PipelineState) => void;
 }
@@ -108,6 +110,7 @@ export async function executeStreamingPhase(
 		retryConfig,
 		descriptors,
 		buildStateUpdate,
+		onAttemptStart,
 		validateState,
 	} = params;
 	let remainingRetries = retryConfig.retryCount;
@@ -127,7 +130,8 @@ export async function executeStreamingPhase(
 				tools,
 				callbacks,
 				{ retryCount: remainingRetries, backoffIntervalSeconds: retryConfig.backoffIntervalSeconds },
-				descriptors
+				descriptors,
+				onAttemptStart
 			);
 			const candidateState = updateState(state, buildStateUpdate(streamResult.state));
 			validateState?.(candidateState);
@@ -162,7 +166,8 @@ async function runStreamingPhase(
 	tools: ToolSet | undefined,
 	callbacks: PipelineCallbacks,
 	retryConfig: RetryConfig,
-	descriptors: OutputDescriptor[]
+	descriptors: OutputDescriptor[],
+	onAttemptStart?: () => void
 ): Promise<{ state: StreamState; metadata: StreamResultMetadata; retriesConsumed: number }> {
 	if (!providerConfig) {
 		throw new Error(ERR_NO_PROVIDER_FOR_PHASE(phaseName));
@@ -182,6 +187,7 @@ async function runStreamingPhase(
 		tools,
 		abortSignal,
 		descriptors,
+		onAttemptStart,
 		onRetry: callbacks.onPhaseRetry
 			? (attempt: number, maxAttempts: number) => {
 					callbacks.onPhaseRetry!(phaseName, attempt, maxAttempts);

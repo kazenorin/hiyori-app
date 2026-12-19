@@ -75,7 +75,8 @@ import type { StreamState } from '../chat-callbacks';
 import { variablesToMarkdown } from '../template-renderer';
 import { extractImportantPhrases } from '../important-phrases-extractor';
 import { guardToolsForPhase } from '#lib/ai/tools/tools.ts';
-import { formatActPhaseBoundariesSection, SECTION } from '#lib/definitions/pipeline-sections.ts';
+import { formatActPhaseBoundariesSection, phaseEventTurnUpdatesSection, SECTION } from '#lib/definitions/pipeline-sections.ts';
+import type { PhaseEventRunTracker } from '../phase-event-status';
 import { log } from '#lib/logging/logger.ts';
 import { reviewerAcceptsAsIs } from '../reviewer-output-parser';
 import { assertGmDecisions, assertGmOutput } from './gm-output-validation';
@@ -190,13 +191,18 @@ function isActEndPhase(actPhase: ActPhase | null): boolean {
 
 // --- buildStateUpdate functions ---
 
-function buildWriterStateUpdate(overrides: NarrativeOverrides): (ss: StreamState) => Partial<PipelineState> {
+function buildWriterStateUpdate(
+	overrides: NarrativeOverrides,
+	phaseEventTracker?: PhaseEventRunTracker
+): (ss: StreamState) => Partial<PipelineState> {
 	return (ss: StreamState): Partial<PipelineState> => {
 		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
 		const writerOutput = fullOutput(effectiveSs);
 		const writerVariables = effectiveSs.variables;
+		const turnTransitions = phaseEventTracker?.getTransitions() ?? [];
+		const transitionsPatch = turnTransitions.length > 0 ? { phaseEventTransitions: turnTransitions } : {};
 		if (isReviewerEnabled()) {
-			return { writerOutput, writerVariables };
+			return { writerOutput, writerVariables, ...transitionsPatch };
 		}
 		return {
 			writerOutput,
@@ -204,6 +210,7 @@ function buildWriterStateUpdate(overrides: NarrativeOverrides): (ss: StreamState
 			editorOutput: writerOutput,
 			editorVariables: writerVariables,
 			editorReasoning: effectiveSs.reasoning,
+			...transitionsPatch,
 		};
 	};
 }
@@ -281,6 +288,8 @@ export interface PipelineRunContext {
 	story: StoryContext;
 	assistant: AssistantContext;
 	narrativeOverrides: NarrativeOverrides;
+	/** Run-scoped Phase Event transition tracker reset on each Writer retry attempt. */
+	phaseEventTracker?: PhaseEventRunTracker;
 	/** Shared-prefix context (Tiers 0–2) reused by every phase this run. */
 	context: PipelineContext;
 	compression: ProfileCompressionState;
@@ -399,9 +408,12 @@ export async function runWriterPhase(
 			...ctx.sharedParams,
 			tools: guardToolsForPhase(ctx.tools, 'WRITER'),
 			descriptors: getNarrativeDescriptors(),
-			messages: buildPhaseMessages(ctx.context, [], writerExtractionPrompt, directorNotes),
+			messages: buildPhaseMessages(ctx.context, [], writerExtractionPrompt, directorNotes, {
+				phaseEventsTail: 'activeOutcomes',
+			}),
 			providerConfig: ctx.providerConfigs.writer,
-			buildStateUpdate: buildWriterStateUpdate(ctx.narrativeOverrides),
+			onAttemptStart: () => ctx.phaseEventTracker?.resetTurn(),
+			buildStateUpdate: buildWriterStateUpdate(ctx.narrativeOverrides, ctx.phaseEventTracker),
 		},
 		state
 	);
@@ -659,6 +671,16 @@ export async function runGmTemplateFitter(ctx: PipelineRunContext, state: Pipeli
 	return trackPhase('GM_TEMPLATE_FITTER', result, ctx.providerConfigs.minorTaskAgent?.model);
 }
 
+function buildGamePhasePriorOutputs(ctx: PipelineRunContext, state: PipelineState): string[] {
+	const outputs: string[] = [];
+	if (state.editorOutput) outputs.push(SECTION.EDITOR_OUTPUT + state.editorOutput);
+	if (ctx.story.actLine.plotMode === 'phaseEvent' && state.phaseEventTransitions?.length) {
+		const updatesSection = phaseEventTurnUpdatesSection(ctx.currentScene, state.phaseEventTransitions);
+		if (updatesSection) outputs.push(updatesSection);
+	}
+	return outputs;
+}
+
 export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 	return executeStreamingPhase(
 		{
@@ -669,7 +691,7 @@ export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 			descriptors: getGameMasterDescriptors(),
 			messages: buildPhaseMessages(
 				ctx.context,
-				state.editorOutput ? [SECTION.EDITOR_OUTPUT + state.editorOutput] : [],
+				buildGamePhasePriorOutputs(ctx, state),
 				resolveGmExtractionPromptForContext(ctx),
 				ctx.directorNotes
 			),
@@ -691,10 +713,10 @@ function executePlotPlannerPhase(ctx: PipelineRunContext, state: PipelineState) 
 			descriptors: getPlotPlannerDescriptors(),
 			messages: buildPhaseMessages(
 				ctx.context,
-				state.editorOutput ? [SECTION.EDITOR_OUTPUT + state.editorOutput] : [],
+				buildGamePhasePriorOutputs(ctx, state),
 				resolvePlotPlannerExtractionPromptForContext(ctx),
 				ctx.directorNotes,
-				{ includeFullPhaseEvents: true }
+				{ phaseEventsTail: 'full' }
 			),
 			providerConfig: ctx.providerConfigs.plotPlanner,
 			buildStateUpdate: buildPlotPlannerStateUpdate(),

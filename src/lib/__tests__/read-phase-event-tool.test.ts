@@ -87,6 +87,7 @@ vi.mock('ai', async (importOriginal) => ({
 import { allowReadPhaseEventTools, buildReadPhaseEventTools, createReadPhaseEventTool } from '#lib/ai/tools/read-phase-event.ts';
 import { buildAskTools, buildTools, guardToolsForPhase, PHASE_TOOLS } from '#lib/ai/tools/tools.ts';
 import { parsePhaseEvents } from '#lib/ai/phase-event-parser.ts';
+import { createPhaseEventRunTracker } from '#lib/ai/phase-event-status.ts';
 import { createNarrativeOverrides, formatPhaseName, type ActPhase } from '#lib/ai/narrative-types.ts';
 import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { ls, loadLocaleStrings } from '#lib/localization/index.ts';
@@ -464,7 +465,7 @@ describe.each(LOCALES)('read-phase-event tool (%s locale)', (locale) => {
 	});
 
 	it('returns the localized noPlan message for an empty parsed plan', async () => {
-		const toolDef = createReadPhaseEventTool({ events: [], summaryMarkdown: '', redactedFieldCount: 0 });
+		const toolDef = createReadPhaseEventTool({ events: [], summaryMarkdown: '', redactedFieldCount: 0, reconciledStates: new Map() });
 		expect(await executeReadPhaseEvent(toolDef, 'The Vault')).toBe(fixture.messages.noPlan);
 	});
 
@@ -515,7 +516,8 @@ describe('read-phase-event tool wiring', () => {
 			assistant,
 			makePipelineContext({ upcomingScenePlot: plan }),
 			overrides,
-			compression
+			compression,
+			createPhaseEventRunTracker()
 		);
 		expect(Object.keys(withRedactedPlan ?? {})).toContain('read-phase-event');
 		expect(withRedactedPlan?.['read-phase-event'].description).toBe(ls('tools.readPhaseEvent.description'));
@@ -526,7 +528,8 @@ describe('read-phase-event tool wiring', () => {
 			assistant,
 			makePipelineContext({ upcomingScenePlot: `${plan}\n\n## Estimated Scenes\n\n2` }),
 			overrides,
-			compression
+			compression,
+			createPhaseEventRunTracker()
 		);
 		expect(Object.keys(withEstimateFooter ?? {})).toContain('read-phase-event');
 
@@ -538,7 +541,8 @@ describe('read-phase-event tool wiring', () => {
 				upcomingScenePlot: '# Phase Events\n\n## Standalone Events\n\n- **Event:** Plain\n  - **Trigger:** Open',
 			}),
 			overrides,
-			compression
+			compression,
+			createPhaseEventRunTracker()
 		);
 		expect(Object.keys(unredacted ?? {})).not.toContain('read-phase-event');
 
@@ -548,7 +552,8 @@ describe('read-phase-event tool wiring', () => {
 			assistant,
 			makePipelineContext({ upcomingScenePlot: undefined }),
 			overrides,
-			compression
+			compression,
+			createPhaseEventRunTracker()
 		);
 		expect(Object.keys(missingPlan ?? {})).not.toContain('read-phase-event');
 
@@ -558,7 +563,8 @@ describe('read-phase-event tool wiring', () => {
 			assistant,
 			makePipelineContext({ plotMode: 'guidance', upcomingScenePlot: plan }),
 			overrides,
-			compression
+			compression,
+			createPhaseEventRunTracker()
 		);
 		expect(Object.keys(guidance ?? {})).not.toContain('read-phase-event');
 	});
@@ -583,7 +589,8 @@ describe('read-phase-event tool wiring', () => {
 			assistant,
 			makePipelineContext({ upcomingScenePlot: FIXTURES.en.plan }),
 			createNarrativeOverrides(),
-			compression
+			compression,
+			createPhaseEventRunTracker()
 		);
 		const original = tools?.['read-phase-event'];
 		expect(original).toBeDefined();

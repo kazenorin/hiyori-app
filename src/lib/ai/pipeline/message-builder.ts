@@ -3,9 +3,11 @@ import type { GameDataFields, NarrativeOverrides, NarrativeVariables } from '../
 import { hasNarrativeOverrides } from '../narrative-types';
 import type { PipelineContext, PlayerContext } from './types';
 import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
-import { projectPhaseEventsForContext } from '#lib/ai/phase-event-parser.ts';
+import { parsePhaseEvents, type PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
+import type { ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 import type { StreamState } from '../chat-callbacks';
 import {
+	activePhaseEventsSection,
 	formatCharacterProfileAsMessage,
 	formatDirectorNotesSection,
 	formatPreviousNarrativeBody,
@@ -204,34 +206,61 @@ export function buildSummariesMessage(input: { summarizationPoint: number; actSu
 	return summary.join('\n').trimEnd();
 }
 
+export type PhaseEventsTailMode = 'none' | 'activeOutcomes' | 'full';
+
 export interface PhaseMessageOptions {
-	/** Append the unredacted prior Phase Events plan to the Tier-3 tail (after prior outputs) when redacted. */
-	includeFullPhaseEvents?: boolean;
+	phaseEventsTail?: PhaseEventsTailMode;
 }
 
 interface ResolvedScenePlot {
 	cleaned: string;
 	text: string;
 	redacted: boolean;
+	events: PhaseEventEntry[];
+	reconciledStates: Map<string, ResolvedPhaseEventState>;
 }
 
-function resolveUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode'>): ResolvedScenePlot | undefined {
+function resolveUpcomingScenePlot(
+	ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode' | 'phaseEventStates'>
+): ResolvedScenePlot | undefined {
 	if (!hasContent(ctx.upcomingScenePlot)) return undefined;
 	const cleaned = stripLegacyScenePlotEstimate(ctx.upcomingScenePlot);
 	if (!hasContent(cleaned)) return undefined;
-	if (ctx.plotMode !== 'phaseEvent') return { cleaned, text: cleaned, redacted: false };
-	const { text, redacted } = projectPhaseEventsForContext(cleaned);
-	return { cleaned, text, redacted };
+	if (ctx.plotMode !== 'phaseEvent') {
+		return { cleaned, text: cleaned, redacted: false, events: [], reconciledStates: new Map() };
+	}
+	const projected = parsePhaseEvents(cleaned, { states: ctx.phaseEventStates });
+	return {
+		cleaned,
+		text: projected.summaryMarkdown,
+		redacted: projected.redactedFieldCount > 0,
+		events: projected.events,
+		reconciledStates: projected.reconciledStates,
+	};
 }
 
-export function hasUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode'>): boolean {
-	return Boolean(resolveUpcomingScenePlot(ctx));
+export function hasUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot'>): boolean {
+	return hasContent(ctx.upcomingScenePlot) && hasContent(stripLegacyScenePlotEstimate(ctx.upcomingScenePlot));
+}
+
+function buildActivePhaseEventsMessage(plot: ResolvedScenePlot | undefined): string | undefined {
+	if (!plot || !plot.redacted || plot.reconciledStates.size === 0) return undefined;
+	const items = plot.events
+		.map((event) => {
+			const state = plot.reconciledStates.get(event.normalizedTitle);
+			if (!state || state.status !== 'active' || !event.hasHiddenFields) return null;
+			return { event, state };
+		})
+		.filter((item): item is { event: PhaseEventEntry; state: ResolvedPhaseEventState } => item !== null);
+	if (items.length === 0) return undefined;
+	const section = activePhaseEventsSection(items).trimEnd();
+	return section.length > 0 ? section : undefined;
 }
 
 /**
  * Assemble a phase's messages under the shared cacheable prefix:
  * [World Content?][Story So Far?][Act Plot?][Summaries?][Scenes?][Upcoming Scene Plot?][Character Profiles?]
- * (Tiers 0–2, byte-identical across phases) then [prior outputs…][Full Previous Phase Events?][extraction prompt][Director's Notes]
+ * (Tiers 0–2, byte-identical across phases) then [prior outputs…][Active Phase Events?][Full Previous Phase Events?][extraction prompt][Director's Notes]
  * (Tier 3 tail, per phase).
  *
  * Character Profiles trail everything (rather than sitting inside Summaries) because they are the
@@ -253,8 +282,10 @@ export function buildPhaseMessages(
 	const upcomingScenePlotMessage = plot
 		? (upcomingScenePlotSection(ctx.plotMode, { redacted: plot.redacted }) + plot.text).trimEnd()
 		: undefined;
+	const phaseEventsTail = options?.phaseEventsTail ?? 'none';
+	const activePhaseEventsMessage = phaseEventsTail === 'activeOutcomes' ? buildActivePhaseEventsMessage(plot) : undefined;
 	const fullPhaseEventsMessage =
-		options?.includeFullPhaseEvents && plot?.redacted ? fullPreviousPhaseEventsSection(plot.cleaned).trimEnd() : undefined;
+		phaseEventsTail === 'full' && plot?.redacted ? fullPreviousPhaseEventsSection(plot.cleaned).trimEnd() : undefined;
 	const profilesMessage = ctx.characterProfiles.length > 0 ? ctx.characterProfiles.join('\n').trimEnd() : undefined;
 	const shared = [
 		...buildMainContextMessages(ctx),
@@ -265,6 +296,7 @@ export function buildPhaseMessages(
 	].filter(hasContent);
 	const tail = [
 		...priorOutputs.filter(hasContent),
+		...(activePhaseEventsMessage ? [activePhaseEventsMessage] : []),
 		...(fullPhaseEventsMessage ? [fullPhaseEventsMessage] : []),
 		extractionPrompt,
 		...formatDirectorNotesSection(directorNotes),

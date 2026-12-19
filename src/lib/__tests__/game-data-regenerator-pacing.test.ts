@@ -90,6 +90,7 @@ import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.
 import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { PipelineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
+import type { ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
 import type { ActLineMeta, ActPhaseBoundary } from '#lib/db/act-lines.ts';
 import type { Story } from '#lib/db/stories.ts';
@@ -121,7 +122,11 @@ function makeMetadata(): StreamResultMetadata {
 	return { finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 }, durationMs: 10, models: new Set(['m']) };
 }
 
-function makeContext(plotMode: 'guidance' | 'phaseEvent', upcomingScenePlot?: string): PipelineContext {
+function makeContext(
+	plotMode: 'guidance' | 'phaseEvent',
+	upcomingScenePlot?: string,
+	phaseEventStates?: ResolvedPhaseEventState[]
+): PipelineContext {
 	return {
 		worldContent: '',
 		actPlot: budgetedActPlot(),
@@ -131,11 +136,16 @@ function makeContext(plotMode: 'guidance' | 'phaseEvent', upcomingScenePlot?: st
 		actSummaryAtSP: '',
 		scenesSections: [],
 		...(upcomingScenePlot !== undefined ? { upcomingScenePlot } : {}),
+		...(phaseEventStates !== undefined ? { phaseEventStates } : {}),
 		plotMode,
 	};
 }
 
-async function regenerateGm(plotMode: 'guidance' | 'phaseEvent', upcomingScenePlot?: string): Promise<string> {
+async function regenerateGm(
+	plotMode: 'guidance' | 'phaseEvent',
+	upcomingScenePlot?: string,
+	phaseEventStates?: ResolvedPhaseEventState[]
+): Promise<string> {
 	let prompt = '';
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
 		const messages = params.messages as { content: string }[];
@@ -164,7 +174,7 @@ async function regenerateGm(plotMode: 'guidance' | 'phaseEvent', upcomingScenePl
 		actNumber: 1,
 		sceneNumber: 21,
 		editorOutput: 'Edited scene text.',
-		context: makeContext(plotMode, upcomingScenePlot),
+		context: makeContext(plotMode, upcomingScenePlot, phaseEventStates),
 		abortSignal: new AbortController().signal,
 	});
 
@@ -256,5 +266,36 @@ describe('game-data regeneration phase pacing', () => {
 
 		expect(prompt).toContain(outcome);
 		expect(prompt).toContain(endingAlignment);
+	});
+
+	it('annotates persisted phaseEventStates in regenerated GM prompt without leaking outcomes', async () => {
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** Secret vault outcome',
+			'  - **Ending Alignment:** Secret ending alignment',
+			'',
+			'- **Event:** Blood Moon',
+			'  - **Trigger:** Enter the shrine',
+			'  - **Outcome:** Secret moon outcome',
+		].join('\n');
+
+		const states: ResolvedPhaseEventState[] = [
+			{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active', activatedScene: 18, updatedScene: 18 },
+			{ title: 'Blood Moon', normalizedTitle: 'blood moon', status: 'resolved', activatedScene: 19, resolvedScene: 21, updatedScene: 21 },
+		];
+
+		const prompt = await regenerateGm('phaseEvent', plan, states);
+
+		expect(prompt).toContain('- **Status:** Active (since Scene 18)');
+		expect(prompt).toContain('- **Status:** Resolved (Scene 21)');
+		expect(prompt).not.toContain('Secret vault outcome');
+		expect(prompt).not.toContain('Secret ending alignment');
+		expect(prompt).not.toContain('Secret moon outcome');
+		expect(prompt).not.toContain('# Active Phase Events (Planned Reference)');
 	});
 });

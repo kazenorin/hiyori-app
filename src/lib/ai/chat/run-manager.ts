@@ -3,6 +3,7 @@ import * as dbMessages from '#lib/db/messages.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
 import * as dbPipelineRuns from '#lib/db/pipeline-runs.ts';
 import * as dbDirectorNotes from '#lib/db/director-notes.ts';
+import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import { getDatabase } from '#lib/db/database.ts';
 import { traceActLineChain } from '#lib/db/acts.ts';
 import { getLatestProfilesByActLine } from '#lib/db/character-profiles.ts';
@@ -40,6 +41,7 @@ import { ensureWorldFile } from '#lib/ai/world-generator/index.ts';
 import { ensureActPlot } from '#lib/ai/act-plot/index.ts';
 import { parseActPlotTargetWordCount } from '#lib/ai/act-plot/target-word-count-parser.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
+import { reducePhaseEventTransitions, type ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 import { formatCharacterProfilesSection } from '#lib/definitions/pipeline-sections.ts';
 import { otherDirectorNotesHeader, sectionFormat } from '#lib/definitions/common-headers.ts';
 import { loadLocaleStrings } from '#lib/localization/index.ts';
@@ -400,6 +402,11 @@ async function purgeRunSideEffects(actLineId: string, messageId: string): Promis
 	} catch (err) {
 		await log.error(LOG_TAG, 'Failed to delete events for discarded run', err);
 	}
+	try {
+		await dbPhaseEventStatuses.deletePhaseEventStatusesForMessage(actLineId, messageId);
+	} catch (err) {
+		await log.error(LOG_TAG, 'Failed to delete phase event statuses for discarded run', err);
+	}
 	if (isInventoryAvailable()) {
 		try {
 			await deleteInventoryByMessages(actLineId, [messageId]);
@@ -659,6 +666,14 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 	// Scenes run from SP+1; the last completed scene carries the current player response folded
 	// into its block (see buildScenesSections).
 	const scenesSections = buildScenesSections(lineMessages, scenesFromScene);
+	let phaseEventStates: ResolvedPhaseEventState[] | undefined;
+	if (isMain && plotMode === 'phaseEvent') {
+		const priorTransitions = await dbPhaseEventStatuses.getPhaseEventTransitionsForCurrentPhase(actLine.id, {
+			beforeSequence: assistantSequence,
+		});
+		const reduced = reducePhaseEventTransitions(priorTransitions);
+		if (reduced.length > 0) phaseEventStates = reduced;
+	}
 	const context: PipelineContext = {
 		worldContent,
 		actPlot,
@@ -669,6 +684,7 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 		scenesSections,
 		upcomingScenePlot: previousScenePlot,
 		plotMode,
+		...(phaseEventStates && { phaseEventStates }),
 	};
 
 	const common: CommonPipelineInput = {
@@ -804,6 +820,19 @@ async function finalizeRun(session: InternalSession, plan: RunPlan, result: Pipe
 	const mainPhases = (session.message.phases ?? []).filter((p) => !BACKGROUND_PHASES.includes(p.phaseName));
 	await dbMessagePhases.upsertMessagePhases(session.messageId, mainPhases);
 	await updateLastPlotGeneration(result.phases, session.actLineId, assistant, plan.completedScenes);
+	const phaseEventTransitions = result.state.phaseEventTransitions;
+	if (
+		phaseEventTransitions?.length &&
+		!(await dbPhaseEventStatuses.hasPhaseEventStatusesForMessage(session.actLineId, session.messageId))
+	) {
+		await dbPhaseEventStatuses.recordPhaseEventStatuses(session.actLineId, assistant, phaseEventTransitions);
+		for (const transition of phaseEventTransitions) {
+			await log.info(
+				LOG_TAG,
+				`Phase event status committed: scene=${transition.sceneNumber} event="${transition.normalizedTitle}" (${transition.fromStatus} -> ${transition.toStatus})`
+			);
+		}
+	}
 	await dbPipelineRuns.deletePipelineRun(session.messageId);
 
 	let storyConcluded = false;

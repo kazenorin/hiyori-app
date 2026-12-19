@@ -1,5 +1,6 @@
 import type { ActLineMeta } from '#lib/db/act-lines.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
+import { getPhaseEventTransitionsForCurrentPhase } from '#lib/db/phase-event-statuses.ts';
 import { log } from '#lib/logging/logger.ts';
 import { getDefaultPlotMode, getSummarizerProviderConfig, isPhraseHighlightingEnabled } from '#lib/stores/settings.svelte.ts';
 import { extractImportantPhrases } from './important-phrases-extractor';
@@ -25,6 +26,7 @@ import type { UIMessage } from './chat/types';
 import { generateFullSummary, type SummarizerInput, type SummarizerPrompts } from './pipeline/summarizer';
 import { loadPrompts } from './pipeline/prompt-loader';
 import { runGameMasterRegeneration } from './game-data-regenerator';
+import { reducePhaseEventTransitions, type ResolvedPhaseEventState } from './phase-event-status';
 import { buildScenesSections } from './pipeline/scenes-builder';
 import { sceneWithNumberLabel } from '#lib/definitions/common-labels.ts';
 import * as runManager from './chat/run-manager';
@@ -561,6 +563,15 @@ async function regenerateGameData(
 	// Character profiles and prior-act summaries are not fetched for a one-off regeneration.
 	const worldContent = await ensureWorldFile(story.id, story.name, abortController.signal);
 	const actPlot = await ensureActPlot({ story, actLine, worldContent, abortSignal: abortController.signal });
+	let phaseEventStates: ResolvedPhaseEventState[] | undefined;
+	if (plotMode === 'phaseEvent') {
+		const seq = await dbActLines.getMessageSequence(actLine.id, assistantMsg.id);
+		if (seq !== null) {
+			const transitions = await getPhaseEventTransitionsForCurrentPhase(actLine.id, { upToSequence: seq });
+			const reduced = reducePhaseEventTransitions(transitions);
+			if (reduced.length > 0) phaseEventStates = reduced;
+		}
+	}
 	const context: PipelineContext = {
 		worldContent,
 		actPlot,
@@ -571,6 +582,7 @@ async function regenerateGameData(
 		scenesSections: buildScenesSections(priorMessages, 1),
 		upcomingScenePlot: previousScenePlot,
 		plotMode,
+		...(phaseEventStates && { phaseEventStates }),
 	};
 
 	const gameData = await runGameMasterRegeneration({

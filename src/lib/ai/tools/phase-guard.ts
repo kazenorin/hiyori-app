@@ -8,6 +8,7 @@ export const SIDE_EFFECTING_TOOLS: ReadonlySet<string> = new Set([
 	'advance-phase',
 	'end-act',
 	'set-scene-title',
+	'update-phase-event-status',
 ]);
 
 /** Read-only tools restricted to specific phases (e.g. deferred spoiler fields) while preserving schema parity. */
