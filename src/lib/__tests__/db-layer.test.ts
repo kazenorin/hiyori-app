@@ -49,6 +49,13 @@ describe('migrations', () => {
 		expect(tableNames).toContain('app_state');
 		expect(tableNames).toContain('story_folders');
 		expect(tableNames).toContain('schema_version');
+		expect(tableNames).toContain('phase_event_statuses');
+		const indexes = testDb._db.prepare("SELECT name FROM sqlite_master WHERE type='index' ORDER BY name").all() as Array<{
+			name: string;
+		}>;
+		expect(indexes.map((index) => index.name)).toContain('idx_phase_event_statuses_line_seq');
+		const versions = testDb._db.prepare('SELECT MAX(version) as version FROM schema_version').get() as { version: number };
+		expect(versions.version).toBe(18);
 	});
 
 	it('is idempotent - running twice does not error', async () => {

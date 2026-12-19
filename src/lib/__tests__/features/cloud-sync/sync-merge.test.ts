@@ -36,6 +36,11 @@ import {
 	inventoryHistoriesEqual,
 } from '#lib/features/cloud-sync/sync-merge.ts';
 import { insertInventoryRows, type InventoryRow, type InsertInventoryRowInput } from '#lib/db/inventory.ts';
+import {
+	getPhaseEventStatusRowsForActLines,
+	insertPhaseEventStatusRows,
+	type PhaseEventStatusRecord,
+} from '#lib/db/phase-event-statuses.ts';
 import type { StoryExportData } from '#lib/features/story-export-load/archive-schema.ts';
 import { CURRENT_ARCHIVE_VERSION } from '#lib/features/story-export-load/archive-schema.ts';
 import { insertCharacterProfile, type CharacterImportance } from '#lib/db/character-profiles.ts';
@@ -856,6 +861,225 @@ describe('mergeIncomingActLine phase portability', () => {
 		const phases = await getPhasesForMessages(['m1', 'm2']);
 		expect(phases.get('m1')).toEqual([{ phaseName: 'WRITER', content: 'local draft' }]);
 		expect(phases.get('m2')).toHaveLength(2);
+	});
+});
+
+describe('mergeIncomingActLine phase event status portability', () => {
+	beforeEach(async () => {
+		testDb = createTestDatabase();
+		await runMigrations();
+		await stories.createStory('story-1', 'Test', 'en');
+		await acts.createAct('act-1', 'story-1', 'Act 1', 1);
+		setFileSystem(new InMemoryFileSystem());
+	});
+
+	afterEach(() => {
+		testDb.close();
+	});
+
+	function statusRow(
+		overrides: Partial<PhaseEventStatusRecord> & Pick<PhaseEventStatusRecord, 'id' | 'messageId' | 'messageSequence'>
+	): PhaseEventStatusRecord {
+		return {
+			actLineId: 'line-1',
+			eventTitle: 'The Vault',
+			fromStatus: 'untriggered',
+			toStatus: 'active',
+			sceneNumber: 1,
+			createdAt: 1000,
+			...overrides,
+		};
+	}
+
+	const incomingMeta = {
+		id: 'line-1',
+		actId: 'act-1',
+		name: 'Main',
+		isMainLine: true,
+		createdAt: 1000,
+		plotMode: 'phaseEvent' as const,
+	};
+
+	it('fast-forward subset-checks by id and replaces local rows with the full incoming set', async () => {
+		await seedLine(['m1', 'm2']);
+		await insertPhaseEventStatusRows([
+			statusRow({ id: 'pes-shared', messageId: 'm2', messageSequence: 2, toStatus: 'resolved', sceneNumber: 2, createdAt: 10 }),
+		]);
+
+		const result = await mergeIncomingActLine({
+			actLineId: 'line-1',
+			storyId: 'story-1',
+			incomingMeta,
+			incomingEntries: [
+				{ actLineId: 'line-1', messageId: 'm1', sequence: 1 },
+				{ actLineId: 'line-1', messageId: 'm2', sequence: 2 },
+				{ actLineId: 'line-1', messageId: 'm3', sequence: 3 },
+			],
+			incomingMessages: [messageRow('m1', 'c1'), messageRow('m2', 'c2'), messageRow('m3', 'c3')],
+			incomingPhaseEventStatuses: [
+				statusRow({ id: 'pes-shared', messageId: 'm2', messageSequence: 2, toStatus: 'resolved', sceneNumber: 2, createdAt: 10 }),
+				statusRow({ id: 'pes-remote', messageId: 'm3', messageSequence: 3, sceneNumber: 3, createdAt: 20 }),
+			],
+			forkNameSuffix: '(local branch)',
+		});
+
+		expect(result.action).toBe('fast-forward');
+		const rows = await getPhaseEventStatusRowsForActLines(['line-1']);
+		expect(rows.map((row) => row.id).sort()).toEqual(['pes-remote', 'pes-shared']);
+		expect(rows.find((row) => row.id === 'pes-shared')?.toStatus).toBe('resolved');
+	});
+
+	it('local-extra status row escalates local-stale to fork-and-yield and remaps the fork-point message id', async () => {
+		await seedLine(['m1', 'm2', 'm3']);
+		await insertPhaseEventStatusRows([
+			statusRow({ id: 'pes-local-extra', messageId: 'm3', messageSequence: 3, sceneNumber: 3, createdAt: 30 }),
+		]);
+
+		const result = await mergeIncomingActLine({
+			actLineId: 'line-1',
+			storyId: 'story-1',
+			incomingMeta,
+			incomingEntries: [
+				{ actLineId: 'line-1', messageId: 'm1', sequence: 1 },
+				{ actLineId: 'line-1', messageId: 'm2', sequence: 2 },
+				{ actLineId: 'line-1', messageId: 'm3', sequence: 3 },
+				{ actLineId: 'line-1', messageId: 'm6', sequence: 4 },
+			],
+			incomingMessages: [messageRow('m1', 'c1'), messageRow('m2', 'c2'), messageRow('m3', 'c3'), messageRow('m6', 'c6')],
+			incomingPhaseEventStatuses: [statusRow({ id: 'pes-remote', messageId: 'm6', messageSequence: 4, sceneNumber: 4, createdAt: 40 })],
+			forkNameSuffix: '(local branch)',
+		});
+
+		expect(result.action).toBe('forked');
+		const forkId = result.forkActLineId!;
+		const forkPointId = (await getMessagesForLine(forkId))[2].id;
+		expect(forkPointId).not.toBe('m3');
+		const forkRows = await getPhaseEventStatusRowsForActLines([forkId]);
+		expect(forkRows).toHaveLength(1);
+		expect(forkRows[0].id).not.toBe('pes-local-extra');
+		expect(forkRows[0].messageId).toBe(forkPointId);
+		expect(forkRows[0].eventTitle).toBe('The Vault');
+
+		const mainRows = await getPhaseEventStatusRowsForActLines(['line-1']);
+		expect(mainRows.map((row) => row.id)).toEqual(['pes-remote']);
+		expect(mainRows[0].messageId).toBe('m6');
+	});
+
+	it('identical lineage overlay unions phase event statuses add-only by id', async () => {
+		await seedLine(['m1', 'm2']);
+		await insertPhaseEventStatusRows([statusRow({ id: 'pes-local', messageId: 'm1', messageSequence: 1, createdAt: 10 })]);
+
+		const result = await mergeIncomingActLine({
+			actLineId: 'line-1',
+			storyId: 'story-1',
+			incomingMeta,
+			incomingEntries: [
+				{ actLineId: 'line-1', messageId: 'm1', sequence: 1 },
+				{ actLineId: 'line-1', messageId: 'm2', sequence: 2 },
+			],
+			incomingMessages: [],
+			incomingPhaseEventStatuses: [
+				statusRow({ id: 'pes-local', messageId: 'm1', messageSequence: 1, createdAt: 10 }),
+				statusRow({ id: 'pes-remote', messageId: 'm2', messageSequence: 2, sceneNumber: 2, createdAt: 20 }),
+			],
+			forkNameSuffix: '(local branch)',
+		});
+
+		expect(result.action).toBe('merged');
+		const rows = await getPhaseEventStatusRowsForActLines(['line-1']);
+		expect(rows.map((row) => row.id).sort()).toEqual(['pes-local', 'pes-remote']);
+	});
+
+	it('legacy archives without phase event statuses escalate local-stale to fork and keep local rows', async () => {
+		await seedLine(['m1', 'm2']);
+		await insertPhaseEventStatusRows([statusRow({ id: 'pes-local', messageId: 'm2', messageSequence: 2, sceneNumber: 2, createdAt: 10 })]);
+
+		const result = await mergeIncomingActLine({
+			actLineId: 'line-1',
+			storyId: 'story-1',
+			incomingMeta,
+			incomingEntries: [
+				{ actLineId: 'line-1', messageId: 'm1', sequence: 1 },
+				{ actLineId: 'line-1', messageId: 'm2', sequence: 2 },
+				{ actLineId: 'line-1', messageId: 'm3', sequence: 3 },
+			],
+			incomingMessages: [messageRow('m1', 'c1'), messageRow('m2', 'c2'), messageRow('m3', 'c3')],
+			forkNameSuffix: '(local branch)',
+		});
+
+		expect(result.action).toBe('forked');
+		const forkRows = await getPhaseEventStatusRowsForActLines([result.forkActLineId!]);
+		expect(forkRows).toHaveLength(1);
+		expect(forkRows[0].id).not.toBe('pes-local');
+		expect(await getPhaseEventStatusRowsForActLines(['line-1'])).toEqual([]);
+	});
+});
+
+describe('mergeIncomingStory phase event status portability', () => {
+	beforeEach(async () => {
+		testDb = createTestDatabase();
+		await runMigrations();
+		await stories.createStory('story-1', 'Test', 'en');
+		await acts.createAct('act-1', 'story-1', 'Act 1', 1);
+		setFileSystem(new InMemoryFileSystem());
+	});
+
+	afterEach(() => {
+		testDb.close();
+	});
+
+	it('imports phaseEventStatuses for a line created on the other device', async () => {
+		const data: StoryExportData = {
+			version: CURRENT_ARCHIVE_VERSION,
+			story: { id: 'story-1', name: 'Test', locale: 'en', createdAt: 1000, updatedAt: 2000 },
+			storyFolder: { storyId: 'story-1', folderName: 'test-folder', createdAt: 1000 },
+			acts: [
+				{ id: 'act-1', storyId: 'story-1', name: 'Act 1', actNumber: 1, continuesFromActLineId: null, createdAt: 1000, updatedAt: 2000 },
+			],
+			actLineMeta: [{ id: 'line-9', actId: 'act-1', name: 'Remote Fork', isMainLine: false, createdAt: 2000, plotMode: 'phaseEvent' }],
+			actLineEvents: [],
+			phaseEventStatuses: [
+				{
+					id: 'pes-9',
+					actLineId: 'line-9',
+					messageId: 'r1',
+					messageSequence: 1,
+					eventTitle: 'The Vault',
+					fromStatus: 'untriggered',
+					toStatus: 'active',
+					sceneNumber: 1,
+					createdAt: 3000,
+				},
+			],
+			actLineEntries: [{ actLineId: 'line-9', messageId: 'r1', sequence: 1 }],
+			actLinePremises: [],
+			directorNotes: [],
+			messages: [
+				{
+					id: 'r1',
+					role: 'assistant',
+					content: 'remote scene',
+					reasoning: null,
+					metadata: null,
+					variables: null,
+					actSummary: null,
+					scenePlot: null,
+					importantPhrases: null,
+					sceneNumber: 1,
+					createdAt: 2000,
+				},
+			],
+		};
+		const zip = new JSZip();
+		zip.file('story-data.json', JSON.stringify(data));
+		const zipBytes = await zip.generateAsync({ type: 'uint8array' });
+
+		const result = await mergeIncomingStory(zipBytes);
+
+		expect(result).toBe('merged');
+		const rows = await getPhaseEventStatusRowsForActLines(['line-9']);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).toBe('pes-9');
 	});
 });
 

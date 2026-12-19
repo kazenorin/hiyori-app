@@ -398,4 +398,35 @@ describe('regenerateIds', () => {
 		expect(byCanonical.get('alice')?.removed).toBe(true);
 		expect(byCanonical.get('bob')?.removed).toBeUndefined();
 	});
+
+	it('remaps phaseEventStatuses ids, actLineId, and messageId', () => {
+		const data = makeValidData();
+		data.phaseEventStatuses = [
+			{
+				id: 'pes-1',
+				actLineId: 'line-1',
+				messageId: 'msg-1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1000,
+			},
+		];
+
+		const result = regenerateIds(data);
+		const row = result.data.phaseEventStatuses![0];
+		expect(row.id).not.toBe('pes-1');
+		expect(result.idMap.get('pes-1')).toBe(row.id);
+		expect(row.actLineId).toBe(result.idMap.get('line-1')!);
+		expect(row.messageId).toBe(result.idMap.get('msg-1')!);
+		expect(row.eventTitle).toBe('The Vault');
+		expect(row.createdAt).toBe(1000);
+	});
+
+	it('leaves phaseEventStatuses undefined for older archives', () => {
+		const result = regenerateIds(makeValidData());
+		expect(result.data.phaseEventStatuses).toBeUndefined();
+	});
 });

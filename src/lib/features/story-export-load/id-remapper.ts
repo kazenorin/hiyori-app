@@ -32,6 +32,12 @@ export function regenerateIds(data: StoryExportData): RemappedData {
 		idMap.set(evt.id, crypto.randomUUID());
 	}
 
+	if (data.phaseEventStatuses) {
+		for (const status of data.phaseEventStatuses) {
+			idMap.set(status.id, crypto.randomUUID());
+		}
+	}
+
 	for (const note of data.directorNotes) {
 		idMap.set(note.id, crypto.randomUUID());
 	}
@@ -78,6 +84,12 @@ export function regenerateIds(data: StoryExportData): RemappedData {
 			id: idMap.get(evt.id) ?? evt.id,
 			actLineId: idMap.get(evt.actLineId) ?? evt.actLineId,
 			messageId: evt.messageId ? (idMap.get(evt.messageId) ?? evt.messageId) : null,
+		})),
+		phaseEventStatuses: data.phaseEventStatuses?.map((status) => ({
+			...status,
+			id: idMap.get(status.id) ?? status.id,
+			actLineId: idMap.get(status.actLineId) ?? status.actLineId,
+			messageId: idMap.get(status.messageId) ?? status.messageId,
 		})),
 		actLineEntries: data.actLineEntries.map((entry) => ({
 			...entry,

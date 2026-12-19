@@ -9,6 +9,7 @@ import {
 	type ActLineEvent,
 	type ActLineEntry,
 } from '#lib/db/act-lines.ts';
+import { getPhaseEventStatusRowsForActLines, type PhaseEventStatusRecord } from '#lib/db/phase-event-statuses.ts';
 import { getStoryFolderInfo } from '#lib/db/story-folders.ts';
 import { getDirectorNotesForActLines, type DirectorNote } from '#lib/db/director-notes.ts';
 import { getMessagesByIds, type Message } from '#lib/db/messages.ts';
@@ -34,18 +35,20 @@ export async function buildStoryExportData(storyId: string): Promise<StoryExport
 	const actLineIds = actLineMetas.map((m) => m.id);
 
 	let actLineEvents: ActLineEvent[] = [];
+	let phaseEventStatuses: PhaseEventStatusRecord[] = [];
 	let actLineEntries: ActLineEntry[] = [];
 	let actLinePremises: ActLineEntry[] = [];
 	let directorNotes: DirectorNote[] = [];
 
 	if (actLineIds.length > 0) {
 		actLineEvents = await getActLineEventsForLines(actLineIds);
+		phaseEventStatuses = await getPhaseEventStatusRowsForActLines(actLineIds);
 		actLineEntries = await getActLineEntriesForLines(actLineIds);
 		actLinePremises = await getActLinePremisesForLines(actLineIds);
 		directorNotes = await getDirectorNotesForActLines(actLineIds);
 	}
 
-	const msgIdList = [...collectMessageIds(actLineEntries, actLinePremises, actLineEvents)];
+	const msgIdList = [...collectMessageIds(actLineEntries, actLinePremises, actLineEvents, phaseEventStatuses)];
 	let messages: Message[] = [];
 	const phasesByMessage = msgIdList.length > 0 ? await getPhasesForMessages(msgIdList) : new Map<string, UIScenePhase[]>();
 
@@ -96,6 +99,7 @@ export async function buildStoryExportData(storyId: string): Promise<StoryExport
 			value: e.value,
 			createdAt: e.createdAt,
 		})),
+		phaseEventStatuses,
 		actLineEntries: actLineEntries.map((e) => ({
 			actLineId: e.actLineId,
 			messageId: e.messageId,

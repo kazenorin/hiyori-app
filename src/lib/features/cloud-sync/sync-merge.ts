@@ -30,6 +30,11 @@ import {
 } from '#lib/db/character-profiles.ts';
 import { cloneDirectorNotes, getDirectorNotesForActLines, insertDirectorNote, type DirectorNote } from '#lib/db/director-notes.ts';
 import { cloneInventory, getInventoryRowsForActLines, insertInventoryRows, type InsertInventoryRowInput } from '#lib/db/inventory.ts';
+import {
+	getPhaseEventStatusRowsForActLines,
+	insertPhaseEventStatusRows,
+	type PhaseEventStatusRecord,
+} from '#lib/db/phase-event-statuses.ts';
 import { getMemoryProviderConfig, isMemoryAvailable } from '#lib/stores/settings.svelte.ts';
 import { log } from '#lib/logging/logger.ts';
 import { copyActPlotFileBetweenLines } from '#lib/ai/card-output-path.ts';
@@ -42,6 +47,7 @@ import {
 	toActLineMeta,
 	toActLineEvents,
 	toActLinePremises,
+	toPhaseEventStatusRows,
 	toDirectorNotes,
 	toCharacterProfileInputs,
 	toInventoryRows,
@@ -228,6 +234,7 @@ export interface MergeIncomingInput {
 	incomingMessages: Message[];
 	/** Line-local incoming state, mirroring insertSelectedActLineData's per-line imports. */
 	incomingEvents?: ActLineEvent[];
+	incomingPhaseEventStatuses?: PhaseEventStatusRecord[];
 	incomingPremises?: ActLineEntry[];
 	incomingNotes?: DirectorNote[];
 	/** Line-local profile history. `undefined` means a legacy archive omitted the
@@ -252,8 +259,9 @@ export interface MergeResult {
 
 /**
  * Whether every piece of the local line's line-local state exists in the
- * incoming archive: events by id, premises by (messageId, sequence), notes by
- * content tuple, profiles by (id, updatedAt). compareLineages only sees
+ * incoming archive: events and Phase Event statuses by id, premises by
+ * (messageId, sequence), notes by content tuple, profiles by (id, updatedAt).
+ * compareLineages only sees
  * message chains, so a local-stale lineage alone doesn't prove the incoming
  * copy can take over the line — a note added locally after the last sync is a
  * deviation the prefix can't express. When this fails, the merge escalates to
@@ -265,13 +273,15 @@ export interface MergeResult {
 async function localStateSubsetOfIncoming(
 	actLineId: string,
 	incomingEvents: ActLineEvent[] | undefined,
+	incomingPhaseEventStatuses: PhaseEventStatusRecord[] | undefined,
 	incomingPremises: ActLineEntry[] | undefined,
 	incomingNotes: DirectorNote[] | undefined,
 	incomingProfiles: InsertCharacterProfileInput[] | undefined,
 	incomingInventory: InsertInventoryRowInput[] | undefined
 ): Promise<boolean> {
-	const [localEvents, localPremises, localNotes, localProfiles, localInventory] = await Promise.all([
+	const [localEvents, localPhaseEventStatuses, localPremises, localNotes, localProfiles, localInventory] = await Promise.all([
 		getActLineEventsForLines([actLineId]),
+		getPhaseEventStatusRowsForActLines([actLineId]),
 		getActLinePremisesForLines([actLineId]),
 		getDirectorNotesForActLines([actLineId]),
 		getCharacterProfilesForActLines([actLineId]),
@@ -282,6 +292,12 @@ async function localStateSubsetOfIncoming(
 	const incomingEventIds = new Set((incomingEvents ?? []).map((e) => e.id));
 	for (const event of localEvents) {
 		if (!incomingEventIds.has(event.id)) return false;
+	}
+
+	// Phase Event status rows are append-only records — same id implies same content.
+	const incomingPhaseEventStatusIds = new Set((incomingPhaseEventStatuses ?? []).map((s) => s.id));
+	for (const status of localPhaseEventStatuses) {
+		if (!incomingPhaseEventStatusIds.has(status.id)) return false;
 	}
 
 	const incomingPremiseKeys = new Set((incomingPremises ?? []).map((p) => `${p.messageId}:${p.sequence}`));
@@ -337,6 +353,13 @@ async function overlayIncomingLineState(input: MergeIncomingInput): Promise<bool
 			await insertActLineEvents([event]);
 			imported = true;
 		}
+	}
+
+	const statusIds = new Set((await getPhaseEventStatusRowsForActLines([input.actLineId])).map((s) => s.id));
+	const missingStatuses = (input.incomingPhaseEventStatuses ?? []).filter((status) => !statusIds.has(status.id));
+	if (missingStatuses.length > 0) {
+		await insertPhaseEventStatusRows(missingStatuses);
+		imported = true;
 	}
 
 	const premiseKeys = new Set((await getActLinePremisesForLines([input.actLineId])).map((p) => `${p.messageId}:${p.sequence}`));
@@ -421,6 +444,7 @@ export async function mergeIncomingActLine(input: MergeIncomingInput): Promise<M
 		!(await localStateSubsetOfIncoming(
 			input.actLineId,
 			input.incomingEvents,
+			input.incomingPhaseEventStatuses,
 			input.incomingPremises,
 			input.incomingNotes,
 			input.incomingProfiles,
@@ -527,6 +551,7 @@ export async function mergeIncomingActLine(input: MergeIncomingInput): Promise<M
 	await insertActLineEntries(incomingSorted.map((e) => ({ actLineId: input.actLineId, messageId: e.messageId, sequence: e.sequence })));
 	// The delete wiped the original rows, so the incoming rows cannot collide.
 	await insertActLineEvents(input.incomingEvents ?? []);
+	await insertPhaseEventStatusRows(input.incomingPhaseEventStatuses ?? []);
 	await insertActLinePremises(input.incomingPremises ?? []);
 	for (const note of input.incomingNotes ?? []) {
 		await insertDirectorNote(note);
@@ -647,6 +672,9 @@ export async function mergeIncomingStory(zipData: Uint8Array): Promise<StoryMerg
 			await upsertMessagePhasesFromRows(linePhases, insertedIds);
 			await insertActLineEntries(entries.map((e) => ({ actLineId: e.actLineId, messageId: e.messageId, sequence: e.sequence })));
 			const lineSet = new Set([actLineId]);
+			if (data.phaseEventStatuses) {
+				await insertPhaseEventStatusRows(toPhaseEventStatusRows(data.phaseEventStatuses, lineSet));
+			}
 			if (data.characterProfiles) {
 				for (const profile of toCharacterProfileInputs(data.characterProfiles, lineSet)) {
 					await insertCharacterProfile(profile);
@@ -673,6 +701,7 @@ export async function mergeIncomingStory(zipData: Uint8Array): Promise<StoryMerg
 			incomingEntries: entries,
 			incomingMessages,
 			incomingEvents: toActLineEvents(data.actLineEvents, lineSet),
+			incomingPhaseEventStatuses: data.phaseEventStatuses ? toPhaseEventStatusRows(data.phaseEventStatuses, lineSet) : undefined,
 			incomingPremises: toActLinePremises(data.actLinePremises, lineSet),
 			incomingNotes: toDirectorNotes(data.directorNotes, lineSet),
 			incomingProfiles: data.characterProfiles ? toCharacterProfileInputs(data.characterProfiles, lineSet) : undefined,

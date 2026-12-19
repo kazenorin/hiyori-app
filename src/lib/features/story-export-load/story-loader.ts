@@ -14,6 +14,7 @@ import {
 	type ActLineEntry,
 } from '#lib/db/act-lines.ts';
 import { insertDirectorNote, type DirectorNote } from '#lib/db/director-notes.ts';
+import { insertPhaseEventStatusRows, type PhaseEventStatusRecord } from '#lib/db/phase-event-statuses.ts';
 import { upsertMessage, insertMessage, type Message, parseVariables } from '#lib/db/messages.ts';
 import { upsertMessagePhases } from '#lib/db/message-phases.ts';
 import { insertCharacterProfile, type InsertCharacterProfileInput, type CharacterImportance } from '#lib/db/character-profiles.ts';
@@ -57,6 +58,13 @@ export function toActLineEvents(events: StoryExportData['actLineEvents'], select
 			value: e.value,
 			createdAt: e.createdAt,
 		}));
+}
+
+export function toPhaseEventStatusRows(
+	statuses: NonNullable<StoryExportData['phaseEventStatuses']>,
+	selectedActLineIds: Set<string>
+): PhaseEventStatusRecord[] {
+	return statuses.filter((status) => selectedActLineIds.has(status.actLineId));
 }
 
 function toActLineEntries(entries: StoryExportData['actLineEntries'], selectedActLineIds: Set<string>): ActLineEntry[] {
@@ -174,12 +182,20 @@ export function toInventoryRows(
 	return inventory.filter((r) => selectedActLineIds.has(r.actLineId));
 }
 
-export function collectMessageIds(entries: ActLineEntry[], premises: ActLineEntry[], events: ActLineEvent[]): Set<string> {
+export function collectMessageIds(
+	entries: ActLineEntry[],
+	premises: ActLineEntry[],
+	events: ActLineEvent[],
+	phaseEventStatuses: readonly { messageId: string }[] = []
+): Set<string> {
 	const ids = new Set<string>();
 	for (const e of entries) ids.add(e.messageId);
 	for (const p of premises) ids.add(p.messageId);
 	for (const evt of events) {
 		if (evt.messageId) ids.add(evt.messageId);
+	}
+	for (const status of phaseEventStatuses) {
+		if (status.messageId) ids.add(status.messageId);
 	}
 	return ids;
 }
@@ -212,10 +228,14 @@ async function insertSelectedActLineData(data: StoryExportData, selectedActLineI
 	}
 
 	const selectedEvents = toActLineEvents(data.actLineEvents, selectedActLineIds);
+	const selectedPhaseEventStatuses = data.phaseEventStatuses ? toPhaseEventStatusRows(data.phaseEventStatuses, selectedActLineIds) : [];
 	const selectedEntries = toActLineEntries(data.actLineEntries, selectedActLineIds);
 	const selectedPremises = toActLinePremises(data.actLinePremises, selectedActLineIds);
 
 	await insertActLineEvents(selectedEvents);
+	if (selectedPhaseEventStatuses.length > 0) {
+		await insertPhaseEventStatusRows(selectedPhaseEventStatuses);
+	}
 	await insertActLineEntries(selectedEntries);
 	await insertActLinePremises(selectedPremises);
 
@@ -224,7 +244,7 @@ async function insertSelectedActLineData(data: StoryExportData, selectedActLineI
 		await insertDirectorNote(note);
 	}
 
-	const lineMessageIds = collectMessageIds(selectedEntries, selectedPremises, selectedEvents);
+	const lineMessageIds = collectMessageIds(selectedEntries, selectedPremises, selectedEvents, selectedPhaseEventStatuses);
 	const selectedMessages = toMessages(data.messages, lineMessageIds);
 	for (const msg of selectedMessages) {
 		if (overwrite) {

@@ -1,3 +1,5 @@
+import type { PhaseEventStatusRecord } from '#lib/db/phase-event-statuses.ts';
+
 /**
  * Archive schema version history:
  *   1 — initial schema
@@ -15,8 +17,11 @@
  *   7 — added optional `processedContent` to `messagePhases` entries (the compressor run log;
  *        `content` holds the raw phase output). Older archives without it still load; legacy
  *        compressor rows keep their run log in `content`.
+ *   8 — added optional `phaseEventStatuses` field (optional; Phase Event lifecycle status rows
+ *        mirroring the `phase_event_statuses` table). Older archives without it still load, but
+ *        carry no Phase Event status rows.
  */
-export const CURRENT_ARCHIVE_VERSION = 7;
+export const CURRENT_ARCHIVE_VERSION = 8;
 
 export interface StoryExportData {
 	version: number;
@@ -58,6 +63,8 @@ export interface StoryExportData {
 		value: string | null;
 		createdAt: number;
 	}[];
+	/** Archive v8+. Absent in v1–v7 archives, which import without Phase Event status rows. */
+	phaseEventStatuses?: PhaseEventStatusRecord[];
 	actLineEntries: {
 		actLineId: string;
 		messageId: string;

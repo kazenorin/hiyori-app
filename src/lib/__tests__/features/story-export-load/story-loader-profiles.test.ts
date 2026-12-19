@@ -38,6 +38,7 @@ import { createAct } from '#lib/db/acts.ts';
 import { createActLine, insertActLineEntries } from '#lib/db/act-lines.ts';
 import { insertMessage } from '#lib/db/messages.ts';
 import { insertCharacterProfile } from '#lib/db/character-profiles.ts';
+import { insertPhaseEventStatusRows } from '#lib/db/phase-event-statuses.ts';
 import { loadStoryOverwrite, loadStoryAsNew, toCharacterProfileInputs } from '#lib/features/story-export-load/story-loader.ts';
 import { CURRENT_ARCHIVE_VERSION, type StoryExportData } from '#lib/features/story-export-load/archive-schema.ts';
 import { setFileSystem } from '#lib/fs/file-system.ts';
@@ -214,5 +215,93 @@ describe('story loader character profile history', () => {
 			new Set(['line-1'])
 		);
 		expect(inputs[0].removed).toBe(false);
+	});
+
+	it('overwrite import restores phaseEventStatuses for selected act lines', async () => {
+		const data = makeArchiveData();
+		data.phaseEventStatuses = [
+			{
+				id: 'pes-1',
+				actLineId: 'line-1',
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1000,
+			},
+			{
+				id: 'pes-other-line',
+				actLineId: 'line-2',
+				messageId: 'm2',
+				messageSequence: 2,
+				eventTitle: 'Ignored',
+				fromStatus: 'untriggered',
+				toStatus: 'resolved',
+				sceneNumber: 2,
+				createdAt: 2000,
+			},
+		];
+
+		const result = await loadStoryOverwrite(data, ['line-1'], makeZip(data));
+
+		expect(result.success).toBe(true);
+		const rows = await testDb.select<{ id: string; event_title: string }[]>('SELECT id, event_title FROM phase_event_statuses ORDER BY id');
+		expect(rows).toEqual([{ id: 'pes-1', event_title: 'The Vault' }]);
+	});
+
+	it('new-story import remaps phaseEventStatuses ids and references', async () => {
+		const data = makeArchiveData();
+		data.phaseEventStatuses = [
+			{
+				id: 'pes-1',
+				actLineId: 'line-1',
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1000,
+			},
+		];
+
+		const result = await loadStoryAsNew(data, ['line-1'], makeZip(data));
+
+		expect(result.success).toBe(true);
+		const rows = await testDb.select<{ id: string; act_line_id: string; message_id: string }[]>(
+			'SELECT id, act_line_id, message_id FROM phase_event_statuses'
+		);
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).not.toBe('pes-1');
+		const lineRows = await testDb.select<{ id: string }[]>('SELECT id FROM act_line_meta WHERE id = $1', [rows[0].act_line_id]);
+		expect(lineRows).toHaveLength(1);
+		expect(rows[0].act_line_id).not.toBe('line-1');
+		expect(rows[0].message_id).not.toBe('m1');
+		const messageRows = await testDb.select<{ id: string }[]>('SELECT id FROM messages WHERE id = $1', [rows[0].message_id]);
+		expect(messageRows).toHaveLength(1);
+	});
+
+	it('imports legacy v7 archives without phaseEventStatuses', async () => {
+		await insertPhaseEventStatusRows([
+			{
+				id: 'pes-local',
+				actLineId: 'line-1',
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'Old',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1000,
+			},
+		]);
+		const data = makeArchiveData(undefined, 7);
+
+		const result = await loadStoryOverwrite(data, ['line-1'], makeZip(data));
+
+		expect(result.success).toBe(true);
+		expect(await testDb.select<{ id: string }[]>('SELECT id FROM phase_event_statuses')).toEqual([]);
 	});
 });

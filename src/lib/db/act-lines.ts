@@ -7,6 +7,7 @@ import type { Story } from './stories';
 import type { ActPhase, EndingType, PlotMode } from '#lib/ai/narrative-types.ts';
 import { getActPhaseIndex, isValidEndingType, isValidPlotMode } from '#lib/ai/narrative-types.ts';
 import type { AssistantContext } from '#lib/ai/pipeline/types.ts';
+import { clonePhaseEventStatuses, deletePhaseEventStatusesForActLine, deletePhaseEventStatusesFromSequence } from './phase-event-statuses';
 
 // --- Act line event types ---
 
@@ -285,6 +286,7 @@ export async function deleteActLine(id: string): Promise<void> {
 	await db.execute('DELETE FROM act_lines WHERE act_line_id = $1', [id]);
 	await db.execute('DELETE FROM act_line_premises WHERE act_line_id = $1', [id]);
 	await db.execute('DELETE FROM act_line_events WHERE act_line_id = $1', [id]);
+	await deletePhaseEventStatusesForActLine(id);
 	await db.execute('DELETE FROM director_notes WHERE act_line_id = $1', [id]);
 	await db.execute('DELETE FROM character_profiles WHERE act_line_id = $1', [id]);
 	await db.execute('DELETE FROM inventory WHERE act_line_id = $1', [id]);
@@ -613,6 +615,7 @@ export async function removeMessagesFromActLine(actLineId: string, messageIds: s
 
 	if (minDeletedSeq != null) {
 		await db.execute('DELETE FROM act_line_events WHERE act_line_id = $1 AND message_sequence >= $2', [actLineId, minDeletedSeq]);
+		await deletePhaseEventStatusesFromSequence(actLineId, minDeletedSeq);
 	}
 
 	await removeOrphanedMessages(db, messageIds);
@@ -827,6 +830,8 @@ export async function branchFromLine(
 			eParams
 		);
 	}
+
+	await clonePhaseEventStatuses(fromLineId, newLineId, fromSequence, remappedMessageIds);
 
 	return { lineMeta, remappedMessageIds };
 }

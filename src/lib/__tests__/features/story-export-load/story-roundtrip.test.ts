@@ -42,6 +42,11 @@ import { createActLine, insertActLineEntries } from '#lib/db/act-lines.ts';
 import { insertMessage, type Message } from '#lib/db/messages.ts';
 import { upsertMessagePhases, getPhasesForMessages, deletePhasesForMessages } from '#lib/db/message-phases.ts';
 import { insertInventoryRows, getInventoryRowsForActLines } from '#lib/db/inventory.ts';
+import {
+	insertPhaseEventStatusRows,
+	getPhaseEventStatusRowsForActLines,
+	type PhaseEventStatusRecord,
+} from '#lib/db/phase-event-statuses.ts';
 import { buildStoryExportData } from '#lib/features/story-export-load/story-exporter.ts';
 import { loadStoryOverwrite, loadStoryAsNew } from '#lib/features/story-export-load/story-loader.ts';
 import type { StoryExportData } from '#lib/features/story-export-load/archive-schema.ts';
@@ -267,5 +272,63 @@ describe('story load round-trips messagePhases', () => {
 
 		expect(result.success).toBe(true);
 		expect(await getInventoryRowsForActLines(['line-1'])).toHaveLength(0);
+	});
+
+	const PHASE_EVENT_STATUS_ROW: PhaseEventStatusRecord = {
+		id: 'pes-1',
+		actLineId: 'line-1',
+		messageId: 'm1',
+		messageSequence: 1,
+		eventTitle: 'The Vault',
+		fromStatus: 'untriggered',
+		toStatus: 'active',
+		sceneNumber: 1,
+		createdAt: 1700000000000,
+	};
+
+	it('overwrite round-trip preserves phaseEventStatuses rows', async () => {
+		await insertPhaseEventStatusRows([PHASE_EVENT_STATUS_ROW]);
+		const data = await buildStoryExportData('story-1');
+		const zip = makeZip(data);
+
+		const result = await loadStoryOverwrite(data, ['line-1'], zip);
+
+		expect(result.success).toBe(true);
+		const rows = await getPhaseEventStatusRowsForActLines(['line-1']);
+		expect(rows).toEqual([PHASE_EVENT_STATUS_ROW]);
+	});
+
+	it('as-new round-trip remaps phaseEventStatuses rows into the new story', async () => {
+		await insertPhaseEventStatusRows([PHASE_EVENT_STATUS_ROW]);
+		const data = await buildStoryExportData('story-1');
+		const zip = makeZip(data);
+
+		const result = await loadStoryAsNew(data, ['line-1'], zip);
+
+		expect(result.success).toBe(true);
+		expect(await getPhaseEventStatusRowsForActLines(['line-1'])).toEqual([PHASE_EVENT_STATUS_ROW]);
+		const copies = await testDb.select<{ id: string; act_line_id: string; message_id: string; event_title: string; to_status: string }[]>(
+			'SELECT id, act_line_id, message_id, event_title, to_status FROM phase_event_statuses WHERE act_line_id != $1',
+			['line-1']
+		);
+		expect(copies).toHaveLength(1);
+		expect(copies[0].id).not.toBe('pes-1');
+		expect(copies[0].act_line_id).not.toBe('line-1');
+		expect(copies[0].message_id).not.toBe('m1');
+		expect(copies[0].event_title).toBe('The Vault');
+		expect(copies[0].to_status).toBe('active');
+	});
+
+	it('legacy archive without phaseEventStatuses loads with zero status rows', async () => {
+		await insertPhaseEventStatusRows([PHASE_EVENT_STATUS_ROW]);
+		const data = await buildStoryExportData('story-1');
+		delete data.phaseEventStatuses;
+		const zip = makeZip(data);
+		await testDb.execute('DELETE FROM phase_event_statuses');
+
+		const result = await loadStoryOverwrite(data, ['line-1'], zip);
+
+		expect(result.success).toBe(true);
+		expect(await getPhaseEventStatusRowsForActLines(['line-1'])).toHaveLength(0);
 	});
 });

@@ -31,6 +31,7 @@ import { insertMessage, type Message } from '#lib/db/messages.ts';
 import { upsertMessagePhases } from '#lib/db/message-phases.ts';
 import { insertCharacterProfile } from '#lib/db/character-profiles.ts';
 import { insertInventoryRows } from '#lib/db/inventory.ts';
+import { insertPhaseEventStatusRows } from '#lib/db/phase-event-statuses.ts';
 import { buildStoryExportData } from '#lib/features/story-export-load/story-exporter.ts';
 import { CURRENT_ARCHIVE_VERSION } from '#lib/features/story-export-load/archive-schema.ts';
 
@@ -57,10 +58,10 @@ describe('buildStoryExportData messagePhases', () => {
 		testDb.close();
 	});
 
-	it('exports archive version 7', async () => {
+	it('exports archive version 8', async () => {
 		const data = await buildStoryExportData('story-1');
-		expect(CURRENT_ARCHIVE_VERSION).toBe(7);
-		expect(data.version).toBe(7);
+		expect(CURRENT_ARCHIVE_VERSION).toBe(8);
+		expect(data.version).toBe(8);
 	});
 
 	// WHY: traits must survive the export→import round-trip across devices.
@@ -233,5 +234,41 @@ describe('buildStoryExportData messagePhases', () => {
 	it('emits an empty inventory array when no rows exist', async () => {
 		const data = await buildStoryExportData('story-1');
 		expect(data.inventory).toEqual([]);
+	});
+
+	it('exports phase event status rows with the flat camelCase shape', async () => {
+		await insertPhaseEventStatusRows([
+			{
+				id: 'pes-1',
+				actLineId: 'line-1',
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1000,
+			},
+		]);
+
+		const data = await buildStoryExportData('story-1');
+		expect(data.phaseEventStatuses).toEqual([
+			{
+				id: 'pes-1',
+				actLineId: 'line-1',
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1000,
+			},
+		]);
+	});
+
+	it('emits an empty phaseEventStatuses array when no rows exist', async () => {
+		const data = await buildStoryExportData('story-1');
+		expect(data.phaseEventStatuses).toEqual([]);
 	});
 });

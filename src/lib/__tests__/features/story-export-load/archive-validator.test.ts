@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { validateStoryData } from '#lib/features/story-export-load/archive-validator.ts';
 import { CURRENT_ARCHIVE_VERSION, type StoryExportData } from '#lib/features/story-export-load/archive-schema.ts';
+import type { PhaseEventStatusRecord } from '#lib/db/phase-event-statuses.ts';
 
 function makeValidData(): StoryExportData {
 	return {
@@ -415,6 +416,71 @@ describe('validateStoryData', () => {
 				const data = makeValidData();
 				asRaw(data).inventory = [{ ...entry, [field]: value }];
 				expect(validateStoryData(data).isValid, `${field}=${value}`).toBe(false);
+			}
+		});
+	});
+
+	describe('phaseEventStatuses (archive v8)', () => {
+		const status: PhaseEventStatusRecord = {
+			id: 'pes-1',
+			actLineId: 'line-1',
+			messageId: 'msg-1',
+			messageSequence: 1,
+			eventTitle: 'The Vault',
+			fromStatus: 'untriggered',
+			toStatus: 'active',
+			sceneNumber: 1,
+			createdAt: 1000,
+		};
+
+		it('accepts legacy archives without the field and explicit empty arrays', () => {
+			expect(validateStoryData(makeValidData()).isValid).toBe(true);
+
+			const legacy = makeValidData();
+			legacy.version = 7;
+			expect(validateStoryData(legacy).isValid).toBe(true);
+
+			const data = makeValidData();
+			data.phaseEventStatuses = [];
+			expect(validateStoryData(data).isValid).toBe(true);
+		});
+
+		it('accepts well-formed entries', () => {
+			const data = makeValidData();
+			data.phaseEventStatuses = [status, { ...status, id: 'pes-2', fromStatus: 'active', toStatus: 'resolved', sceneNumber: 2 }];
+			const result = validateStoryData(data);
+			expect(result.isValid).toBe(true);
+			expect(result.errors).toHaveLength(0);
+		});
+
+		it('rejects a non-array collection', () => {
+			const data = makeValidData();
+			asRaw(data).phaseEventStatuses = { id: 'pes-1' };
+			const result = validateStoryData(data);
+			expect(result.isValid).toBe(false);
+			expect(result.errors[0]).toContain('phaseEventStatuses');
+		});
+
+		it('rejects malformed entries, invalid enum members, and non-positive or fractional numbers', () => {
+			const malformed: Record<string, unknown>[] = [
+				{ ...status, id: 1 },
+				{ ...status, actLineId: 1 },
+				{ ...status, messageId: 1 },
+				{ ...status, eventTitle: 1 },
+				{ ...status, fromStatus: 'bogus' },
+				{ ...status, toStatus: 'bogus' },
+				{ ...status, sceneNumber: 0 },
+				{ ...status, sceneNumber: 1.5 },
+				{ ...status, messageSequence: 0 },
+				{ ...status, messageSequence: 1.5 },
+				{ ...status, createdAt: Number.NaN },
+			];
+			for (const entry of malformed) {
+				const data = makeValidData();
+				asRaw(data).phaseEventStatuses = [entry];
+				const result = validateStoryData(data);
+				expect(result.isValid, JSON.stringify(entry)).toBe(false);
+				expect(result.errors[0]).toContain('phaseEventStatuses');
 			}
 		});
 	});

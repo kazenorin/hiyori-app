@@ -178,6 +178,20 @@ const migrationStatements: string[][] = [
 	[`ALTER TABLE character_profiles ADD COLUMN canonical_aliases TEXT NOT NULL DEFAULT '[]'`],
 	// No backfill: legacy compressor rows keep their run log in `content`.
 	[`ALTER TABLE message_phases ADD COLUMN processed_content TEXT`],
+	[
+		`CREATE TABLE IF NOT EXISTS phase_event_statuses (
+			id TEXT PRIMARY KEY,
+			act_line_id TEXT NOT NULL,
+			message_id TEXT NOT NULL,
+			message_sequence INTEGER NOT NULL,
+			event_title TEXT NOT NULL,
+			from_status TEXT NOT NULL,
+			to_status TEXT NOT NULL,
+			scene_number INTEGER NOT NULL,
+			created_at INTEGER NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_phase_event_statuses_line_seq ON phase_event_statuses(act_line_id, message_sequence)`,
+	],
 ];
 
 interface ActLineMetaMigrateRow {

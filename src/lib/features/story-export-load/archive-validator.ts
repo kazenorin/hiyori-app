@@ -2,6 +2,7 @@ import type JSZip from 'jszip';
 import type { StoryExportData } from './archive-schema';
 import { CURRENT_ARCHIVE_VERSION } from './archive-schema';
 import { EQUIP_STATUSES, INVENTORY_CATEGORIES, INVENTORY_EVENT_TYPES } from '#lib/db/inventory.ts';
+import { PHASE_EVENT_STATUSES } from '#lib/ai/phase-event-status.ts';
 
 export interface ValidationResult {
 	isValid: boolean;
@@ -64,6 +65,29 @@ function isInventoryEntry(value: unknown): boolean {
 		EQUIP_STATUSES.includes(r.equipStatus as (typeof EQUIP_STATUSES)[number]) &&
 		isNullableString(r.description) &&
 		isNullableString(r.createdAt)
+	);
+}
+
+function isPhaseEventStatusEntry(value: unknown): boolean {
+	if (!value || typeof value !== 'object') return false;
+	const r = value as Record<string, unknown>;
+	return (
+		typeof r.id === 'string' &&
+		typeof r.actLineId === 'string' &&
+		typeof r.messageId === 'string' &&
+		typeof r.eventTitle === 'string' &&
+		typeof r.fromStatus === 'string' &&
+		PHASE_EVENT_STATUSES.includes(r.fromStatus as (typeof PHASE_EVENT_STATUSES)[number]) &&
+		typeof r.toStatus === 'string' &&
+		PHASE_EVENT_STATUSES.includes(r.toStatus as (typeof PHASE_EVENT_STATUSES)[number]) &&
+		typeof r.sceneNumber === 'number' &&
+		Number.isInteger(r.sceneNumber) &&
+		r.sceneNumber >= 1 &&
+		typeof r.messageSequence === 'number' &&
+		Number.isInteger(r.messageSequence) &&
+		r.messageSequence >= 1 &&
+		typeof r.createdAt === 'number' &&
+		Number.isFinite(r.createdAt)
 	);
 }
 
@@ -149,6 +173,16 @@ export function validateStoryData(data: unknown): ValidationResult {
 		} else if (!d.inventory.every(isInventoryEntry)) {
 			errors.push(
 				'inventory contains malformed elements (expected {id, storyId, actLineId, messageId, sceneNumber: number|null, characterCanonicalName, itemName, eventType, category: string|null, equipStatus, description: string|null, createdAt: string|null} with valid enum members)'
+			);
+		}
+	}
+
+	if (d.phaseEventStatuses !== undefined) {
+		if (!Array.isArray(d.phaseEventStatuses)) {
+			errors.push('Invalid "phaseEventStatuses" field (expected array)');
+		} else if (!d.phaseEventStatuses.every(isPhaseEventStatusEntry)) {
+			errors.push(
+				'phaseEventStatuses contains malformed elements (expected {id, actLineId, messageId, messageSequence, eventTitle, fromStatus, toStatus, sceneNumber, createdAt} with valid enum members)'
 			);
 		}
 	}
