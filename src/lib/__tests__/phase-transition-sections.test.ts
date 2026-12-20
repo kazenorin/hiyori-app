@@ -59,15 +59,15 @@ const EXPECTED: Record<
 			'- **Event:** The Sealed Gate',
 			'  - **Trigger:** The player approaches the gate.',
 		].join('\n'),
-		plannerTransitionSnippets: ['`# Upcoming Scene Plot`', 'retired', 'fresh slate', '`Open Threads`', '`# Scenes`', '`# Editor Output`'],
-		gmFallbackSnippets: ['`# Upcoming Scene Plot`', 'retired', 'do not target', '`# Editor Output`', '`# Act Plot`', 'No Spoilers'],
+		plannerTransitionSnippets: ['`# Upcoming Scene Plot`', 'retired', 'fresh slate', '`Open Threads`', '`# Scenes`', '`## Editor Output`'],
+		gmFallbackSnippets: ['`# Upcoming Scene Plot`', 'retired', 'do not target', '`## Editor Output`', '`# Act Plot`', 'No Spoilers'],
 		gmNewPlanSnippets: ['supersedes', '`# Upcoming Scene Plot`', 'ignore the retired plan', 'untriggered', 'without revealing'],
 		plannerExceptionSnippets: [
 			'`# Phase Transition`',
 			"do not preserve the retired phase's events",
 			'produce a fresh slate of Phase Events for the new phase',
 			'unresolved `Open Threads`',
-			'grounded in `# Scenes` and `# Editor Output`',
+			'grounded in `# Scenes` and `## Editor Output`',
 		],
 	},
 	'zh-Hant-HK': {
@@ -78,10 +78,10 @@ const EXPECTED: Record<
 		newPhaseHeader: '新階段事件 (高潮)',
 		refreshHeading: '## 更新規劃指引',
 		redactedPlan: ['# 階段事件', '', '## 獨立事件', '', '- **事件:** 封印之門', '  - **觸發條件:** 玩家走近石門。'].join('\n'),
-		plannerTransitionSnippets: ['`# 下一場景劇情`', '已作廢', '全新的階段事件', '未解線索', '`# 場景`', '`# 編輯輸出`'],
-		gmFallbackSnippets: ['`# 下一場景劇情`', '已作廢', '請勿以其中的事件為目標', '`# 編輯輸出`', '`# 章節劇情`', '不得劇透'],
+		plannerTransitionSnippets: ['`# 下一場景劇情`', '已作廢', '全新的階段事件', '未解線索', '`# 場景`', '`## 編輯輸出`'],
+		gmFallbackSnippets: ['`# 下一場景劇情`', '已作廢', '請勿以其中的事件為目標', '`## 編輯輸出`', '`# 章節劇情`', '不得劇透'],
 		gmNewPlanSnippets: ['取代', '`# 下一場景劇情`', '忽略上方已作廢的計劃', '未觸發', '不得揭露'],
-		plannerExceptionSnippets: ['`# 階段推進`', '請勿保留已作廢階段的事件', '全新的階段事件', '相關未解線索', '`# 場景` 與 `# 編輯輸出`'],
+		plannerExceptionSnippets: ['`# 階段推進`', '請勿保留已作廢階段的事件', '全新的階段事件', '相關未解線索', '`# 場景` 與 `## 編輯輸出`'],
 	},
 };
 

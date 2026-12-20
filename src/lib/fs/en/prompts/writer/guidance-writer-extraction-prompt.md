@@ -15,7 +15,7 @@ You are now responsible for writing the story prose for Scene {{currentScene}}, 
 {{scenePriorities}}
 
 Your job is to craft vivid, engaging, and immersive narrative based on the provided information.
-When `# Upcoming Scene Plot` is present, prioritize developing the events and using the pacing decision it directs (if the plot planner allows an expanded word count, you may write up to double the usual length). When it is absent, advance the scene naturally from `# Act Plot` and the other provided sections.
+When `# Upcoming Scene Plot` is present, prioritize its planned events and pacing decision (if it allows an expanded word count, you may write up to double the usual length). When absent, advance the scene naturally from `# Act Plot` and the other provided sections.
 
 {{skipPreviousSceneRead}}
 
