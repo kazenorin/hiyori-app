@@ -374,12 +374,22 @@ describe.each(LOCALES)('update-phase-event-status tool (%s locale)', (locale) =>
 		expect(aligned.result).toBe(
 			ls('tools.updatePhaseEventStatus.messages.successWithAlignment', {
 				eventName: fx.vault,
-				fromStatus: 'active',
-				toStatus: 'resolved',
+				fromStatus: `\`active\` (${ls('pipeline.phaseEvents.statuses.active')})`,
+				toStatus: `\`resolved\` (${ls('pipeline.phaseEvents.statuses.resolved')})`,
 				alignment: 'bittersweet',
 				points: '4',
 			})
 		);
+		const alignmentLogLines = vi.mocked(logger.debug).mock.calls.map((args) => args.join(' '));
+		expect(
+			alignmentLogLines.some(
+				(line) =>
+					line.includes('update-phase-event-status') &&
+					line.includes(`event="${fx.vault.toLowerCase()}"`) &&
+					line.includes('active -> resolved') &&
+					line.includes('alignment=bittersweet points=4')
+			)
+		).toBe(true);
 		expect(tracker.getTransitions()).toHaveLength(2);
 		expect(tracker.getTransitions()[1]).toMatchObject({
 			title: fx.vault,

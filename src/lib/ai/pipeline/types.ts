@@ -7,6 +7,7 @@ import type { ProviderConfig } from '#lib/stores/settings.svelte.ts';
 import type { ActLineMeta, ActPhaseBoundary } from '#lib/db/act-lines.ts';
 import type { PhasePacing } from '../act-phase-pacing';
 import type { PhaseEventTransition, ResolvedPhaseEventState } from '../phase-event-status';
+import type { EndingAlignmentEntry } from '../ending-alignment-scoring';
 
 export interface ActLineContext extends ActLineMeta {
 	currentActPhase: ActPhase | null;
@@ -15,6 +16,12 @@ export interface ActLineContext extends ActLineMeta {
 	actNumber: number;
 	phasePacing: PhasePacing | null;
 	currentScene: number | null;
+	/**
+	 * Pre-turn ending-alignment points, scoped to the phase-event plot mode.
+	 * `null`/`undefined` disables the `### Ending Alignment` section (guidance, epilogue,
+	 * non-pipeline contexts); an array (including `[]`) renders it, showing `notAligned` when empty.
+	 */
+	endingAlignmentEntries?: readonly EndingAlignmentEntry[] | null;
 }
 
 export interface PipelineState {

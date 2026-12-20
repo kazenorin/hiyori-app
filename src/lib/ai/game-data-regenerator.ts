@@ -1,6 +1,7 @@
 import type { ActPhase, GameDataFields, PhaseName } from './narrative-types';
 import type { Story } from '#lib/db/stories.ts';
 import { getActPhase, getActPhaseBoundaries, type ActLineMeta } from '#lib/db/act-lines.ts';
+import { getPhaseEventAlignmentPoints } from '#lib/db/phase-event-statuses.ts';
 import { getDefaultPlotMode } from '#lib/stores/settings.svelte.ts';
 import { log } from '#lib/logging/logger.ts';
 import { buildPipelineProviderConfigs } from './chat/pipeline-config';
@@ -66,6 +67,10 @@ export async function runGameMasterRegeneration(params: GameMasterRegenerationIn
 		plotMode === 'phaseEvent'
 			? resolvePhasePacing(parseActPlotPhaseBudgets(context.actPlot), currentActPhase, actPhaseBoundaries, sceneNumber)
 			: null;
+	const endingAlignmentEntries =
+		plotMode === 'phaseEvent'
+			? await getPhaseEventAlignmentPoints(actLine.id, messageSequence !== undefined ? { upToSequence: messageSequence } : undefined)
+			: null;
 	const loadedPrompts = await loadPrompts(story.id, story.name);
 
 	const ctx: PipelineRunContext = buildImportRunContext(
@@ -96,6 +101,7 @@ export async function runGameMasterRegeneration(params: GameMasterRegenerationIn
 					actNumber,
 					phasePacing,
 					currentScene: sceneNumber,
+					endingAlignmentEntries,
 				},
 			},
 			context,

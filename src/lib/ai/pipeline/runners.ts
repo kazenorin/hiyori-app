@@ -31,6 +31,8 @@ import {
 } from '../narrative-types';
 import { getActPhaseIndex } from '../narrative-types';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { formatEndingAlignmentSection } from '#lib/definitions/ending-alignment-section.ts';
+import { scoreEndingAlignment, type EndingAlignmentEntry, type EndingAlignmentResult } from '../ending-alignment-scoring';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, shouldRefreshPlanForReview, type PhasePacing } from '../act-phase-pacing';
 import { sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
 import {
@@ -91,7 +93,7 @@ import {
 	plotPlannerPhaseTransitionSection,
 	SECTION,
 } from '#lib/definitions/pipeline-sections.ts';
-import type { PhaseEventRunTracker } from '../phase-event-status';
+import { getPhaseEventTransitionKind, type PhaseEventRunTracker, type PhaseEventTransition } from '../phase-event-status';
 import type { PhaseAdvanceTracker } from '#lib/ai/tools/advance-phase.ts';
 import { parsePhaseEvents } from '../phase-event-parser';
 import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
@@ -163,6 +165,32 @@ function resolvePreviousPhase(ctx: PipelineRunContext, advancedToPhase: ActPhase
 	return advancedIndex > 0 ? ACT_PHASE_ORDER[advancedIndex - 1]! : 'introduction';
 }
 
+/**
+ * Combine persisted pre-turn alignment entries with same-turn Writer transitions. Same-turn
+ * transitions keep their pre-advance `actPhase` weight even when `advance-phase` moved the
+ * narrative stage; returns null when alignment guidance is disabled for this context.
+ */
+function resolveEffectiveEndingAlignment(
+	ctx: PipelineRunContext,
+	transitions?: readonly PhaseEventTransition[]
+): EndingAlignmentResult | null {
+	const actLine = ctx.story.actLine;
+	if (actLine.endingAlignmentEntries == null) return null;
+	const combined: EndingAlignmentEntry[] = [...actLine.endingAlignmentEntries];
+	for (const transition of transitions ?? []) {
+		if (!transition.endingAlignment) continue;
+		const transitionKind = getPhaseEventTransitionKind(transition.toStatus);
+		if (!transitionKind) continue;
+		combined.push({
+			actPhase: transition.actPhase ?? actLine.currentActPhase,
+			alignment: transition.endingAlignment.alignment,
+			points: transition.endingAlignment.points,
+			transitionKind,
+		});
+	}
+	return scoreEndingAlignment(combined);
+}
+
 export interface GmExtractionTemplateParams {
 	currentScene: string;
 	currentActPhase?: string;
@@ -178,12 +206,17 @@ export function resolveGmExtractionPrompt(base: string, params: GmExtractionTemp
 	return substituteToolsLine(resolved, 'inventoryToolsInstruction', params.inventoryToolsInstruction, params.inventoryAvailable);
 }
 
-function resolveGmExtractionPromptForContext(ctx: PipelineRunContext, advancedToPhase?: ActPhase): string {
+function resolveGmExtractionPromptForContext(
+	ctx: PipelineRunContext,
+	advancedToPhase?: ActPhase,
+	transitions?: readonly PhaseEventTransition[]
+): string {
 	const base =
 		ctx.story.actLine.plotMode === 'phaseEvent'
 			? ctx.prompts.phaseEventGameMasterExtractionPrompt
 			: ctx.prompts.guidanceGameMasterExtractionPrompt;
 	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
+	const endingAlignment = resolveEffectiveEndingAlignment(ctx, transitions);
 	return resolveGmExtractionPrompt(base, {
 		currentScene: ctx.currentScene,
 		currentActPhase: effective.currentActPhase ? getLocalizedActPhase(effective.currentActPhase) : '',
@@ -191,7 +224,8 @@ function resolveGmExtractionPromptForContext(ctx: PipelineRunContext, advancedTo
 		inventoryAvailable: isInventoryAvailable(),
 	})
 		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing));
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing))
+		.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase));
 }
 
 function resolveSummarizedScenes(summarizedScenes: number) {
@@ -392,6 +426,8 @@ export async function runWriterPhase(
 		: writerProvidedUpcomingScenePlotGuidance(ctx.currentScene);
 
 	const pacing = ctx.story.actLine.phasePacing;
+	const endingAlignment =
+		ctx.story.actLine.endingAlignmentEntries != null ? scoreEndingAlignment(ctx.story.actLine.endingAlignmentEntries) : null;
 	const unavailableLabel = ls('pipeline.phasePacing.labels.unavailable');
 	const legacyProgress = pacing?.scenesInPhase != null ? String(pacing.scenesInPhase) : unavailableLabel;
 	const legacyEstimate = pacing?.referenceScenes != null ? String(pacing.referenceScenes) : unavailableLabel;
@@ -407,6 +443,7 @@ export async function runWriterPhase(
 			.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
 			.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
 			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing))
+			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase))
 			.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
 			.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
 			.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
@@ -643,9 +680,14 @@ export function maybeExtractImportantPhrases(state: PipelineState, callbacks: Pi
 }
 
 /** Plot Planner extraction prompt: selects the guidance/phaseEvent variant, then resolves scene/phase and tool placeholders. */
-function resolvePlotPlannerExtractionPromptForContext(ctx: PipelineRunContext, advancedToPhase?: ActPhase): string {
+function resolvePlotPlannerExtractionPromptForContext(
+	ctx: PipelineRunContext,
+	advancedToPhase?: ActPhase,
+	transitions?: readonly PhaseEventTransition[]
+): string {
 	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
 	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
+	const endingAlignment = resolveEffectiveEndingAlignment(ctx, transitions);
 	const base = isPhaseEvent
 		? ctx.prompts.phaseEventPlotPlannerExtractionPrompt.replaceAll(
 				'{{currentActPhase}}',
@@ -655,7 +697,8 @@ function resolvePlotPlannerExtractionPromptForContext(ctx: PipelineRunContext, a
 	let resolved = base
 		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing));
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing))
+		.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase));
 	resolved = substituteToolsLine(resolved, 'memoryToolsInstruction', plotPlannerMemoryToolsInstruction(), isMemoryAvailable());
 	resolved = substituteToolsLine(resolved, 'inventoryToolsInstruction', plotPlannerInventoryToolsInstruction(), isInventoryAvailable());
 	return resolved;
@@ -773,7 +816,12 @@ export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 			...ctx.sharedParams,
 			tools: guardToolsForPhase(ctx.tools, 'GAME_MASTER'),
 			descriptors: getGameMasterDescriptors(),
-			messages: buildPhaseMessages(ctx.context, priorOutputs, resolveGmExtractionPromptForContext(ctx, advancedToPhase), ctx.directorNotes),
+			messages: buildPhaseMessages(
+				ctx.context,
+				priorOutputs,
+				resolveGmExtractionPromptForContext(ctx, advancedToPhase, state.phaseEventTransitions),
+				ctx.directorNotes
+			),
 			providerConfig: ctx.providerConfigs.gameMaster,
 			buildStateUpdate: buildGmStateUpdate,
 			validateState: assertGmOutput,
@@ -807,14 +855,20 @@ function executePlotPlannerPhase(ctx: PipelineRunContext, state: PipelineState) 
 		messages = buildPhaseMessages(
 			ctx.context,
 			[...priorOutputs, plotPlannerPhaseTransitionSection(ctx.currentScene, previousPhase, advancedToPhase)],
-			resolvePlotPlannerExtractionPromptForContext(ctx, advancedToPhase),
+			resolvePlotPlannerExtractionPromptForContext(ctx, advancedToPhase, state.phaseEventTransitions),
 			ctx.directorNotes,
 			{ phaseEventsTail: 'none' }
 		);
 	} else {
-		messages = buildPhaseMessages(ctx.context, priorOutputs, resolvePlotPlannerExtractionPromptForContext(ctx), ctx.directorNotes, {
-			phaseEventsTail: 'full',
-		});
+		messages = buildPhaseMessages(
+			ctx.context,
+			priorOutputs,
+			resolvePlotPlannerExtractionPromptForContext(ctx, undefined, state.phaseEventTransitions),
+			ctx.directorNotes,
+			{
+				phaseEventsTail: 'full',
+			}
+		);
 	}
 	return executeStreamingPhase(
 		{

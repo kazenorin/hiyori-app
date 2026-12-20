@@ -51,6 +51,7 @@ vi.mock('#lib/db/act-lines.ts', () => ({
 }));
 vi.mock('#lib/db/phase-event-statuses.ts', () => ({
 	deletePhaseEventStatusesForMessage: vi.fn(async () => {}),
+	getPhaseEventAlignmentPoints: vi.fn(async () => []),
 	getPhaseEventTransitionsForCurrentPhase: vi.fn(async () => []),
 	hasPhaseEventStatusesForMessage: vi.fn(async () => false),
 	recordPhaseEventStatuses: vi.fn(async () => {}),
@@ -91,12 +92,13 @@ import {
 	getActiveSession,
 	resumeInterruptedRun,
 	resumedSessionMessage,
+	startEpilogueRun,
 	startMainRun,
 	subscribeRuns,
 	trackStreamingPhase,
 	type RunEvent,
 } from '#lib/ai/chat/run-manager.ts';
-import { runPipeline } from '#lib/ai/pipeline/index.ts';
+import { runEpiloguePipeline, runPipeline } from '#lib/ai/pipeline/index.ts';
 import { loadActLineMessagesFromDB, persistMessage, updatePersistentMessageMetadata } from '#lib/ai/chat/persistence.ts';
 import { fileLog } from '#lib/logging/logger.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
@@ -902,5 +904,165 @@ describe('run-manager phase-advance scoping and commit', () => {
 		expect(dbActLines.recordActPhaseTransition).not.toHaveBeenCalled();
 		expect(vi.mocked(persistMessage).mock.calls[0]?.[1].scenePlot).toBe('cached new plan');
 		expect(vi.mocked(persistMessage).mock.calls[0]?.[2]).toBe(5);
+	});
+});
+
+describe('run-manager ending alignment context', () => {
+	beforeEach(() => {
+		settingsMock.reviewerEnabled = false;
+		vi.mocked(dbPhaseEventStatuses.getPhaseEventAlignmentPoints).mockClear();
+		vi.mocked(dbActLines.getActLine).mockClear();
+		vi.mocked(dbActLines.getActPhase).mockClear();
+		vi.mocked(dbActLines.getActPhaseBoundaries).mockClear();
+		vi.mocked(dbActLines.getLastPlotGeneration).mockClear();
+		vi.mocked(dbActLines.getNextSequence).mockClear();
+		vi.mocked(dbActLines.getMessageSequence).mockClear();
+	});
+
+	async function runAndSettle(action: () => Promise<unknown>): Promise<void> {
+		let resolveSettled!: () => void;
+		const settled = new Promise<void>((resolve) => (resolveSettled = resolve));
+		const off = subscribeRuns((event) => {
+			if (event.type === 'settled') resolveSettled();
+		});
+		try {
+			await action();
+			await settled;
+		} finally {
+			off();
+		}
+	}
+
+	it('startMainRun loads pre-turn alignment points in phaseEvent mode and attaches them to the act line context', async () => {
+		const entries = [
+			{
+				id: 'pes-1',
+				messageId: 'm-old',
+				messageSequence: 3,
+				sceneNumber: 2,
+				eventTitle: 'Old Gate',
+				fromStatus: 'untriggered' as const,
+				toStatus: 'active' as const,
+				transitionKind: 'activating' as const,
+				actPhase: 'rising-action' as const,
+				alignment: 'good' as const,
+				points: 5,
+				createdAt: 10,
+			},
+		];
+		vi.mocked(dbActLines.getActLine).mockResolvedValueOnce({
+			id: 'line-1',
+			actId: 'act-1',
+			name: 'Main',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode: 'phaseEvent',
+		});
+		vi.mocked(dbActLines.getNextSequence).mockResolvedValueOnce(5);
+		vi.mocked(dbPhaseEventStatuses.getPhaseEventAlignmentPoints).mockResolvedValueOnce(entries);
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go' }));
+
+		expect(dbPhaseEventStatuses.getPhaseEventAlignmentPoints).toHaveBeenCalledWith('line-1', { beforeSequence: 5 });
+		expect(capturedInput?.story.actLine.endingAlignmentEntries).toEqual(entries);
+	});
+
+	it('startMainRun skips alignment queries and disables the section in guidance mode', async () => {
+		vi.mocked(dbActLines.getNextSequence).mockResolvedValueOnce(3);
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go' }));
+
+		expect(dbPhaseEventStatuses.getPhaseEventAlignmentPoints).not.toHaveBeenCalled();
+		expect(capturedInput?.story.actLine.endingAlignmentEntries).toBeNull();
+	});
+
+	it('startEpilogueRun never queries alignment points and disables the section even on a phaseEvent line', async () => {
+		vi.mocked(dbActLines.getActLine).mockResolvedValueOnce({
+			id: 'line-1',
+			actId: 'act-1',
+			name: 'Main',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode: 'phaseEvent',
+		});
+		vi.mocked(dbActLines.getEndingType).mockResolvedValueOnce('good');
+		vi.mocked(dbActLines.getNextSequence).mockResolvedValueOnce(6);
+		let capturedInput: Parameters<typeof runEpiloguePipeline>[0] | undefined;
+		vi.mocked(runEpiloguePipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => startEpilogueRun({ actLineId: 'line-1' }));
+
+		expect(dbPhaseEventStatuses.getPhaseEventAlignmentPoints).not.toHaveBeenCalled();
+		expect(capturedInput?.story.actLine.endingAlignmentEntries).toBeNull();
+	});
+
+	it('resumeInterruptedRun after Writer completion loads pre-turn entries and feeds cached transitions without double-counting', async () => {
+		const preTurnEntries = [
+			{
+				id: 'pes-1',
+				messageId: 'm-old',
+				messageSequence: 3,
+				sceneNumber: 2,
+				eventTitle: 'Old Gate',
+				fromStatus: 'untriggered' as const,
+				toStatus: 'active' as const,
+				transitionKind: 'activating' as const,
+				actPhase: 'rising-action' as const,
+				alignment: 'good' as const,
+				points: 5,
+				createdAt: 10,
+			},
+		];
+		const cachedTransitions = [
+			{
+				title: 'The Vault',
+				normalizedTitle: 'the vault',
+				fromStatus: 'active' as const,
+				toStatus: 'resolved' as const,
+				sceneNumber: 2,
+				actPhase: 'rising-action' as const,
+				endingAlignment: { alignment: 'bad' as const, points: 4 },
+			},
+		];
+		const record = makeRecord({ writerOutput: 'draft prose', editorOutput: 'edited prose', phaseEventTransitions: cachedTransitions }, 2, [
+			phaseEntry('WRITER'),
+		]);
+		const phaseEventLine = {
+			id: 'line-1',
+			actId: 'act-1',
+			name: 'Main',
+			isMainLine: true,
+			createdAt: 0,
+			plotMode: 'phaseEvent' as const,
+		};
+		vi.mocked(dbActLines.getActLine).mockResolvedValueOnce(phaseEventLine).mockResolvedValueOnce(phaseEventLine);
+		vi.mocked(dbPipelineRuns.getPipelineRunForActLine).mockResolvedValueOnce(record).mockResolvedValueOnce(record);
+		vi.mocked(dbActLines.getMessageSequence).mockResolvedValueOnce(7);
+		vi.mocked(dbPhaseEventStatuses.getPhaseEventAlignmentPoints).mockResolvedValueOnce(preTurnEntries);
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { ...input.initialState, editorOutput: 'edited prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => resumeInterruptedRun('line-1'));
+
+		expect(dbPhaseEventStatuses.getPhaseEventAlignmentPoints).toHaveBeenCalledWith('line-1', { beforeSequence: 7 });
+		expect(capturedInput?.initialState?.phaseEventTransitions).toEqual(cachedTransitions);
+		expect(capturedInput?.story.actLine.endingAlignmentEntries).toEqual(preTurnEntries);
+		expect((capturedInput?.story.actLine.endingAlignmentEntries ?? []).map((e) => e.alignment)).toEqual(['good']);
 	});
 });

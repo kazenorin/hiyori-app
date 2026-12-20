@@ -214,6 +214,11 @@ describe('ending alignment scoring', () => {
 			const halvedMultiplier = scoreEndingAlignment(entries, { alternativeMultiplier: 0.5 });
 			expect(halvedMultiplier.effectiveScores.alternative).toBeCloseTo(0.5, 12);
 			expect(halvedMultiplier.winner).toBe('good');
+
+			const negativeMultiplier = scoreEndingAlignment(entries, { alternativeMultiplier: -1 });
+			expect(negativeMultiplier.effectiveScores.alternative).toBe(0);
+			expect(Object.is(negativeMultiplier.effectiveScores.alternative, 0)).toBe(true);
+			expect(negativeMultiplier.winner).toBe('good');
 		});
 	});
 

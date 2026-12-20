@@ -132,14 +132,17 @@ export function createUpdatePhaseEventStatusTool(
 				actPhase: actPhase ?? undefined,
 				endingAlignment: endingAlignment ?? undefined,
 			});
-			await log(`update-phase-event-status: scene=${sceneNumber} event="${event.normalizedTitle}" (${fromStatus} -> ${toStatus})`);
+			const alignmentSuffix = endingAlignment ? ` alignment=${endingAlignment.alignment} points=${endingAlignment.points}` : '';
+			await log(
+				`update-phase-event-status: scene=${sceneNumber} event="${event.normalizedTitle}" (${fromStatus} -> ${toStatus})${alignmentSuffix}`
+			);
 
 			if (endingAlignment) {
 				return {
 					result: ls('tools.updatePhaseEventStatus.messages.successWithAlignment', {
 						eventName: event.title,
-						fromStatus,
-						toStatus,
+						fromStatus: formatPhaseEventStatus(fromStatus),
+						toStatus: formatPhaseEventStatus(toStatus),
 						alignment: endingAlignment.alignment,
 						points: String(endingAlignment.points),
 					}),

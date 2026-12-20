@@ -1,7 +1,8 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
-const PHASE_EVENT_GM_PROMPT = 'PHASE EVENT GM\n\n{{currentScene}}\n{{currentActPhase}}\n{{phasePacing}}\n{{actPhaseBoundaries}}';
-const GUIDANCE_GM_PROMPT = 'GUIDANCE GM\n\n{{currentScene}}\n{{phasePacing}}';
+const PHASE_EVENT_GM_PROMPT =
+	'PHASE EVENT GM\n\n{{currentScene}}\n{{currentActPhase}}\n{{phasePacing}}\n{{actPhaseBoundaries}}\n{{endingAlignment}}';
+const GUIDANCE_GM_PROMPT = 'GUIDANCE GM\n\n{{currentScene}}\n{{phasePacing}}\n{{endingAlignment}}';
 
 vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	getDefaultPlotMode: () => 'phaseEvent',
@@ -63,11 +64,21 @@ const dbSpies = vi.hoisted(() => ({
 		{ phase: 'introduction' as const, sceneNumber: 1 },
 		{ phase: 'rising-action' as const, sceneNumber: 6 },
 	]),
+	getPhaseEventAlignmentPoints: vi.fn(
+		async (
+			_actLineId: string,
+			_options?: { beforeSequence?: number; upToSequence?: number }
+		): Promise<PhaseEventAlignmentPointEntry[]> => []
+	),
 }));
 
 vi.mock('#lib/db/act-lines.ts', () => ({
 	getActPhase: dbSpies.getActPhase,
 	getActPhaseBoundaries: dbSpies.getActPhaseBoundaries,
+}));
+
+vi.mock('#lib/db/phase-event-statuses.ts', () => ({
+	getPhaseEventAlignmentPoints: dbSpies.getPhaseEventAlignmentPoints,
 }));
 
 vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
@@ -92,6 +103,8 @@ import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGameMasterRegeneration, type GameMasterRegenerationInput } from '#lib/ai/game-data-regenerator.ts';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { formatEndingAlignmentSection } from '#lib/definitions/ending-alignment-section.ts';
+import { scoreEndingAlignment } from '#lib/ai/ending-alignment-scoring.ts';
 import { formatActPhaseBoundariesSection, gmPhaseTransitionSection } from '#lib/definitions/pipeline-sections.ts';
 import {
 	getLocalizedActPhase,
@@ -105,6 +118,7 @@ import type { PipelineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
 import type { ActLineMeta, ActPhaseBoundary } from '#lib/db/act-lines.ts';
+import type { PhaseEventAlignmentPointEntry } from '#lib/db/phase-event-statuses.ts';
 import type { Story } from '#lib/db/stories.ts';
 
 const executeStreamingPhaseMock = vi.mocked(executeStreamingPhase);
@@ -204,6 +218,24 @@ function reviewPacing() {
 	return pacing;
 }
 
+function alignmentEntry(overrides: Partial<PhaseEventAlignmentPointEntry> = {}): PhaseEventAlignmentPointEntry {
+	return {
+		id: 'pes-1',
+		messageId: 'm-1',
+		messageSequence: 10,
+		sceneNumber: 10,
+		eventTitle: 'The Vault',
+		fromStatus: 'active',
+		toStatus: 'resolved',
+		transitionKind: 'resolving',
+		actPhase: 'climax',
+		alignment: 'good',
+		points: 5,
+		createdAt: 1,
+		...overrides,
+	};
+}
+
 describe('game-data regeneration phase pacing', () => {
 	beforeEach(async () => {
 		await loadLocaleStrings('en');
@@ -211,6 +243,7 @@ describe('game-data regeneration phase pacing', () => {
 		executeStreamingPhaseMock.mockReset();
 		dbSpies.getActPhase.mockClear();
 		dbSpies.getActPhaseBoundaries.mockClear();
+		dbSpies.getPhaseEventAlignmentPoints.mockClear();
 	});
 
 	it('passes the same formatted pacing facts to the regenerated GM prompt', async () => {
@@ -329,6 +362,51 @@ describe('game-data regeneration phase pacing', () => {
 
 		expect(dbSpies.getActPhase).toHaveBeenCalledWith('line-1');
 		expect(dbSpies.getActPhaseBoundaries).toHaveBeenCalledWith('line-1');
+		expect(dbSpies.getPhaseEventAlignmentPoints).toHaveBeenCalledWith('line-1', undefined);
+	});
+
+	it('loads phaseEvent alignment points up to the message sequence and renders ### Ending Alignment', async () => {
+		const entries = [alignmentEntry()];
+		dbSpies.getPhaseEventAlignmentPoints.mockResolvedValueOnce(entries);
+
+		const prompt = await regenerateGm('phaseEvent', undefined, undefined, { messageSequence: 14 });
+
+		expect(dbSpies.getPhaseEventAlignmentPoints).toHaveBeenCalledWith('line-1', { upToSequence: 14 });
+		const expected = formatEndingAlignmentSection(scoreEndingAlignment(entries), 'rising-action');
+		expect(expected).toContain(`### ${ls('pipeline.endingAlignment.heading')}`);
+		expect(prompt).toContain(expected);
+		expect(prompt).not.toContain('{{endingAlignment}}');
+	});
+
+	it('renders ending alignment against the advanced phase when advancing with a message sequence', async () => {
+		const entries = [alignmentEntry()];
+		dbSpies.getPhaseEventAlignmentPoints.mockResolvedValueOnce(entries);
+
+		const prompt = await regenerateGm('phaseEvent', undefined, undefined, {
+			messageSequence: 14,
+			advancedToPhase: 'climax',
+		});
+
+		expect(dbSpies.getPhaseEventAlignmentPoints).toHaveBeenCalledWith('line-1', { upToSequence: 14 });
+		const expected = formatEndingAlignmentSection(scoreEndingAlignment(entries), 'climax');
+		expect(expected).toContain(`### ${ls('pipeline.endingAlignment.heading')}`);
+		expect(expected).toContain(ls('pipeline.endingAlignment.labels.currentPhase', { phase: getLocalizedActPhase('climax') }));
+		expect(prompt).toContain(expected);
+		expect(prompt).not.toContain('{{endingAlignment}}');
+	});
+
+	it('guidance mode never queries alignment points and emits no ### Ending Alignment', async () => {
+		const heading = `### ${ls('pipeline.endingAlignment.heading')}`;
+		const firstPrompt = await regenerateGm('guidance');
+		expect(dbSpies.getPhaseEventAlignmentPoints).not.toHaveBeenCalled();
+		expect(firstPrompt).not.toContain(heading);
+		expect(firstPrompt).not.toContain('{{endingAlignment}}');
+
+		dbSpies.getPhaseEventAlignmentPoints.mockClear();
+		const scopedPrompt = await regenerateGm('guidance', undefined, undefined, { messageSequence: 14 });
+		expect(dbSpies.getPhaseEventAlignmentPoints).not.toHaveBeenCalled();
+		expect(scopedPrompt).not.toContain(heading);
+		expect(scopedPrompt).not.toContain('{{endingAlignment}}');
 	});
 
 	it('invokes the GM-3 new-phase plan flow when advancing a phase with a parseable plan', async () => {

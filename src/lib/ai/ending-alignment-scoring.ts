@@ -167,7 +167,7 @@ export function scoreEndingAlignment(
 		good: Math.max(0, rawGood - goodBadDiscountFactor * rawBad) || 0,
 		bad: Math.max(0, rawBad - goodBadDiscountFactor * rawGood) || 0,
 		bittersweet: effectiveBittersweet || 0,
-		alternative: rawAlternative * alternativeMultiplier || 0,
+		alternative: Math.max(0, rawAlternative * alternativeMultiplier) || 0,
 	};
 
 	const ranked = ENDING_TYPES.map((ending) => ({ ending, score: effectiveScores[ending] })).sort((a, b) => b.score - a.score);

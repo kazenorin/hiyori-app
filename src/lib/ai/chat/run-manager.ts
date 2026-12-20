@@ -41,6 +41,7 @@ import { ensureWorldFile } from '#lib/ai/world-generator/index.ts';
 import { ensureActPlot } from '#lib/ai/act-plot/index.ts';
 import { parseActPlotTargetWordCount } from '#lib/ai/act-plot/target-word-count-parser.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
+import { scoreEndingAlignment } from '#lib/ai/ending-alignment-scoring.ts';
 import { reducePhaseEventTransitions, type ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 import { formatCharacterProfilesSection } from '#lib/definitions/pipeline-sections.ts';
 import { otherDirectorNotesHeader, sectionFormat } from '#lib/definitions/common-headers.ts';
@@ -737,11 +738,12 @@ async function buildMainActLineContext(
 	assistantSequence: number
 ): Promise<ActLineContext> {
 	const sequenceScope = { beforeSequence: assistantSequence };
-	const [currentActPhase, actPhaseBoundaries, lastPlotGeneration, actNumber] = await Promise.all([
+	const [currentActPhase, actPhaseBoundaries, lastPlotGeneration, actNumber, endingAlignmentEntries] = await Promise.all([
 		dbActLines.getActPhase(actLine.id, sequenceScope),
 		dbActLines.getActPhaseBoundaries(actLine.id, sequenceScope),
 		dbActLines.getLastPlotGeneration(actLine.id, sequenceScope),
 		dbActLines.getActNumberForActLine(actLine.id),
+		plotMode === 'phaseEvent' ? dbPhaseEventStatuses.getPhaseEventAlignmentPoints(actLine.id, sequenceScope) : Promise.resolve(null),
 	]);
 	const phasePacing =
 		plotMode === 'phaseEvent'
@@ -761,6 +763,18 @@ async function buildMainActLineContext(
 			})}`
 		);
 	}
+	if (endingAlignmentEntries != null) {
+		const alignment = scoreEndingAlignment(endingAlignmentEntries);
+		await log.info(
+			LOG_TAG,
+			`Ending alignment: ${JSON.stringify({
+				entries: endingAlignmentEntries.length,
+				tier: alignment.tier,
+				winner: alignment.winner,
+				normalizedScore: alignment.normalizedScore,
+			})}`
+		);
+	}
 	return {
 		...actLine,
 		currentActPhase,
@@ -769,6 +783,7 @@ async function buildMainActLineContext(
 		actNumber: actNumber ?? 1,
 		phasePacing,
 		currentScene,
+		endingAlignmentEntries,
 	};
 }
 
@@ -782,6 +797,7 @@ async function buildEpilogueActLineContext(actLine: ActLineMeta, currentScene: n
 		actNumber,
 		phasePacing: null,
 		currentScene,
+		endingAlignmentEntries: null,
 	};
 }
 

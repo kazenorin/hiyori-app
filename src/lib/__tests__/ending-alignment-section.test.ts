@@ -29,7 +29,7 @@ const EXPECTED_STAGE: Record<ActPhase | 'null', AlignmentNarrativeStage> = {
 };
 
 const WRITER_AUTHORITY_SNIPPET: Record<Locale, string> = {
-	en: 'still hold final authority',
+	en: 'the Writer still holds final authority',
 	'zh-Hant-HK': '仍保有最終裁量權',
 };
 
