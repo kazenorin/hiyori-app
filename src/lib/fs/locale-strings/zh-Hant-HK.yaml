@@ -48,7 +48,7 @@ common:
     reviewerFeedback: 審閱者回饋
     template: 範本
     activePlotThreads: 現有劇情線索
-    decisionContext: 回應背景
+    decisionContext: 回應脈絡
     decisions: 回應選項
     summary: 摘要
     directorNotes: 導演備註
@@ -785,7 +785,7 @@ tools:
     cardLabel: 角色卡片
   advancePhase:
     description: >
-      呼叫此工具將故事推進至下一個敘事階段。將於下一回合生效。
+      僅供寫手使用。呼叫此工具將故事推進至下一個敘事階段。將於下一回合生效。
 
       階段的順序如下:
       1. {{introduction}}
@@ -833,9 +833,9 @@ tools:
         next: '階段不符: 故事目前處於 {{actual}}，下一個階段為 {{expected}}，而非 {{provided}}。階段未推進。'
   endAct:
     endingTypeInstructions: >
-      呼叫 `end-act` 時，請將 `endingType` 參數設為最符合敘事走向及玩家選擇的值: `good`(好結局)、`bad`(壞結局)、`bittersweet`(苦甜結局) 或 `alternative`(另類結局)。
+      呼叫 `end-act` 時，請將 `endingType` 參數設為最符合敘事走向及玩家選擇的值: `good`(好結局)、`bad`(壞結局)、`bittersweet`(苦樂參半結局) 或 `alternative`(另類結局)。
     description: >
-      結束目前章節。當敘事已達到與章節劇情中定義的可能結局之一相符的自然結論時，呼叫此工具。
+      僅供寫手使用。結束目前章節。當敘事已達到與章節劇情中定義的可能結局之一相符的自然結論時，呼叫此工具。
       指定故事已達到的結局: {{good}}、{{bad}}、{{bittersweet}} 或 {{alternative}}。
       此工具必須在推理期間呼叫，且必須在任何敘事輸出撰寫之前。若已撰寫任何輸出，請勿呼叫此工具。
     alreadyEnded: '目前章節已經結束。'

@@ -790,7 +790,7 @@ tools:
     cardLabel: Character Card
   advancePhase:
     description: >
-      Call this tool to advance the story to the next narrative phase. Takes effect starting next turn.
+      Writer only. Call this tool to advance the story to the next narrative phase. Takes effect starting next turn.
 
       The phase order is as follows:
       1. {{introduction}}
@@ -841,7 +841,7 @@ tools:
       When invoking `end-act`, set the `endingType` parameter to the value that best reflects the narrative
       trajectory and player choices: `good`, `bad`, `bittersweet`, or `alternative`.
     description: >
-      End the current act. Call this when the narrative has reached a natural conclusion aligned with
+      Writer only. End the current act. Call this when the narrative has reached a natural conclusion aligned with
       one of the Possible Endings defined in the Act Plot. Specify which ending the story has reached:
       {{good}}, {{bad}}, {{bittersweet}}, or {{alternative}}.
       This tool must be called during reasoning, before any narrative output is written. If any output has already been written, do not call this tool.

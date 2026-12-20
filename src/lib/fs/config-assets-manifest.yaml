@@ -321,9 +321,10 @@ src:
               updatedAt: "2026-12-20T01:40:27.992Z"
           main-chat-system-prompt.md:
             configPath: en/prompt-templates/main-chat-system-prompt.md
-            hash: 0f25f4e7da4a4594eeb776e3b1874028f82785f975660c398fb9eda7e1e3dc18
-            oldHashes: []
-            updatedAt: "2026-09-13T16:39:07.089Z"
+            hash: 1eb3f4b25341c4a75ecf9c4ccd6613bd75a1cca91da650eee14e133a457351c9
+            oldHashes:
+              - 0f25f4e7da4a4594eeb776e3b1874028f82785f975660c398fb9eda7e1e3dc18
+            updatedAt: "2026-12-20T03:06:55.970Z"
           ask:
             ask-context-template.md:
               configPath: en/prompt-templates/ask/ask-context-template.md
@@ -733,9 +734,10 @@ src:
               updatedAt: "2026-12-20T01:40:27.992Z"
           main-chat-system-prompt.md:
             configPath: zh-Hant-HK/prompt-templates/main-chat-system-prompt.md
-            hash: bd4ce2ade4c884514d442ee819c22381574fbf09146b1f9f5561416c0b0164da
-            oldHashes: []
-            updatedAt: "2026-09-13T16:39:07.089Z"
+            hash: dc944528d001687db127efb26fe64f7fecd73e14b8e09179a4e4a28587c90223
+            oldHashes:
+              - bd4ce2ade4c884514d442ee819c22381574fbf09146b1f9f5561416c0b0164da
+            updatedAt: "2026-12-20T03:06:55.970Z"
           ask:
             ask-context-template.md:
               configPath: zh-Hant-HK/prompt-templates/ask/ask-context-template.md
@@ -823,7 +825,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: c478e3a8a4f85b97271ac99ae37ea30e6b408bebf507ff616298d314c9fedbcb
+          hash: cbdef874789ab63267b1805cd73dac13c798186525e162963df96cd807bbaf9c
           oldHashes:
             - df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
             - 17a1c3b028ca2355aa9e36b623e3005c24146f1e76033b59ecaf25514d0367dd
@@ -843,10 +845,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-20T01:40:27.992Z"
+          updatedAt: "2026-12-20T03:06:55.970Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: 147bc507c25a9559a5744d46d4b0dc2d0f2077e1c803cb10e05bc161505f2cc1
+          hash: bf7ec9d9aa26f1c8412d10d5513c428e5df937a0e9b276714e3a72e47b575469
           oldHashes:
             - fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
             - f740088a22aad11eef4ae646014a74fc05b7c6c16ffa347a640edcd96a1aeb5b
@@ -866,4 +868,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-20T01:40:27.992Z"
+          updatedAt: "2026-12-20T03:06:55.970Z"
