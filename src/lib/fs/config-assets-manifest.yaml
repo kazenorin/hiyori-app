@@ -174,7 +174,7 @@ src:
               updatedAt: "2026-09-19T13:08:25.273Z"
             phase-event-plot-planner-prompt.md:
               configPath: en/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: b10de372be13f116c805fd38ce458de13dd86666cf628de2fbdcd242a879a717
+              hash: 6c1d1cfe5a7eade17ac986253f4c8d458173fe99add7412220f4268b741b0e72
               oldHashes:
                 - f812f82f1288cced754cb7817395fc18275dba87e4ef837386d68733d314d665
                 - 58af30391bf18481d8026fdf85f1dde28da750067eb2128b482d5b017bdcc7f9
@@ -182,7 +182,7 @@ src:
                 - 9921424820de899992588aafb580c6a30a5b62899aab4fec0122c2bf8e258f70
                 - 419b985708c8bdf4b1a1d3423e9c048d2b2154d8abf269364a58b5aa705e3a5f
                 - eba123a0e017f11c0c00b83c5e76ec0ff4ac4a89e30d830558bd3ca39e611508
-              updatedAt: "2026-12-20T16:01:05.677Z"
+              updatedAt: "2026-12-20T16:26:52.795Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/quick-reviewer-prompt.md
@@ -586,7 +586,7 @@ src:
               updatedAt: "2026-09-19T13:33:52.518Z"
             phase-event-plot-planner-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: 2d73911ddbdf84c49212d195b9ac8fd73e340e82a5f975b4d113b8a2ed4e5fe8
+              hash: 232ce4827ebe280aa6192e72060db8aa8820e20dff39e8cf94203bff81f6adad
               oldHashes:
                 - 1b1181c004384abfabc321da10b44d66c1699788c2f8e83609391db5f245c603
                 - f1ab0a16270acea27b8a35dc16a69e6c7cc8fa8579c589e20822b4c30bdebb94
@@ -594,7 +594,7 @@ src:
                 - 705e1e2e39be910df7fc22e3a16d866b444d26d9de7eab1941787a1ff771b727
                 - 85a5908a81f1f55b94501878ad45851ce51d8069b636f661c275977a7857b207
                 - c1415926c1645bfedc4d80bae7615c61f911861b20a576701756d5546d3d6516
-              updatedAt: "2026-12-20T16:01:05.677Z"
+              updatedAt: "2026-12-20T16:26:52.795Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/quick-reviewer-prompt.md

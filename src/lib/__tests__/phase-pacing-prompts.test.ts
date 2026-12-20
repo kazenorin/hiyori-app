@@ -237,21 +237,24 @@ for (const locale of LOCALES) {
 			expect(divergenceScore).toContain(locale === 'en' ? 'materially diverged from or bypassed' : '實質偏離或繞過');
 		});
 
-		it('Planner preserves and prunes active events, enforces deterministic schema, reconciles off-plan alignment, and avoids duplicated rules', () => {
+		it('Planner preserves and prunes active events, enforces deterministic schema and materiality bar, reconciles off-plan alignment, and avoids duplicated rules', () => {
 			const planner = prompt(locale, 'plot-planner', PHASE_EVENT_PLANNER);
 			const guidance =
 				locale === 'en'
 					? [
 							'Continue active or still-relevant Phase Events',
 							'instead of always producing a fresh slate',
+							'drop untriggered events that have gone stale',
 							'prune and rewrite its remaining fields',
 							'support that direction in your events rather than pulling back',
 							'plan a limited route from what is actually happening back toward the next relevant planned beat',
 							'Do not require a phase advance',
-							'typically 3–5 distinct Standalone Events',
+							'up to 5 distinct Standalone Events',
+							'typically 2–4 spanning distinct upcoming avenues across the phase',
 							'Scale down to 1–2 focused events',
 							'omit new long chains',
-							'Always keep at least one useful event across both sections',
+							'Always keep at least one consequential event across both sections',
+							'omit unused optional fields (and `## Chain Events` if empty)',
 							'never include a scene-count estimate anywhere in your output',
 							'Scale events and formatting rules',
 						]
@@ -259,14 +262,17 @@ for (const locale of LOCALES) {
 							'目前階段為收束或結局時',
 							'延續現有進行中或仍相關的階段事件',
 							'而非每次都規劃一批全新事件',
+							'捨棄已過時、被近期場景取代，或不再符合實質性標準的未觸發事件',
 							'請修剪並改寫其剩餘欄位',
 							'請以事件支持該方向，而非強行拉回原訂計劃',
 							'規劃一條有限的路線，從實際正在發生的事情引回下一個相關的預定節拍',
 							'不要要求推進階段',
-							'通常為 3–5 個互不重疊的獨立事件',
+							'最多 5 個互不重疊的獨立事件',
+							'通常為 2–4 個，涵蓋本階段中不同走向的後續發展',
 							'縮減為 1–2 個聚焦事件',
 							'省略新的長連鎖',
-							'兩個事件區段合計務必保留至少一個有用的事件',
+							'兩個事件區段合計務必保留至少一個具實質影響的事件',
+							'若無連鎖事件亦一併省略 `## 連鎖事件`',
 							'輸出中任何位置都不可加入場景數量估算',
 							'事件規模與格式規則',
 						];
@@ -275,6 +281,13 @@ for (const locale of LOCALES) {
 			const deterministicAndSeparationRules =
 				locale === 'en'
 					? [
+							'Materiality & authorial value',
+							'prose could not infer from default world logic or routine interaction',
+							'Every event earns its slot',
+							'no cosmetic or transient mood shifts',
+							'never to excuse filler',
+							'never pad a weak event just to cover a thread',
+							'Produce your Phase Events',
 							'do not use ambiguous modal hedging',
 							'explicit conditional branches',
 							'explicit structural shape',
@@ -291,6 +304,13 @@ for (const locale of LOCALES) {
 							'# Phase Event Status Updates',
 						]
 					: [
+							'實質性與設計價值',
+							'散文無法僅憑預設世界邏輯或日常互動推導之內容',
+							'每個事件都配得上其名額',
+							'切勿寫表面或短暫情緒波動',
+							'切勿用來替敷衍充數的事件開脫',
+							'切勿只為了覆蓋線索而硬塞薄弱事件',
+							'產出你的階段事件',
 							'切勿使用模糊的語氣保留詞',
 							'明確的條件分支',
 							'明確指定輸出結構形態',
@@ -309,9 +329,18 @@ for (const locale of LOCALES) {
 			for (const snippet of deterministicAndSeparationRules) expect(planner, snippet).toContain(snippet);
 
 			// Deduplication: sizing ranges and scene-count prohibition appear once (in Refresh Guidance)
-			expect(countOccurrences(planner, '3–5')).toBe(1);
+			expect(countOccurrences(planner, '2–4')).toBe(1);
 			expect(countOccurrences(planner, '1–2')).toBe(1);
+			expect(planner).not.toContain('3–5');
 			expect(countOccurrences(planner, locale === 'en' ? 'scene-count estimate' : '場景數量估算')).toBe(1);
+
+			// Role-consistent framing: no narrator holdover or legacy Scene Plot label
+			if (locale === 'en') {
+				expect(planner).not.toMatch(/\bnarrator\b/i);
+				expect(planner).not.toContain('Produce your Scene Plot');
+			} else {
+				expect(planner).not.toContain('產出你的場景劇情');
+			}
 
 			// No soft modal hedging example in conditional framing
 			expect(planner).not.toContain('may occur');
