@@ -158,6 +158,44 @@ pipeline:
         - 若近期場景大多重述已知資訊、反覆圍繞同一個決定或談判, 或只是在細節上著墨而未改變局勢, 請透過你所在角色的職責與輸出, 溫和地引回預定方向。
         請保留玩家主動性: 不要強迫選擇、否定玩家行動, 或揭露隱藏的計劃細節。
       unavailable: '階段節奏訊號無法使用: 無法讀取章節劇情的場景分配、目前階段的位置, 或兩者皆無法讀取。請勿自行編造數值或套用預設值; 請依循其餘階段指引。'
+  endingAlignment:
+    heading: 結局傾向
+    framing: '此結局軌跡是反映故事至今累積方向的敘事羅盤，而非強制覆寫——你作為寫手保有最終裁量權，應以玩家選擇真正贏得的發展為準。'
+    labels:
+      trajectory: '目前軌跡: {{trajectory}}'
+      currentPhase: '目前階段: {{phase}}'
+      trajectoryAligned: '{{tier}} — **{{ending}}**'
+    tiers:
+      notAligned: '無明確傾向'
+      weaklyAligned: '輕微傾向'
+      aligned: '明確傾向'
+      stronglyAligned: '強烈傾向'
+      locked: '已鎖定'
+    descriptions:
+      early:
+        notAligned: '目前尚未形成明確的結局軌跡。請專注於建立情境、人物關係與利害衝突，讓玩家的選擇自然形塑故事的走向。'
+        weaklyAligned: '前期的情節略微偏向此方向，但本章節的發展空間仍然十分寬廣。請讓敘事自然呼吸並跟隨玩家的選擇，切勿過早將走向推向特定結局。'
+        aligned: '開端節拍已開始傾向此方向，形成早期的主題暗流。請尊重已確立選擇帶來的後果，同時為玩家真正保留轉向其他路線的空間。'
+        stronglyAligned: '前期的選擇已為此方向累積了強勁的動能。請讓既有後果在場景中展現真實份量，同時在章節展開過程中仍允許有意義的轉折。'
+        locked: '即使尚處於章節前期，累積的選擇已使故事大幅投入此軌跡。請讓這份基礎在世界與角色身上深切體現，但切勿過早結束章節，亦不要封堵玩家憑行動贏得重大轉向的可能。'
+      climax:
+        notAligned: '故事進入高潮時尚未有定調的結局軌跡。請讓核心對決具備決定性，使玩家此處的選擇真正左右本章節將走向哪個結局。'
+        weaklyAligned: '故事進入高潮時僅對此方向有微弱偏向。請藉核心衝突考驗這股脆弱的動能——玩家在此處的關鍵抉擇既可將其坐實，也能輕易扭轉走向。'
+        aligned: '隨著核心衝突來到頂點，敘事動能已明確偏向此方向。請讓利害與張力反映玩家至今鋪陳的路線，同時在選擇大幅偏離時仍保留戲劇性轉折的空間。'
+        stronglyAligned: '章節的轉折點正帶著強勁動能朝此結果推進。請在高潮中展現過往選擇的果實並提高逆轉的代價，但不必封死玩家憑實力贏得的翻盤。'
+        locked: '過往選擇累積的份量壓倒性地將高潮推向此結果。請讓這場對決呈現為玩家一路走來應得的匯聚點，僅在場景出現極具說服力的非凡轉折時才予以逆轉。'
+      fallingAction:
+        notAligned: '高潮過後的餘波尚未浮現主導的結局軌跡。請藉由衝突的善後釐清哪一個章節劇情結局最契合玩家的抉擇，並開始收攏線索邁向該收束點。'
+        weaklyAligned: '餘波中仍帶著對此結果的輕微偏向，但最終走向尚未定案。請讓剩餘的後果與玩家的回應決定這條軌跡是就此坐實，還是讓位給其他結局。'
+        aligned: '餘波正自然匯聚向此結局。請讓情感節拍、善後發展與收攏中的線索順勢貼合此歸宿，除非玩家在尾聲做出足以贏得另一條路線的決定性選擇。'
+        stronglyAligned: '隨著塵埃落定，故事正穩步收束至此結局。請將剩餘後果與角色反應平順引向此結果，僅在玩家行動迫使局勢出現重大後期轉向時才偏離。'
+        locked: '至今確立的一切都已決定性地匯聚於此結局。請透過收束段落深化其情感共鳴並為終章鋪路，同時在場景確實需要時仍尊重具充分鋪墊的非凡後期逆轉。'
+      resolution:
+        notAligned: '本章節並無單一主導的結局軌跡。呼叫 `end-act` 收尾時，請依據整體弧線與玩家的最終抉擇，選擇最契合的 `endingType` (`good`、`bad`、`bittersweet` 或 `alternative`)。'
+        weaklyAligned: '本章節略微偏向 **{{ending}}** (`{{endingType}}`)，但最終收束仍具開放性。若尾聲場景延續此基調，呼叫 `end-act` 時可選用 `{{endingType}}`；否則請依玩家最後選擇真正贏得的走向另擇結局類型。'
+        aligned: '本章節的敘事動能明確指向 **{{ending}}** (`{{endingType}}`)。呼叫 `end-act` 時請優先採用 `{{endingType}}`，除非尾聲場景的發展清楚顯示另一種結局更為恰當。'
+        stronglyAligned: '敘事累積強烈支持以 **{{ending}}** (`{{endingType}}`) 作結。呼叫 `end-act` 時建議採用 `{{endingType}}` 以呼應玩家一路建構的弧線，僅在最終出現決定性轉折、明確贏得其他結果時才覆寫。'
+        locked: '玩家累積至今的歷程壓倒性地指向 **{{ending}}** (`{{endingType}}`)。請將 `{{endingType}}` 視為呼叫 `end-act` 時最水到渠成的選擇以確保收尾實至名歸——同時謹記你仍保有最終裁量權，若尾聲場景確實要求另一種結局，仍應以情節為準。'
   layoutSlots:
     fullAnalyzeInputs:
       rich: '審閱所有提供的故事材料。若提供了現有章節摘要，以其為準; 脈絡中任何較早的摘要快照僅供參考。若脈絡中有即將到來的場景規劃區段，請忽略——它描述的是尚未發生的事件。'
@@ -894,10 +932,15 @@ tools:
       僅供寫手使用。記錄階段事件的狀態轉換 (`untriggered` → `active`、`untriggered` → `resolved` 或 `active` → `resolved`)。
       呼叫 `read-phase-event` 不會改變狀態——請於推理期間、撰寫敘事輸出之前呼叫此工具 (一旦開始輸出正文即不可呼叫)，以記錄本場景啟動的未觸發事件
       (衝突跨場景持續展開設為 `active`，於本場景內觸發並收束設為 `resolved`) 或本場景收束的進行中事件。
+      當此事件實質推動敘事朝向章節劇情的某個可能結局 (`good`、`bad`、`bittersweet` 或 `alternative`) 發展時，可於啟動 (`untriggered` → `active`) 或解決 (`→ resolved`) 轉換時選填 `endingAlignment`；若事件屬中性或無關結局走向，請省略。
     parameters:
       eventName: '`# 下一場景劇情` 中 `事件` 欄位的確切事件標題。'
       fromStatus: '事件目前狀態: "untriggered" (`# 下一場景劇情` 中未標註時的預設狀態) 或 "active" ("resolved" 為終態，無法再轉換)。'
       toStatus: '目標狀態: "active" (跨場景持續展開) 或 "resolved" (已於本場景收束)。'
+      endingAlignment:
+        description: '選填。於本次狀態轉換時記錄事件對章節劇情可能結局的實質偏向；若事件屬中性或附帶節拍且不影響結局傾向，請省略。'
+        alignment: '對應章節劇情的目標結局軌跡: "good" (好結局)、"bad" (壞結局)、"bittersweet" (苦樂參半結局) 或 "alternative" (另類結局)。'
+        points: '影響力權重，為 1 至 5 的整數: 1 = 細微/附帶傾向，2 = 可察覺的推動，3 = 明確的傾向節拍，4 = 重大轉折點，5 = 決定性/關鍵定調節拍。'
     messages:
       noPlan: '本回合沒有進行中的階段事件計劃。'
       notFound: '找不到符合「{{eventName}}」的階段事件。可用的事件: {{availableEvents}}'
@@ -908,6 +951,7 @@ tools:
       alreadyResolved: '階段事件「{{eventName}}」已解決，無法再進行狀態轉換。'
       invalidTransition: '階段事件「{{eventName}}」的狀態轉換無效: 無法從 {{actual}} 轉換至 {{target}} (允許: {{allowed}})。'
       success: '階段事件「{{eventName}}」的狀態已從 {{from}} 更新為 {{to}}。'
+      successWithAlignment: '階段事件「{{eventName}}」的狀態已從 {{fromStatus}} 更新為 {{toStatus}} (結局傾向: {{alignment}} +{{points}})。'
   setSceneTitle:
     description: >
       設定目前場景的標題。標題應簡潔且富有感染力，並切合場景的情節。

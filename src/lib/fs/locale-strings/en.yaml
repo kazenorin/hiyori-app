@@ -158,6 +158,44 @@ pipeline:
         - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, gently steer back toward the planned direction using your role's output.
         Preserve player agency: do not force choices, invalidate player actions, or reveal hidden plan details.
       unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow the rest of the phase instructions.'
+  endingAlignment:
+    heading: Ending Alignment
+    framing: "This trajectory is a narrative compass reflecting the cumulative direction of the story so far, not a hard override — as Writer, you retain final authority to follow what the player's choices genuinely earn."
+    labels:
+      trajectory: 'Current trajectory: {{trajectory}}'
+      currentPhase: 'Current phase: {{phase}}'
+      trajectoryAligned: '{{tier}} — **{{ending}}** ending'
+    tiers:
+      notAligned: 'Not aligned'
+      weaklyAligned: 'Weakly aligned'
+      aligned: 'Aligned'
+      stronglyAligned: 'Strongly aligned'
+      locked: 'Locked'
+    descriptions:
+      early:
+        notAligned: "No ending trajectory has emerged yet. Focus on establishing the situation, relationships, and stakes, and let the player's choices organically shape where the story heads."
+        weaklyAligned: "Early moments show a subtle lean in this direction, though the act remains wide open. Let the narrative breathe and follow the player's lead without nudging prematurely toward any outcome."
+        aligned: 'The opening beats are beginning to favor this direction, creating an early thematic undercurrent. Honor the consequences of what has already been established while keeping alternative paths genuinely open to the player.'
+        stronglyAligned: 'Early choices have already built strong momentum in this direction. Let those established consequences carry real weight in the scene, while still allowing meaningful pivots as the act develops.'
+        locked: 'Cumulative choices have committed the story heavily to this trajectory even this early in the act. Treat those foundations as deeply felt in the world and characters, without prematurely ending the act or blocking an extraordinary shift if the player earns one.'
+      climax:
+        notAligned: "The story enters its climax with no settled ending trajectory. Make the central confrontation decisive so the player's choices here genuinely determine which outcome the act moves toward."
+        weaklyAligned: "The story enters its climax with only a slight lean in this direction. Let the confrontation test that fragile momentum—the player's decisive actions here can easily solidify it or swing the act elsewhere."
+        aligned: 'Momentum clearly favors this direction as the central conflict peaks. Let the stakes and tensions reflect the path the player has built, while keeping a dramatic turning point possible if their choices break sharply from it.'
+        stronglyAligned: "The act's turning point carries strong momentum toward this outcome. Frame the climax so prior choices visibly bear fruit and raise the cost of reversing course, without foreclosing a genuinely earned upset."
+        locked: "The weight of prior choices overwhelmingly points the climax toward this outcome. Let the confrontation feel like the earned culmination of the player's path, reserving a reversal only for an extraordinary, fully earned turn in the scene."
+      fallingAction:
+        notAligned: "The aftermath unfolds without a dominant ending trajectory. Let the fallout of the climax clarify which Act Plot ending best fits the player's decisions and begin gathering threads toward that conclusion."
+        weaklyAligned: "A slight lean toward this outcome persists in the aftermath, though the final shape remains unsettled. Let the remaining consequences and the player's responses determine whether this trajectory firms up or yields to another ending."
+        aligned: 'The aftermath is converging toward this ending. Let emotional beats, fallout, and resolving threads naturally align with this destination unless the player makes a decisive late choice that earns a different path.'
+        stronglyAligned: "The story is converging firmly on this ending as the dust settles. Draw the remaining consequences and character reactions smoothly toward this outcome, departing from it only if the player's actions compel a major late shift."
+        locked: 'Everything established so far converges decisively on this ending. Write the aftermath to deepen its emotional resonance and prepare the ground for closure, while still honoring an extraordinary, fully earned late reversal if the scene truly demands one.'
+      resolution:
+        notAligned: "No single trajectory dominated the act. When concluding via `end-act`, choose the `endingType` (`good`, `bad`, `bittersweet`, or `alternative`) that best fits the overall arc and the player's final choices."
+        weaklyAligned: "The act shows a modest lean toward the **{{ending}}** ending (`{{endingType}}`), but the conclusion remains open. Use `{{endingType}}` with `end-act` if the final scene confirms that tone, or select whichever ending type the player's closing choices genuinely earn."
+        aligned: "The act's momentum points toward the **{{ending}}** ending (`{{endingType}}`). Prefer `{{endingType}}` when calling `end-act` unless the closing scene's events clearly justify a different ending."
+        stronglyAligned: 'The narrative strongly supports concluding with the **{{ending}}** ending (`{{endingType}}`). Call `end-act` with `{{endingType}}` to honor the arc the player built, overriding it only if a decisive final turn unmistakably earns another outcome.'
+        locked: "The player's cumulative journey overwhelmingly culminates in the **{{ending}}** ending (`{{endingType}}`). Treat `{{endingType}}` as the natural choice for `end-act` so the payoff feels fully earned—while remembering you still hold final authority if the closing scene genuinely demands a different ending."
   layoutSlots:
     fullAnalyzeInputs:
       rich: 'Review the provided story material. If an Existing Act Summary is provided, treat it as authoritative over any earlier summary snapshot in the context. If an Upcoming Scene Plot section is present, ignore it — it describes events that have not happened yet.'
@@ -905,11 +943,18 @@ tools:
       `active` → `resolved`). Calling `read-phase-event` does not change status — call this tool during reasoning
       before writing narrative output (never after output has started) when this scene activates an untriggered event
       (`active` if it continues across scenes; `resolved` if it triggers and concludes in this scene) or resolves an
-      active event.
+      active event. Optionally supply `endingAlignment` on either an activating (`untriggered` → `active`) or
+      resolving (`→ resolved`) transition when this event meaningfully steers the narrative toward one of the Act
+      Plot's possible endings (`good`, `bad`, `bittersweet`, or `alternative`); omit it for neutral or incidental
+      events that do not shift ending alignment.
     parameters:
       eventName: 'Exact event title from the `Event` field of `# Upcoming Scene Plot`.'
       fromStatus: 'Current status: "untriggered" (when unmarked in `# Upcoming Scene Plot`) or "active" ("resolved" is terminal and cannot transition).'
       toStatus: 'Target status: "active" (continues across scenes) or "resolved" (concludes in this scene).'
+      endingAlignment:
+        description: "Optional. Record a meaningful shift toward one of the Act Plot's possible endings on this transition; omit for neutral or incidental events that do not shift ending alignment."
+        alignment: 'Target ending trajectory from the Act Plot: "good", "bad", "bittersweet", or "alternative".'
+        points: 'Impact weight as an integer from 1 to 5: 1 = subtle/incidental lean, 2 = noticeable nudge, 3 = clear alignment beat, 4 = major turning point, 5 = decisive/defining beat.'
     messages:
       noPlan: 'No active Phase Events plan is available for this turn.'
       notFound: 'No Phase Event matching "{{eventName}}" was found. Available events: {{availableEvents}}'
@@ -920,6 +965,7 @@ tools:
       alreadyResolved: 'Phase Event "{{eventName}}" is already resolved and cannot transition further.'
       invalidTransition: 'Invalid status transition for "{{eventName}}": cannot move from {{actual}} to {{target}} (allowed: {{allowed}}).'
       success: 'Phase Event "{{eventName}}" status updated from {{from}} to {{to}}.'
+      successWithAlignment: 'Phase Event "{{eventName}}" status updated from {{fromStatus}} to {{toStatus}} (ending alignment: {{alignment}} +{{points}}).'
   setSceneTitle:
     description: >
       Sets the title of the current scene. The title should be concise and evocative, matching the events of the scene.
