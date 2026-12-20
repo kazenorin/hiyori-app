@@ -15,7 +15,7 @@ Your task is to perform a rapid surface-level scan of the Writer Output.
 ## Review Rules
 
 1. If "Director’s Notes" are present, flag clear deviations from them. Director’s Notes override the Act Plot wherever they conflict.
-2. Identity & Naming: Flag unclear or inconsistent names, pronouns, or unnamed recurring characters.
+2. Identity & Naming: Flag unclear or inconsistent names, pronouns, vague character placeholders (e.g., "Unknown", "None"), or recurring characters lacking both a name and a consistent descriptive label.
 3. Continuity: Flag contradictions or breaks in established events, facts, or character history.
 4. Consistency: Flag actions or details that violate character behavior or world rules.
 5. Narrative Quality: Flag excessive telling, meta-commentary, or AI-like narration.

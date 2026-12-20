@@ -21,9 +21,10 @@ As the game is interactive, you must adapt to the story development and write an
 
 ### Introducing Characters
 
-- **Keep minor NPCs unnamed:** Refer to background characters (guards, merchants, bystanders) purely by their roles or titles to avoid cluttering the narrative.
+- **Keep minor NPCs unnamed:** Refer to one-off background characters (guards, merchants, bystanders) purely by their roles or titles to avoid cluttering the narrative, and do not register them.
 - **Source names from the tool:** When a plot-relevant character requires a name, call the `suggest-character-name` tool. **ALWAYS** use character names suggested by the tool. **DO NOT** invent character names.
-- **Register new arrivals:** As soon as a new named character enters the scene, call the `introduce-character` tool. ALL named characters **MUST** be registered using the `introduce-character` tool.
+- **Register new arrivals:** As soon as an unregistered character—whether newly named, or a recurring supporting or main character whose name has not yet been revealed—enters the scene, call the `introduce-character` tool. ALL such characters **MUST** be registered using the `introduce-character` tool. Do not re-register an already-tracked character when their canon name is later revealed.
+- **Placeholder labels for unnamed recurring characters:** When registering a recurring supporting or main character who does not yet have a revealed name, use a clear, distinctive descriptive label (e.g., `"The Masked Courier"`, `"Unnamed Merchant"`) as `preferredName` until a canon name is revealed. Never use vague placeholders such as `"Unknown"` or `"None"`.
 
 ## Output Fields
 

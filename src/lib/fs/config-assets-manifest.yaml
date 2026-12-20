@@ -186,22 +186,22 @@ src:
           reviewer:
             quick-reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/quick-reviewer-prompt.md
-              hash: 52ebb0cdbf3b0023b79707dc6b67df4dcc7f806399efbc4f38881e3ddb16c6a7
+              hash: a6c817b1d77f787ade0b5411e6c13df3f60287d80262a99740d8ef5e24cbfacd
               oldHashes:
                 - 87ebb1040b2f9108fcabdaa16c27ba43221c295c6ba4920abbe0f94a3f75d249
                 - 959134dc87845fe99dc8fd743ee4cc6c29269c8222e8bbd35130d4fd0ec57a28
                 - a9f8b582ee119af1aa8a6b72f14edf3d77018c8973c60fcc482d15b55e021dc8
                 - 3ae98b23baa0a9782dc594c628e57ff308906510cb154b73b4361746b759b624
-              updatedAt: "2026-12-18T14:45:00.629Z"
+              updatedAt: "2026-12-20T13:32:25.246Z"
             reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/reviewer-prompt.md
-              hash: 9686848f15681214dfb71604dc59d87d29af2b42807378c067f4af2816f2f5ba
+              hash: 87b520ff8e9d73b60428144c241c1700a2ab6a49bc8243c09101bebd014a8127
               oldHashes:
                 - 74308e356b690312dc33039d87f2e1be794dc5f2f42bc49c1886328e646260c1
                 - 0c66181a77e6abd897e53cf81d3c3a13e817368a450d8d2356c02e09a680b75a
                 - 64d49ded961ccacfbce41a49381e38679fa14ac50337d7435fbd0a1a28a1b3e6
                 - a3819a85ca0d64d9fef7a0c07e71e306fe34c69c28e918234ee5a9d653d8c0ad
-              updatedAt: "2026-12-18T14:45:00.629Z"
+              updatedAt: "2026-12-20T13:32:25.246Z"
           summarizer:
             character-profile-compressor.md:
               configPath: en/prompt-templates/summarizer/character-profile-compressor.md
@@ -315,10 +315,10 @@ src:
               updatedAt: "2026-09-20T13:50:09.732Z"
             writer-role.md:
               configPath: en/prompt-templates/writer/writer-role.md
-              hash: ddf05267888808fea8797190f5debb1aaef592b6fd9ad2b062563700581e2303
+              hash: 6c4454433421ca544cbd643884e7dddc0c06d52e6e3fe85582663f7bba791810
               oldHashes:
                 - cdfca430d88c86343956ddf89b8f5c6f440a5286fffde32b3524c925a756e6e8
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-20T13:32:25.246Z"
           main-chat-system-prompt.md:
             configPath: en/prompt-templates/main-chat-system-prompt.md
             hash: 1eb3f4b25341c4a75ecf9c4ccd6613bd75a1cca91da650eee14e133a457351c9
@@ -598,22 +598,22 @@ src:
           reviewer:
             quick-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/quick-reviewer-prompt.md
-              hash: a8c3842e54939881ab9c3eec75733d373dd886dcc05f4c4289c87c20374442e2
+              hash: d4e933a39a4f331be750401ead30629d08f9847dba7c3ff3b2f7a204a6930422
               oldHashes:
                 - 89bcc85adc101984ca4455bba67ebb96b91ab2d5aa639a77843ef90187c05ef9
                 - 84bcad3fc80e92c15c26a5df52b470518c3edd5eac902711f048bdc4a641a24e
                 - 45ef2f646892c5a058f06d65ab5e430e683af551426ae20abbb5af95534c643d
                 - fccfa0ca62909d8e337acf0afd832c1f69deeab9e5a641d6ec97cfbf8c5c1e9b
-              updatedAt: "2026-12-18T14:45:00.629Z"
+              updatedAt: "2026-12-20T13:32:25.246Z"
             reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/reviewer-prompt.md
-              hash: 374eee4949f79f98d8db88c2a7916937dc30229e414ca9fbf83ca8bba36e105a
+              hash: c68f7476b6c31dfc2c81146db14330eb6be5f98e0048f31b15c9af2f60840159
               oldHashes:
                 - 542967ef88f2557b6f993b79843096c5a930a39d15582a6326074682c19ccec5
                 - aece52361445ae90302efbeac93836a577b776133a9aa8fe065ffdca5fc426db
                 - 69264f2c4b9b056461fba4a73ae488d2a3a580bc21dc0b875674ae361f85378d
                 - 20cb84a655a48096bdfe3fc4f72a05107ebca9baf8f83e527fbc0fb8cd6f84e6
-              updatedAt: "2026-12-18T14:45:00.629Z"
+              updatedAt: "2026-12-20T13:32:25.246Z"
           summarizer:
             character-profile-compressor.md:
               configPath: zh-Hant-HK/prompt-templates/summarizer/character-profile-compressor.md
@@ -728,10 +728,10 @@ src:
               updatedAt: "2026-09-20T13:50:09.732Z"
             writer-role.md:
               configPath: zh-Hant-HK/prompt-templates/writer/writer-role.md
-              hash: 5eff34363da36512f5336bc7815b46c3519fa3d903c54f5d2cf356502d7afb1e
+              hash: 3315506ccd323232d6e8984ce19565d2da86106aedca48ba6f5fa8d0d62b35d9
               oldHashes:
                 - bed6cdde107b6f0c308cbbb8d0b3888ef80aace78711b6e3df16769b1f7dac6b
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-20T13:32:25.246Z"
           main-chat-system-prompt.md:
             configPath: zh-Hant-HK/prompt-templates/main-chat-system-prompt.md
             hash: dc944528d001687db127efb26fe64f7fecd73e14b8e09179a4e4a28587c90223
@@ -825,7 +825,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: 7d9eaf1fa73d7e6ba4f2be855018f01c0d44e8d1750ff8efd6e3a9514bc36e9c
+          hash: 2bb30da1868d3f7eb17e22deb8d196359e0bae7c8bcdcda4e4b152cbada18286
           oldHashes:
             - df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
             - 17a1c3b028ca2355aa9e36b623e3005c24146f1e76033b59ecaf25514d0367dd
@@ -845,10 +845,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-20T12:28:13.022Z"
+          updatedAt: "2026-12-20T13:32:25.246Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: 011ee0b068889b530ac3fcb9b01124618df6fa75ca9359db7a6e1effdbed6bf9
+          hash: 49e1fb0ed1f5fc64cd39df15a689c3a5625305c8511dded02a915659ea477f9b
           oldHashes:
             - fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
             - f740088a22aad11eef4ae646014a74fc05b7c6c16ffa347a640edcd96a1aeb5b
@@ -868,4 +868,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-20T12:28:13.022Z"
+          updatedAt: "2026-12-20T13:32:25.246Z"

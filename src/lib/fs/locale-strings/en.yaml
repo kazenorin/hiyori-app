@@ -734,11 +734,11 @@ tools:
   introduceCharacter:
     description: >
       Introduce a new character by creating their baseline profile in the database.
-      Call this whenever a NEW character without an existing profile enters the story.
-      Before calling, ensure the character is not already known under their preferred name or any alias — the tool will reject duplicates.
+      Call this whenever a NEW character without an existing profile enters the story—whether named, or a recurring supporting/main character without a revealed name (skip one-off background NPCs).
+      Before calling, ensure the character is not already registered under their preferred name, an alias, or a placeholder label — the tool rejects exact name/alias duplicates, and you must not call this again when an already-registered unnamed character later reveals their true name.
     parameters:
-      preferredName: "The character's primary name for this act line. Placeholder names such as 'Unknown' or 'None' are not considered names."
-      aliases: "Additional names the character are known by. Placeholder names such as 'Unknown' or 'None' are not considered aliases."
+      preferredName: "The character's primary name for this act line. For recurring supporting/main characters whose true name is not yet revealed, use a clear descriptive placeholder label (e.g., 'The Masked Courier', 'Unnamed Merchant'). Vague placeholders such as 'Unknown' or 'None' are not allowed."
+      aliases: "Additional names the character is known by. Vague placeholders such as 'Unknown' or 'None' are not considered aliases."
       logline: "A one-line description capturing the character's vibe, archetype, behavioral tendencies, and worldview lens."
       state: "The character's current physical condition, rank, knowledge, and active equipment."
       goal: "The character's immediate motive or drive based on the latest scenes."

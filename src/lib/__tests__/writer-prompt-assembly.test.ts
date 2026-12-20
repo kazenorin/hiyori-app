@@ -321,11 +321,15 @@ describe('writer prompt assembly', () => {
 	 */
 	it.each(LOCALES)('%s: character-introduction rules appear exactly once in the assembled prompt', async (locale) => {
 		const heading = locale === 'en' ? '### Introducing Characters' : '### 角色引入';
+		const placeholderLabel = locale === 'en' ? 'The Masked Courier' : '蒙面信使';
+		const bannedPlaceholder = locale === 'en' ? '"Unknown"' : '「不明」';
 		for (const plotMode of ['guidance', 'phaseEvent'] as const) {
 			const tail = await renderTail({ locale, plotMode });
 			expect(countOccurrences(tail, heading), plotMode).toBe(1);
 			expect(countOccurrences(tail, 'suggest-character-name'), plotMode).toBe(1);
 			expect(countOccurrences(tail, 'introduce-character'), plotMode).toBe(2);
+			expect(tail, plotMode).toContain(placeholderLabel);
+			expect(tail, plotMode).toContain(bannedPlaceholder);
 		}
 	});
 
