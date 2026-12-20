@@ -11,6 +11,8 @@
 
 {{phasePacing}}
 
+{{endingAlignment}}
+
 ## 遊戲資料擷取任務
 
 目前章節的故事階段為 {{currentActPhase}}。請根據聊天記錄與編輯輸出 (即敘事正文) 為此場景生成遊戲資料。

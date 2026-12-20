@@ -160,7 +160,7 @@ pipeline:
       unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow the rest of the phase instructions.'
   endingAlignment:
     heading: Ending Alignment
-    framing: "This trajectory is a narrative compass reflecting the cumulative direction of the story so far, not a hard override — as Writer, you retain final authority to follow what the player's choices genuinely earn."
+    framing: "This trajectory is a narrative compass reflecting the cumulative direction of the story so far, not a hard override — the Writer retains final authority to follow what the player's choices genuinely earn."
     labels:
       trajectory: 'Current trajectory: {{trajectory}}'
       currentPhase: 'Current phase: {{phase}}'
@@ -195,7 +195,7 @@ pipeline:
         weaklyAligned: "The act shows a modest lean toward the **{{ending}}** ending (`{{endingType}}`), but the conclusion remains open. Use `{{endingType}}` with `end-act` if the final scene confirms that tone, or select whichever ending type the player's closing choices genuinely earn."
         aligned: "The act's momentum points toward the **{{ending}}** ending (`{{endingType}}`). Prefer `{{endingType}}` when calling `end-act` unless the closing scene's events clearly justify a different ending."
         stronglyAligned: 'The narrative strongly supports concluding with the **{{ending}}** ending (`{{endingType}}`). Call `end-act` with `{{endingType}}` to honor the arc the player built, overriding it only if a decisive final turn unmistakably earns another outcome.'
-        locked: "The player's cumulative journey overwhelmingly culminates in the **{{ending}}** ending (`{{endingType}}`). Treat `{{endingType}}` as the natural choice for `end-act` so the payoff feels fully earned—while remembering you still hold final authority if the closing scene genuinely demands a different ending."
+        locked: "The player's cumulative journey overwhelmingly culminates in the **{{ending}}** ending (`{{endingType}}`). When concluding via `end-act`, treat `{{endingType}}` as the natural choice so the payoff feels fully earned—while remembering the Writer still holds final authority if the closing scene genuinely demands a different ending."
   layoutSlots:
     fullAnalyzeInputs:
       rich: 'Review the provided story material. If an Existing Act Summary is provided, treat it as authoritative over any earlier summary snapshot in the context. If an Upcoming Scene Plot section is present, ignore it — it describes events that have not happened yet.'

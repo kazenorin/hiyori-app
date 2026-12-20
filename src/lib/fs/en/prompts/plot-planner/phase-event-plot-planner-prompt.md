@@ -41,6 +41,8 @@ The current story phase of the act is {{currentActPhase}}. Plan the "Phase Event
 
 {{phasePacing}}
 
+{{endingAlignment}}
+
 ## Refresh Guidance
 
 - **Preserve and prune active events:** Continue active or still-relevant Phase Events instead of always producing a fresh slate. Check the tracked `Status` markers in `# Upcoming Scene Plot` and any `# Phase Event Status Updates` above (reflecting the scene just written): preserve `Active` events with their **exact `Event` titles** so tracking stays linked, and retire or replace `Resolved` events (grounding follow-up Chain Events in what actually happened in `# Scenes` and `## Editor Output`). If an `Active` event's premise, trigger, or planned outcome has already been partially consumed in `# Scenes` or `## Editor Output`, prune and rewrite its remaining fields (`Trigger`, `Outcome`, `State Delta`, `Constraints`) to cover only the unfulfilled remainder rather than repeating already-played beats.

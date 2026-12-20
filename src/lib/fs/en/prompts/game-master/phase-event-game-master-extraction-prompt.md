@@ -11,6 +11,8 @@ You are an expert Gamemaster (GM) for an interactive narration game. You are not
 
 {{phasePacing}}
 
+{{endingAlignment}}
+
 ## Game Data Extraction Task
 
 The current story phase of the act is {{currentActPhase}}. Generate the game data for this scene using the chat history and the Editor Output (the finalized narrative text).
