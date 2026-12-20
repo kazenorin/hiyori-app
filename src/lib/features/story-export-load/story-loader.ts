@@ -64,7 +64,14 @@ export function toPhaseEventStatusRows(
 	statuses: NonNullable<StoryExportData['phaseEventStatuses']>,
 	selectedActLineIds: Set<string>
 ): PhaseEventStatusRecord[] {
-	return statuses.filter((status) => selectedActLineIds.has(status.actLineId));
+	return statuses
+		.filter((status) => selectedActLineIds.has(status.actLineId))
+		.map((status) => ({
+			...status,
+			actPhase: status.actPhase ?? null,
+			endingAlignment: status.endingAlignment ?? null,
+			alignmentPoints: status.alignmentPoints ?? null,
+		}));
 }
 
 function toActLineEntries(entries: StoryExportData['actLineEntries'], selectedActLineIds: Set<string>): ActLineEntry[] {

@@ -147,7 +147,12 @@ export async function buildTools(
 		}
 		if (allowUpdatePhaseEventStatusTools(pipeline.plotMode, parsed)) {
 			phaseEventTracker.reconcile(parsed.events);
-			tools['update-phase-event-status'] = createUpdatePhaseEventStatusTool(parsed, actLine.currentScene ?? 1, phaseEventTracker);
+			tools['update-phase-event-status'] = createUpdatePhaseEventStatusTool(
+				parsed,
+				actLine.currentScene ?? 1,
+				currentPhase,
+				phaseEventTracker
+			);
 		}
 	}
 

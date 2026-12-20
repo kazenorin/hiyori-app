@@ -19,7 +19,12 @@ import * as acts from '#lib/db/acts.ts';
 import * as actLines from '#lib/db/act-lines.ts';
 import * as messages from '#lib/db/messages.ts';
 import * as phaseEventStatuses from '#lib/db/phase-event-statuses.ts';
-import { reducePhaseEventTransitions, type PhaseEventTransition } from '#lib/ai/phase-event-status.ts';
+import {
+	reducePhaseEventTransitions,
+	type PhaseEventAlignmentAssignment,
+	type PhaseEventTransition,
+} from '#lib/ai/phase-event-status.ts';
+import type { ActPhase } from '#lib/ai/narrative-types.ts';
 
 async function seedScene(actLineId: string, id: string, sequence: number, sceneNumber: number) {
 	await messages.createMessage({ id, role: 'assistant', content: `Scene ${sceneNumber}`, sceneNumber });
@@ -33,6 +38,21 @@ function transition(
 	sceneNumber: number
 ): PhaseEventTransition {
 	return { title, normalizedTitle: title.toLowerCase(), fromStatus, toStatus, sceneNumber };
+}
+
+function alignedTransition(
+	title: string,
+	fromStatus: PhaseEventTransition['fromStatus'],
+	toStatus: PhaseEventTransition['toStatus'],
+	sceneNumber: number,
+	actPhase: ActPhase,
+	endingAlignment: PhaseEventAlignmentAssignment
+): PhaseEventTransition {
+	return { ...transition(title, fromStatus, toStatus, sceneNumber), actPhase, endingAlignment };
+}
+
+function stripTimestamps<T extends { id: string; createdAt: number }>(entries: readonly T[]) {
+	return entries.map(({ id: _id, createdAt: _createdAt, ...entry }) => entry);
 }
 
 describe('phase-event status SQLite lifecycle', () => {
@@ -316,5 +336,254 @@ describe('phase-event status SQLite lifecycle', () => {
 			await phaseEventStatuses.getPhaseEventTransitionsForCurrentPhase(lineId, { phaseBoundaryAtOrBefore: 7 })
 		);
 		expect(scene5Tip).toEqual(scene5);
+	});
+
+	it('migrates v18 schema to v19 and preserves legacy rows with null alignment fields', async () => {
+		await testDb.execute('DELETE FROM schema_version WHERE version = 19');
+		await testDb.execute('ALTER TABLE phase_event_statuses DROP COLUMN alignment_points');
+		await testDb.execute('ALTER TABLE phase_event_statuses DROP COLUMN ending_alignment');
+		await testDb.execute('ALTER TABLE phase_event_statuses DROP COLUMN act_phase');
+		await testDb.execute(
+			`INSERT INTO phase_event_statuses (id, act_line_id, message_id, message_sequence, event_title, from_status, to_status, scene_number, created_at)
+			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			['legacy-row', lineId, 'm1', 1, 'The Vault', 'untriggered', 'active', 1, 1000]
+		);
+
+		await runMigrations();
+
+		const versions = await testDb.select<{ version: number }[]>('SELECT version FROM schema_version ORDER BY version DESC LIMIT 1');
+		expect(versions[0].version).toBe(19);
+		expect(await phaseEventStatuses.getPhaseEventStatusRowsForActLines([lineId])).toEqual([
+			{
+				id: 'legacy-row',
+				actLineId: lineId,
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1000,
+				actPhase: null,
+				endingAlignment: null,
+				alignmentPoints: null,
+			},
+		]);
+	});
+
+	it('accumulates alignment points across phases, supports sequence bounds, and filters malformed rows', async () => {
+		await seedScene(lineId, 'm1', 1, 1);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm1', messageSequence: 1 }, [
+			alignedTransition('The Vault', 'untriggered', 'active', 1, 'introduction', { alignment: 'good', points: 2 }),
+		]);
+
+		await seedScene(lineId, 'm2', 3, 2);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm2', messageSequence: 3 }, [
+			transition('Blood Moon', 'untriggered', 'resolved', 2),
+		]);
+
+		await seedScene(lineId, 'm3', 5, 3);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm3', messageSequence: 5 }, [
+			alignedTransition('The Vault', 'active', 'resolved', 3, 'introduction', { alignment: 'bad', points: 3 }),
+		]);
+		await actLines.recordActPhaseTransition(lineId, { messageId: 'm3', messageSequence: 5 }, 'rising-action');
+
+		await seedScene(lineId, 'm4', 7, 4);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm4', messageSequence: 7 }, [
+			alignedTransition('Crimson Moon', 'untriggered', 'active', 4, 'rising-action', {
+				alignment: 'bittersweet',
+				points: 5,
+			}),
+			alignedTransition('The Gate', 'untriggered', 'resolved', 4, 'rising-action', {
+				alignment: 'alternative',
+				points: 1,
+			}),
+		]);
+
+		await seedScene(lineId, 'm5', 9, 5);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm5', messageSequence: 9 }, [
+			alignedTransition('Crimson Moon', 'active', 'resolved', 5, 'rising-action', {
+				alignment: 'bittersweet',
+				points: 4,
+			}),
+		]);
+
+		const all = await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId);
+		expect(stripTimestamps(all)).toEqual([
+			{
+				messageId: 'm1',
+				messageSequence: 1,
+				sceneNumber: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				transitionKind: 'activating',
+				actPhase: 'introduction',
+				alignment: 'good',
+				points: 2,
+			},
+			{
+				messageId: 'm3',
+				messageSequence: 5,
+				sceneNumber: 3,
+				eventTitle: 'The Vault',
+				fromStatus: 'active',
+				toStatus: 'resolved',
+				transitionKind: 'resolving',
+				actPhase: 'introduction',
+				alignment: 'bad',
+				points: 3,
+			},
+			{
+				messageId: 'm4',
+				messageSequence: 7,
+				sceneNumber: 4,
+				eventTitle: 'Crimson Moon',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				transitionKind: 'activating',
+				actPhase: 'rising-action',
+				alignment: 'bittersweet',
+				points: 5,
+			},
+			{
+				messageId: 'm4',
+				messageSequence: 7,
+				sceneNumber: 4,
+				eventTitle: 'The Gate',
+				fromStatus: 'untriggered',
+				toStatus: 'resolved',
+				transitionKind: 'resolving',
+				actPhase: 'rising-action',
+				alignment: 'alternative',
+				points: 1,
+			},
+			{
+				messageId: 'm5',
+				messageSequence: 9,
+				sceneNumber: 5,
+				eventTitle: 'Crimson Moon',
+				fromStatus: 'active',
+				toStatus: 'resolved',
+				transitionKind: 'resolving',
+				actPhase: 'rising-action',
+				alignment: 'bittersweet',
+				points: 4,
+			},
+		]);
+
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { beforeSequence: 1 })).length).toBe(0);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { upToSequence: 1 })).map((e) => e.messageSequence)).toEqual([
+			1,
+		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { beforeSequence: 5 })).map((e) => e.messageSequence)).toEqual([
+			1,
+		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { upToSequence: 5 })).map((e) => e.messageSequence)).toEqual([
+			1, 5,
+		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { beforeSequence: 7 })).map((e) => e.messageSequence)).toEqual([
+			1, 5,
+		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { upToSequence: 7 })).map((e) => e.messageSequence)).toEqual([
+			1, 5, 7, 7,
+		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { beforeSequence: 9 })).map((e) => e.messageSequence)).toEqual([
+			1, 5, 7, 7,
+		]);
+
+		// Defensively filter corrupted rows and fall back to null for an invalid act phase.
+		const malformedRows: Array<[string, string | null, number | null, string, string | null]> = [
+			['bad-ending', 'neutral', 2, 'active', 'rising-action'],
+			['zero-points', 'good', 0, 'active', 'rising-action'],
+			['fractional-points', 'good', 2.5, 'active', 'rising-action'],
+			['untriggered-align', 'good', 2, 'untriggered', 'rising-action'],
+			['null-ending', null, 2, 'active', 'rising-action'],
+			['null-points', 'good', null, 'active', 'rising-action'],
+			['bad-phase', 'good', 2, 'active', 'not-a-phase'],
+		];
+		for (const [id, endingAlignment, alignmentPoints, toStatus, actPhase] of malformedRows) {
+			await testDb.execute(
+				`INSERT INTO phase_event_statuses (id, act_line_id, message_id, message_sequence, event_title, from_status, to_status, scene_number, created_at, act_phase, ending_alignment, alignment_points)
+				 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+				[id, lineId, 'm6', 11, 'Malformed', 'untriggered', toStatus, 6, 2000, actPhase, endingAlignment, alignmentPoints]
+			);
+		}
+
+		const filtered = await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId);
+		expect(filtered.map((e) => e.id)).not.toContain('bad-ending');
+		expect(filtered.map((e) => e.id)).not.toContain('zero-points');
+		expect(filtered.map((e) => e.id)).not.toContain('fractional-points');
+		expect(filtered.map((e) => e.id)).not.toContain('untriggered-align');
+		expect(filtered.map((e) => e.id)).not.toContain('null-ending');
+		expect(filtered.map((e) => e.id)).not.toContain('null-points');
+		const badPhase = filtered.find((e) => e.id === 'bad-phase');
+		expect(badPhase).toBeDefined();
+		expect(badPhase?.actPhase).toBeNull();
+	});
+
+	it('clones alignment rows on fork with independent divergence and cleans up on rewind, discard, and delete', async () => {
+		await seedScene(lineId, 'm1', 1, 1);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm1', messageSequence: 1 }, [
+			alignedTransition('The Vault', 'untriggered', 'active', 1, 'introduction', { alignment: 'good', points: 2 }),
+		]);
+		await seedScene(lineId, 'm2', 3, 2);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm2', messageSequence: 3 }, [
+			alignedTransition('The Vault', 'active', 'resolved', 3, 'introduction', { alignment: 'bad', points: 3 }),
+		]);
+
+		const forkId = 'line-fork-align';
+		const { remappedMessageIds } = await actLines.branchFromLine(forkId, lineId, 3, actId, 'Fork');
+		expect(remappedMessageIds.has('m2')).toBe(true);
+
+		const forkRows = await phaseEventStatuses.getPhaseEventStatusRowsForActLines([forkId]);
+		expect(forkRows).toHaveLength(2);
+		expect(forkRows.find((r) => r.messageSequence === 3)).toMatchObject({
+			messageId: remappedMessageIds.get('m2'),
+			actPhase: 'introduction',
+			endingAlignment: 'bad',
+			alignmentPoints: 3,
+		});
+		expect(stripTimestamps(await phaseEventStatuses.getPhaseEventAlignmentPoints(forkId))).toMatchObject([
+			{ eventTitle: 'The Vault', alignment: 'good', points: 2, actPhase: 'introduction' },
+			{ eventTitle: 'The Vault', alignment: 'bad', points: 3, actPhase: 'introduction' },
+		]);
+
+		// Fork and main diverge independently after the fork point.
+		await seedScene(forkId, 'f-m3', 5, 3);
+		await phaseEventStatuses.recordPhaseEventStatuses(forkId, { messageId: 'f-m3', messageSequence: 5 }, [
+			alignedTransition('The Vault', 'active', 'resolved', 3, 'rising-action', { alignment: 'bittersweet', points: 4 }),
+		]);
+		await seedScene(lineId, 'm4', 7, 4);
+		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm4', messageSequence: 7 }, [
+			alignedTransition('Crimson Moon', 'untriggered', 'active', 4, 'rising-action', {
+				alignment: 'alternative',
+				points: 5,
+			}),
+		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(forkId)).map((e) => e.alignment)).toEqual([
+			'good',
+			'bad',
+			'bittersweet',
+		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId)).map((e) => e.alignment)).toEqual([
+			'good',
+			'bad',
+			'alternative',
+		]);
+
+		// Rewind Scene 2 on the main line drops its later points without touching the fork.
+		await actLines.removeMessagesFromActLine(lineId, ['m2', 'm4']);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId)).map((e) => e.points)).toEqual([2]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(forkId)).map((e) => e.points)).toEqual([2, 3, 4]);
+
+		// Discard cleanup for a single message removes only that message's alignment rows.
+		await phaseEventStatuses.deletePhaseEventStatusesForMessage(forkId, 'f-m3');
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(forkId)).map((e) => e.points)).toEqual([2, 3]);
+
+		// Deleting the act line removes all of its alignment rows.
+		await actLines.deleteActLine(forkId);
+		expect(await phaseEventStatuses.getPhaseEventAlignmentPoints(forkId)).toEqual([]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId)).map((e) => e.points)).toEqual([2]);
 	});
 });

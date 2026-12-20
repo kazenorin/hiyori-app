@@ -164,14 +164,15 @@ export type PlotMode = 'guidance' | 'phaseEvent';
 /** Narrative phases for event-based plot mode. */
 export type ActPhase = 'introduction' | 'rising-action' | 'climax' | 'falling-action' | 'resolution';
 
-/** The type of ending reached when an act concludes. */
-export type EndingType = 'good' | 'bad' | 'bittersweet' | 'alternative';
+/** The types of ending an act can reach. */
+export const ENDING_TYPES = ['good', 'bad', 'bittersweet', 'alternative'] as const;
 
-const VALID_ENDING_TYPES: readonly EndingType[] = ['good', 'bad', 'bittersweet', 'alternative'];
+/** The type of ending reached when an act concludes. */
+export type EndingType = (typeof ENDING_TYPES)[number];
 
 /** Whether a value is a valid EndingType. */
 export function isValidEndingType(value: string): value is EndingType {
-	return (VALID_ENDING_TYPES as readonly string[]).includes(value);
+	return (ENDING_TYPES as readonly string[]).includes(value);
 }
 
 /** Ordered phases for forward-only advancement. */

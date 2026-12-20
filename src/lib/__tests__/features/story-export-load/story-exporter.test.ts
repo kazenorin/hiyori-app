@@ -58,10 +58,10 @@ describe('buildStoryExportData messagePhases', () => {
 		testDb.close();
 	});
 
-	it('exports archive version 8', async () => {
+	it('exports archive version 9', async () => {
 		const data = await buildStoryExportData('story-1');
-		expect(CURRENT_ARCHIVE_VERSION).toBe(8);
-		expect(data.version).toBe(8);
+		expect(CURRENT_ARCHIVE_VERSION).toBe(9);
+		expect(data.version).toBe(9);
 	});
 
 	// WHY: traits must survive the export→import round-trip across devices.
@@ -248,6 +248,9 @@ describe('buildStoryExportData messagePhases', () => {
 				toStatus: 'active',
 				sceneNumber: 1,
 				createdAt: 1000,
+				actPhase: null,
+				endingAlignment: null,
+				alignmentPoints: null,
 			},
 		]);
 
@@ -263,6 +266,9 @@ describe('buildStoryExportData messagePhases', () => {
 				toStatus: 'active',
 				sceneNumber: 1,
 				createdAt: 1000,
+				actPhase: null,
+				endingAlignment: null,
+				alignmentPoints: null,
 			},
 		]);
 	});

@@ -58,6 +58,7 @@ describe('canonical_aliases migration (v16)', () => {
 		// seed rows in the old shape so migration 16 runs again.
 		await testDb.execute('ALTER TABLE character_profiles DROP COLUMN canonical_aliases');
 		await testDb.execute('ALTER TABLE message_phases DROP COLUMN processed_content');
+		await testDb.execute('DROP TABLE phase_event_statuses');
 		await testDb.execute('DELETE FROM schema_version WHERE version >= 16');
 		await testDb.execute(
 			`INSERT INTO character_profiles (id, act_line_id, canonical_name, preferred_name, aliases, logline, created_at, updated_at)

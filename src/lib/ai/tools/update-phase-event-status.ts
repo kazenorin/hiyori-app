@@ -3,13 +3,15 @@ import { tool } from 'ai';
 import { z } from 'zod';
 import { findPhaseEvent, type ParsedPhaseEvents } from '#lib/ai/phase-event-parser.ts';
 import {
+	PHASE_EVENT_ALIGNMENT_MAX_POINTS,
+	PHASE_EVENT_ALIGNMENT_MIN_POINTS,
 	PHASE_EVENT_STATUSES,
 	validatePhaseEventTransition,
 	type PhaseEventRunTracker,
 	type PhaseEventStatus,
 } from '#lib/ai/phase-event-status.ts';
 import { phaseEventStatusName } from '#lib/definitions/pipeline-prompts.ts';
-import type { PlotMode } from '#lib/ai/narrative-types.ts';
+import { ENDING_TYPES, type ActPhase, type PlotMode } from '#lib/ai/narrative-types.ts';
 import { log } from './utils';
 
 function formatPhaseEventStatus(status: PhaseEventStatus): string {
@@ -20,15 +22,32 @@ export function allowUpdatePhaseEventStatusTools(plotMode: PlotMode | undefined,
 	return plotMode === 'phaseEvent' && (parsed?.events.length ?? 0) > 0;
 }
 
-export function createUpdatePhaseEventStatusTool(parsed: ParsedPhaseEvents, sceneNumber: number, tracker: PhaseEventRunTracker) {
+export function createUpdatePhaseEventStatusTool(
+	parsed: ParsedPhaseEvents,
+	sceneNumber: number,
+	actPhase: ActPhase | null,
+	tracker: PhaseEventRunTracker
+) {
 	return tool({
 		description: ls('tools.updatePhaseEventStatus.description'),
 		inputSchema: z.object({
 			eventName: z.string().min(1).describe(ls('tools.updatePhaseEventStatus.parameters.eventName')),
 			fromStatus: z.enum(PHASE_EVENT_STATUSES).describe(ls('tools.updatePhaseEventStatus.parameters.fromStatus')),
 			toStatus: z.enum(PHASE_EVENT_STATUSES).describe(ls('tools.updatePhaseEventStatus.parameters.toStatus')),
+			endingAlignment: z
+				.object({
+					alignment: z.enum(ENDING_TYPES).describe(ls('tools.updatePhaseEventStatus.parameters.endingAlignment.alignment')),
+					points: z
+						.number()
+						.int()
+						.min(PHASE_EVENT_ALIGNMENT_MIN_POINTS)
+						.max(PHASE_EVENT_ALIGNMENT_MAX_POINTS)
+						.describe(ls('tools.updatePhaseEventStatus.parameters.endingAlignment.points')),
+				})
+				.optional()
+				.describe(ls('tools.updatePhaseEventStatus.parameters.endingAlignment.description')),
 		}),
-		execute: async ({ eventName, fromStatus, toStatus }): Promise<{ result: string }> => {
+		execute: async ({ eventName, fromStatus, toStatus, endingAlignment }): Promise<{ result: string }> => {
 			if (parsed.events.length === 0) {
 				await log(`update-phase-event-status: scene=${sceneNumber} no plan`);
 				return { result: ls('tools.updatePhaseEventStatus.messages.noPlan') };
@@ -110,8 +129,22 @@ export function createUpdatePhaseEventStatusTool(parsed: ParsedPhaseEvents, scen
 				fromStatus,
 				toStatus,
 				sceneNumber,
+				actPhase: actPhase ?? undefined,
+				endingAlignment: endingAlignment ?? undefined,
 			});
 			await log(`update-phase-event-status: scene=${sceneNumber} event="${event.normalizedTitle}" (${fromStatus} -> ${toStatus})`);
+
+			if (endingAlignment) {
+				return {
+					result: ls('tools.updatePhaseEventStatus.messages.successWithAlignment', {
+						eventName: event.title,
+						fromStatus,
+						toStatus,
+						alignment: endingAlignment.alignment,
+						points: String(endingAlignment.points),
+					}),
+				};
+			}
 
 			return {
 				result: ls('tools.updatePhaseEventStatus.messages.success', {

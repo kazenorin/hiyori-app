@@ -295,6 +295,9 @@ describe('story loader character profile history', () => {
 				toStatus: 'active',
 				sceneNumber: 1,
 				createdAt: 1000,
+				actPhase: null,
+				endingAlignment: null,
+				alignmentPoints: null,
 			},
 		]);
 		const data = makeArchiveData(undefined, 7);

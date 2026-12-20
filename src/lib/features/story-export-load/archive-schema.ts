@@ -1,4 +1,5 @@
-import type { PhaseEventStatusRecord } from '#lib/db/phase-event-statuses.ts';
+import type { PhaseEventStatus } from '#lib/ai/phase-event-status.ts';
+import type { ActPhase, EndingType } from '#lib/ai/narrative-types.ts';
 
 /**
  * Archive schema version history:
@@ -20,8 +21,28 @@ import type { PhaseEventStatusRecord } from '#lib/db/phase-event-statuses.ts';
  *   8 — added optional `phaseEventStatuses` field (optional; Phase Event lifecycle status rows
  *        mirroring the `phase_event_statuses` table). Older archives without it still load, but
  *        carry no Phase Event status rows.
+ *   9 — added optional `actPhase`, `endingAlignment`, and `alignmentPoints` to `phaseEventStatuses`
+ *        entries. Older archives omit them and import as `null`.
  */
-export const CURRENT_ARCHIVE_VERSION = 8;
+export const CURRENT_ARCHIVE_VERSION = 9;
+
+export interface ArchivePhaseEventStatusEntry {
+	id: string;
+	actLineId: string;
+	messageId: string;
+	messageSequence: number;
+	eventTitle: string;
+	fromStatus: PhaseEventStatus;
+	toStatus: PhaseEventStatus;
+	sceneNumber: number;
+	createdAt: number;
+	/** Archive v9+. Absent in v1–v8 archives, which import as `null`. */
+	actPhase?: ActPhase | null;
+	/** Archive v9+. Absent in v1–v8 archives, which import as `null`. */
+	endingAlignment?: EndingType | null;
+	/** Archive v9+. Absent in v1–v8 archives, which import as `null`. */
+	alignmentPoints?: number | null;
+}
 
 export interface StoryExportData {
 	version: number;
@@ -64,7 +85,7 @@ export interface StoryExportData {
 		createdAt: number;
 	}[];
 	/** Archive v8+. Absent in v1–v7 archives, which import without Phase Event status rows. */
-	phaseEventStatuses?: PhaseEventStatusRecord[];
+	phaseEventStatuses?: ArchivePhaseEventStatusEntry[];
 	actLineEntries: {
 		actLineId: string;
 		messageId: string;

@@ -2,7 +2,12 @@ import type JSZip from 'jszip';
 import type { StoryExportData } from './archive-schema';
 import { CURRENT_ARCHIVE_VERSION } from './archive-schema';
 import { EQUIP_STATUSES, INVENTORY_CATEGORIES, INVENTORY_EVENT_TYPES } from '#lib/db/inventory.ts';
-import { PHASE_EVENT_STATUSES } from '#lib/ai/phase-event-status.ts';
+import {
+	PHASE_EVENT_ALIGNMENT_MAX_POINTS,
+	PHASE_EVENT_ALIGNMENT_MIN_POINTS,
+	PHASE_EVENT_STATUSES,
+} from '#lib/ai/phase-event-status.ts';
+import { getActPhaseIndex, isValidEndingType } from '#lib/ai/narrative-types.ts';
 
 export interface ValidationResult {
 	isValid: boolean;
@@ -71,6 +76,18 @@ function isInventoryEntry(value: unknown): boolean {
 function isPhaseEventStatusEntry(value: unknown): boolean {
 	if (!value || typeof value !== 'object') return false;
 	const r = value as Record<string, unknown>;
+	const hasActPhase = r.actPhase !== undefined && r.actPhase !== null;
+	const actPhaseValid = !hasActPhase || (typeof r.actPhase === 'string' && getActPhaseIndex(r.actPhase) >= 0);
+	const hasAlignment = r.endingAlignment !== undefined && r.endingAlignment !== null;
+	const hasAlignmentPoints = r.alignmentPoints !== undefined && r.alignmentPoints !== null;
+	const alignmentValid =
+		!hasAlignment || (typeof r.endingAlignment === 'string' && isValidEndingType(r.endingAlignment));
+	const alignmentPointsValid =
+		!hasAlignmentPoints ||
+		(typeof r.alignmentPoints === 'number' &&
+			Number.isInteger(r.alignmentPoints) &&
+			r.alignmentPoints >= PHASE_EVENT_ALIGNMENT_MIN_POINTS &&
+			r.alignmentPoints <= PHASE_EVENT_ALIGNMENT_MAX_POINTS);
 	return (
 		typeof r.id === 'string' &&
 		typeof r.actLineId === 'string' &&
@@ -87,7 +104,11 @@ function isPhaseEventStatusEntry(value: unknown): boolean {
 		Number.isInteger(r.messageSequence) &&
 		r.messageSequence >= 1 &&
 		typeof r.createdAt === 'number' &&
-		Number.isFinite(r.createdAt)
+		Number.isFinite(r.createdAt) &&
+		actPhaseValid &&
+		hasAlignment === hasAlignmentPoints &&
+		alignmentValid &&
+		alignmentPointsValid
 	);
 }
 
@@ -182,7 +203,7 @@ export function validateStoryData(data: unknown): ValidationResult {
 			errors.push('Invalid "phaseEventStatuses" field (expected array)');
 		} else if (!d.phaseEventStatuses.every(isPhaseEventStatusEntry)) {
 			errors.push(
-				'phaseEventStatuses contains malformed elements (expected {id, actLineId, messageId, messageSequence, eventTitle, fromStatus, toStatus, sceneNumber, createdAt} with valid enum members)'
+				'phaseEventStatuses contains malformed elements (expected {id, actLineId, messageId, messageSequence, eventTitle, fromStatus, toStatus, sceneNumber, createdAt} with valid enum members and optional consistent {actPhase, endingAlignment, alignmentPoints})'
 			);
 		}
 	}

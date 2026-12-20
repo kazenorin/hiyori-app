@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { ToolSet } from 'ai';
 import { recordEnding } from '#lib/db/act-lines.ts';
 import type { EndingType, ActPhase } from '#lib/ai/narrative-types.ts';
-import { getActPhaseIndex } from '#lib/ai/narrative-types.ts';
+import { ENDING_TYPES, getActPhaseIndex } from '#lib/ai/narrative-types.ts';
 import type { AssistantContext } from '#lib/ai/pipeline/types.ts';
 import { log } from './utils';
 
@@ -31,7 +31,7 @@ export function createEndActTool(actLineId: string, plotMode: string, actPhase: 
 		}),
 		inputSchema: z.object({
 			endingType: z
-				.enum(['good', 'bad', 'bittersweet', 'alternative'])
+				.enum(ENDING_TYPES)
 				.describe('Which of the Possible Endings from the Act Plot the story has reached'),
 		}),
 		execute: async ({ endingType }): Promise<{ result: string }> => {

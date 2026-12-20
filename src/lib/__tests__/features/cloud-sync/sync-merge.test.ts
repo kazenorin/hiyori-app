@@ -887,6 +887,9 @@ describe('mergeIncomingActLine phase event status portability', () => {
 			toStatus: 'active',
 			sceneNumber: 1,
 			createdAt: 1000,
+			actPhase: null,
+			endingAlignment: null,
+			alignmentPoints: null,
 			...overrides,
 		};
 	}

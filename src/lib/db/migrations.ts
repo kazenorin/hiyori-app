@@ -192,6 +192,11 @@ const migrationStatements: string[][] = [
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_phase_event_statuses_line_seq ON phase_event_statuses(act_line_id, message_sequence)`,
 	],
+	[
+		`ALTER TABLE phase_event_statuses ADD COLUMN act_phase TEXT`,
+		`ALTER TABLE phase_event_statuses ADD COLUMN ending_alignment TEXT`,
+		`ALTER TABLE phase_event_statuses ADD COLUMN alignment_points INTEGER`,
+	],
 ];
 
 interface ActLineMetaMigrateRow {

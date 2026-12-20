@@ -284,6 +284,9 @@ describe('story load round-trips messagePhases', () => {
 		toStatus: 'active',
 		sceneNumber: 1,
 		createdAt: 1700000000000,
+		actPhase: null,
+		endingAlignment: null,
+		alignmentPoints: null,
 	};
 
 	it('overwrite round-trip preserves phaseEventStatuses rows', async () => {
@@ -330,5 +333,74 @@ describe('story load round-trips messagePhases', () => {
 
 		expect(result.success).toBe(true);
 		expect(await getPhaseEventStatusRowsForActLines(['line-1'])).toHaveLength(0);
+	});
+
+	it('v9 overwrite round-trip preserves actPhase, endingAlignment, and alignmentPoints', async () => {
+		const alignedRow: PhaseEventStatusRecord = {
+			...PHASE_EVENT_STATUS_ROW,
+			id: 'pes-aligned',
+			messageId: 'm2',
+			messageSequence: 2,
+			fromStatus: 'active',
+			toStatus: 'resolved',
+			sceneNumber: 2,
+			actPhase: 'climax',
+			endingAlignment: 'bittersweet',
+			alignmentPoints: 4,
+		};
+		await insertPhaseEventStatusRows([PHASE_EVENT_STATUS_ROW, alignedRow]);
+		const data = await buildStoryExportData('story-1');
+		expect(data.version).toBe(9);
+		expect(data.phaseEventStatuses).toContainEqual(alignedRow);
+
+		const result = await loadStoryOverwrite(data, ['line-1'], makeZip(data));
+
+		expect(result.success).toBe(true);
+		const rows = await getPhaseEventStatusRowsForActLines(['line-1']);
+		expect(rows).toContainEqual(alignedRow);
+		expect(rows.find((row) => row.id === 'pes-1')).toMatchObject({
+			actPhase: null,
+			endingAlignment: null,
+			alignmentPoints: null,
+		});
+	});
+
+	it('legacy v8 archive rows without alignment fields import as null', async () => {
+		const data = await buildStoryExportData('story-1');
+		data.version = 8;
+		data.phaseEventStatuses = [
+			{
+				id: 'pes-v8',
+				actLineId: 'line-1',
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1700000000000,
+			},
+		];
+		await testDb.execute('DELETE FROM phase_event_statuses');
+
+		const result = await loadStoryOverwrite(data, ['line-1'], makeZip(data));
+
+		expect(result.success).toBe(true);
+		expect(await getPhaseEventStatusRowsForActLines(['line-1'])).toEqual([
+			{
+				id: 'pes-v8',
+				actLineId: 'line-1',
+				messageId: 'm1',
+				messageSequence: 1,
+				eventTitle: 'The Vault',
+				fromStatus: 'untriggered',
+				toStatus: 'active',
+				sceneNumber: 1,
+				createdAt: 1700000000000,
+				actPhase: null,
+				endingAlignment: null,
+				alignmentPoints: null,
+			},
+		]);
 	});
 });

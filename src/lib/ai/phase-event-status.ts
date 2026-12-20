@@ -1,8 +1,25 @@
 import { normalizePhaseEventTitle, reconcilePhaseEventStates, type PhaseEventEntry } from './phase-event-parser';
+import type { ActPhase, EndingType } from './narrative-types';
 export { reconcilePhaseEventStates } from './phase-event-parser';
 
 export const PHASE_EVENT_STATUSES = ['untriggered', 'active', 'resolved'] as const;
 export type PhaseEventStatus = (typeof PHASE_EVENT_STATUSES)[number];
+
+export const PHASE_EVENT_ALIGNMENT_MIN_POINTS = 1;
+export const PHASE_EVENT_ALIGNMENT_MAX_POINTS = 5;
+
+export interface PhaseEventAlignmentAssignment {
+	alignment: EndingType;
+	points: number;
+}
+
+export type PhaseEventTransitionKind = 'activating' | 'resolving';
+
+export function getPhaseEventTransitionKind(toStatus: PhaseEventStatus): PhaseEventTransitionKind | null {
+	if (toStatus === 'active') return 'activating';
+	if (toStatus === 'resolved') return 'resolving';
+	return null;
+}
 
 /** Persisted or in-run status transition recorded for a single Phase Event. */
 export interface PhaseEventTransition {
@@ -11,6 +28,8 @@ export interface PhaseEventTransition {
 	fromStatus: PhaseEventStatus;
 	toStatus: PhaseEventStatus;
 	sceneNumber: number;
+	actPhase?: ActPhase;
+	endingAlignment?: PhaseEventAlignmentAssignment;
 }
 
 /** Resolved status of a tracked Phase Event within the current act phase. */

@@ -855,9 +855,12 @@ async function finalizeRun(session: InternalSession, plan: RunPlan, result: Pipe
 	) {
 		await dbPhaseEventStatuses.recordPhaseEventStatuses(session.actLineId, assistant, phaseEventTransitions);
 		for (const transition of phaseEventTransitions) {
+			const alignmentSuffix = transition.endingAlignment
+				? ` alignment=${transition.endingAlignment.alignment} points=${transition.endingAlignment.points}`
+				: '';
 			await log.info(
 				LOG_TAG,
-				`Phase event status committed: scene=${transition.sceneNumber} event="${transition.normalizedTitle}" (${transition.fromStatus} -> ${transition.toStatus})`
+				`Phase event status committed: scene=${transition.sceneNumber} event="${transition.normalizedTitle}" (${transition.fromStatus} -> ${transition.toStatus})${alignmentSuffix}`
 			);
 		}
 	}

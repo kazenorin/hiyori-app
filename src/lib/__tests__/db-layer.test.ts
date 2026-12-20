@@ -55,7 +55,7 @@ describe('migrations', () => {
 		}>;
 		expect(indexes.map((index) => index.name)).toContain('idx_phase_event_statuses_line_seq');
 		const versions = testDb._db.prepare('SELECT MAX(version) as version FROM schema_version').get() as { version: number };
-		expect(versions.version).toBe(18);
+		expect(versions.version).toBe(19);
 	});
 
 	it('is idempotent - running twice does not error', async () => {

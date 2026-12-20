@@ -2,7 +2,13 @@ import type { Database } from './types';
 import { getDatabase } from './database';
 import type { AssistantContext } from '#lib/ai/pipeline/types.ts';
 import { normalizePhaseEventTitle } from '#lib/ai/phase-event-parser.ts';
-import type { PhaseEventStatus, PhaseEventTransition } from '#lib/ai/phase-event-status.ts';
+import {
+	getPhaseEventTransitionKind,
+	type PhaseEventStatus,
+	type PhaseEventTransition,
+	type PhaseEventTransitionKind,
+} from '#lib/ai/phase-event-status.ts';
+import { getActPhaseIndex, isValidEndingType, type ActPhase, type EndingType } from '#lib/ai/narrative-types.ts';
 
 export interface PhaseEventStatusRecord {
 	id: string;
@@ -14,6 +20,9 @@ export interface PhaseEventStatusRecord {
 	toStatus: PhaseEventStatus;
 	sceneNumber: number;
 	createdAt: number;
+	actPhase: ActPhase | null;
+	endingAlignment: EndingType | null;
+	alignmentPoints: number | null;
 }
 
 interface PhaseEventStatusRow {
@@ -26,9 +35,13 @@ interface PhaseEventStatusRow {
 	to_status: string;
 	scene_number: number;
 	created_at: number;
+	act_phase: string | null;
+	ending_alignment: string | null;
+	alignment_points: number | null;
 }
 
-const STATUS_COLUMNS = 'id, act_line_id, message_id, message_sequence, event_title, from_status, to_status, scene_number, created_at';
+const STATUS_COLUMNS =
+	'id, act_line_id, message_id, message_sequence, event_title, from_status, to_status, scene_number, created_at, act_phase, ending_alignment, alignment_points';
 
 function rowToPhaseEventStatus(row: PhaseEventStatusRow): PhaseEventStatusRecord {
 	return {
@@ -41,6 +54,9 @@ function rowToPhaseEventStatus(row: PhaseEventStatusRow): PhaseEventStatusRecord
 		toStatus: row.to_status as PhaseEventStatus,
 		sceneNumber: row.scene_number,
 		createdAt: row.created_at,
+		actPhase: row.act_phase as ActPhase | null,
+		endingAlignment: row.ending_alignment as EndingType | null,
+		alignmentPoints: row.alignment_points,
 	};
 }
 
@@ -49,7 +65,7 @@ async function insertPhaseEventStatusRecords(db: Database, rows: PhaseEventStatu
 	const placeholders = rows
 		.map(
 			(_, i) =>
-				`($${i * 9 + 1}, $${i * 9 + 2}, $${i * 9 + 3}, $${i * 9 + 4}, $${i * 9 + 5}, $${i * 9 + 6}, $${i * 9 + 7}, $${i * 9 + 8}, $${i * 9 + 9})`
+				`($${i * 12 + 1}, $${i * 12 + 2}, $${i * 12 + 3}, $${i * 12 + 4}, $${i * 12 + 5}, $${i * 12 + 6}, $${i * 12 + 7}, $${i * 12 + 8}, $${i * 12 + 9}, $${i * 12 + 10}, $${i * 12 + 11}, $${i * 12 + 12})`
 		)
 		.join(', ');
 	const params = rows.flatMap((row) => [
@@ -62,6 +78,9 @@ async function insertPhaseEventStatusRecords(db: Database, rows: PhaseEventStatu
 		row.toStatus,
 		row.sceneNumber,
 		row.createdAt,
+		row.actPhase,
+		row.endingAlignment,
+		row.alignmentPoints,
 	]);
 	await db.execute(`INSERT INTO phase_event_statuses (${STATUS_COLUMNS}) VALUES ${placeholders}`, params);
 }
@@ -84,6 +103,9 @@ export async function recordPhaseEventStatuses(
 		toStatus: transition.toStatus,
 		sceneNumber: transition.sceneNumber,
 		createdAt: now + i,
+		actPhase: transition.actPhase ?? null,
+		endingAlignment: transition.endingAlignment?.alignment ?? null,
+		alignmentPoints: transition.endingAlignment?.points ?? null,
 	}));
 	await insertPhaseEventStatusRecords(db, rows);
 }
@@ -257,4 +279,69 @@ export async function getPhaseEventStatusRowsForActLines(actLineIds: string[]): 
 
 export async function insertPhaseEventStatusRows(rows: PhaseEventStatusRecord[]): Promise<void> {
 	await insertPhaseEventStatusRecords(getDatabase(), rows);
+}
+
+export interface PhaseEventAlignmentPointEntry {
+	id: string;
+	messageId: string;
+	messageSequence: number;
+	sceneNumber: number;
+	eventTitle: string;
+	fromStatus: PhaseEventStatus;
+	toStatus: Exclude<PhaseEventStatus, 'untriggered'>;
+	transitionKind: PhaseEventTransitionKind;
+	actPhase: ActPhase | null;
+	alignment: EndingType;
+	points: number;
+	createdAt: number;
+}
+
+export type PhaseEventAlignmentQueryOptions =
+	| { beforeSequence: number; upToSequence?: never }
+	| { upToSequence: number; beforeSequence?: never };
+
+export async function getPhaseEventAlignmentPoints(
+	actLineId: string,
+	options?: PhaseEventAlignmentQueryOptions
+): Promise<PhaseEventAlignmentPointEntry[]> {
+	const db = getDatabase();
+	const params: unknown[] = [actLineId];
+	let query = `SELECT ${STATUS_COLUMNS} FROM phase_event_statuses WHERE act_line_id = $1 AND ending_alignment IS NOT NULL AND alignment_points IS NOT NULL`;
+
+	if (options?.beforeSequence !== undefined) {
+		params.push(options.beforeSequence);
+		query += ` AND message_sequence < $${params.length}`;
+	} else if (options?.upToSequence !== undefined) {
+		params.push(options.upToSequence);
+		query += ` AND message_sequence <= $${params.length}`;
+	}
+
+	query += ' ORDER BY message_sequence ASC, created_at ASC';
+
+	const rows = await db.select<PhaseEventStatusRow[]>(query, params);
+	const entries: PhaseEventAlignmentPointEntry[] = [];
+	for (const row of rows) {
+		if (row.ending_alignment === null || !isValidEndingType(row.ending_alignment)) continue;
+		const points = row.alignment_points;
+		if (typeof points !== 'number' || !Number.isFinite(points) || !Number.isInteger(points) || points <= 0) continue;
+		const transitionKind = getPhaseEventTransitionKind(row.to_status as PhaseEventStatus);
+		if (!transitionKind) continue;
+		const actPhase =
+			row.act_phase !== null && getActPhaseIndex(row.act_phase) >= 0 ? (row.act_phase as ActPhase) : null;
+		entries.push({
+			id: row.id,
+			messageId: row.message_id,
+			messageSequence: row.message_sequence,
+			sceneNumber: row.scene_number,
+			eventTitle: row.event_title,
+			fromStatus: row.from_status as PhaseEventStatus,
+			toStatus: row.to_status as Exclude<PhaseEventStatus, 'untriggered'>,
+			transitionKind,
+			actPhase,
+			alignment: row.ending_alignment,
+			points,
+			createdAt: row.created_at,
+		});
+	}
+	return entries;
 }

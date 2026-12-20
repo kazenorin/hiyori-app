@@ -68,8 +68,19 @@ import { createReadPhaseEventTool } from '#lib/ai/tools/read-phase-event.ts';
 import { buildAskTools, buildTools, guardToolsForBackgroundPhase, guardToolsForPhase, PHASE_TOOLS } from '#lib/ai/tools/tools.ts';
 import { SIDE_EFFECTING_TOOLS } from '#lib/ai/tools/phase-guard.ts';
 import { parsePhaseEvents } from '#lib/ai/phase-event-parser.ts';
-import { createPhaseEventRunTracker, type PhaseEventStatus } from '#lib/ai/phase-event-status.ts';
-import { createNarrativeOverrides, formatPhaseName, type ActPhase } from '#lib/ai/narrative-types.ts';
+import {
+	createPhaseEventRunTracker,
+	PHASE_EVENT_ALIGNMENT_MAX_POINTS,
+	PHASE_EVENT_ALIGNMENT_MIN_POINTS,
+	type PhaseEventStatus,
+} from '#lib/ai/phase-event-status.ts';
+import {
+	createNarrativeOverrides,
+	ENDING_TYPES,
+	formatPhaseName,
+	type ActPhase,
+	type EndingType,
+} from '#lib/ai/narrative-types.ts';
 import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { log as logger } from '#lib/logging/logger.ts';
@@ -152,13 +163,31 @@ const PLANS: Record<Locale, { plan: string; vault: string; moon: string; moonShr
 
 function runUpdateTool(
 	toolDef: ReturnType<typeof createUpdatePhaseEventStatusTool>,
-	input: { eventName: string; fromStatus: PhaseEventStatus; toStatus: PhaseEventStatus }
+	input: {
+		eventName: string;
+		fromStatus: PhaseEventStatus;
+		toStatus: PhaseEventStatus;
+		endingAlignment?: { alignment: EndingType; points: number };
+	}
 ) {
 	const execute = toolDef.execute as unknown as (
-		args: { eventName: string; fromStatus: PhaseEventStatus; toStatus: PhaseEventStatus },
+		args: {
+			eventName: string;
+			fromStatus: PhaseEventStatus;
+			toStatus: PhaseEventStatus;
+			endingAlignment?: { alignment: EndingType; points: number };
+		},
 		options: unknown
 	) => Promise<{ result: string }>;
 	return execute(input, {});
+}
+
+function parseToolInput(toolDef: ReturnType<typeof createUpdatePhaseEventStatusTool>, input: unknown) {
+	return (
+		toolDef.inputSchema as unknown as {
+			safeParse: (value: unknown) => { success: boolean };
+		}
+	).safeParse(input);
 }
 
 function makeActLine(overrides: Partial<ActLineContext> = {}): ActLineContext {
@@ -219,7 +248,7 @@ describe.each(LOCALES)('update-phase-event-status tool (%s locale)', (locale) =>
 	it('transitions untriggered -> active -> resolved, logs scene + normalized title, and blocks mismatches/reversals', async () => {
 		const parsed = parsePhaseEvents(fx.plan);
 		const tracker = createPhaseEventRunTracker();
-		const toolDef = createUpdatePhaseEventStatusTool(parsed, 4, tracker);
+		const toolDef = createUpdatePhaseEventStatusTool(parsed, 4, 'rising-action', tracker);
 
 		// Wrong fromStatus while untriggered -> rejected.
 		const mismatch = await runUpdateTool(toolDef, { eventName: fx.vault, fromStatus: 'active', toStatus: 'resolved' });
@@ -237,6 +266,8 @@ describe.each(LOCALES)('update-phase-event-status tool (%s locale)', (locale) =>
 				fromStatus: 'untriggered',
 				toStatus: 'active',
 				sceneNumber: 4,
+				actPhase: 'rising-action',
+				endingAlignment: undefined,
 			},
 		]);
 
@@ -275,7 +306,7 @@ describe.each(LOCALES)('update-phase-event-status tool (%s locale)', (locale) =>
 	it('allows single-scene direct transition untriggered -> resolved', async () => {
 		const parsed = parsePhaseEvents(fx.plan);
 		const tracker = createPhaseEventRunTracker();
-		const toolDef = createUpdatePhaseEventStatusTool(parsed, 6, tracker);
+		const toolDef = createUpdatePhaseEventStatusTool(parsed, 6, 'climax', tracker);
 
 		const res = await runUpdateTool(toolDef, { eventName: fx.moonShrine, fromStatus: 'untriggered', toStatus: 'resolved' });
 		expect(res.result).toContain(fx.moonShrine);
@@ -287,6 +318,8 @@ describe.each(LOCALES)('update-phase-event-status tool (%s locale)', (locale) =>
 				fromStatus: 'untriggered',
 				toStatus: 'resolved',
 				sceneNumber: 6,
+				actPhase: 'climax',
+				endingAlignment: undefined,
 			},
 		]);
 	});
@@ -294,7 +327,7 @@ describe.each(LOCALES)('update-phase-event-status tool (%s locale)', (locale) =>
 	it('handles not-found, ambiguous, duplicate, and empty plan without leaking hidden fields', async () => {
 		const parsed = parsePhaseEvents(fx.plan);
 		const tracker = createPhaseEventRunTracker();
-		const toolDef = createUpdatePhaseEventStatusTool(parsed, 4, tracker);
+		const toolDef = createUpdatePhaseEventStatusTool(parsed, 4, null, tracker);
 
 		const notFound = await runUpdateTool(toolDef, { eventName: 'No Such Event', fromStatus: 'untriggered', toStatus: 'active' });
 		const ambiguous = await runUpdateTool(toolDef, { eventName: fx.moon, fromStatus: 'untriggered', toStatus: 'active' });
@@ -308,10 +341,119 @@ describe.each(LOCALES)('update-phase-event-status tool (%s locale)', (locale) =>
 		const emptyTool = createUpdatePhaseEventStatusTool(
 			{ events: [], summaryMarkdown: '', redactedFieldCount: 0, reconciledStates: new Map() },
 			4,
+			null,
 			tracker
 		);
 		const noPlan = await runUpdateTool(emptyTool, { eventName: fx.vault, fromStatus: 'untriggered', toStatus: 'active' });
 		expect(noPlan.result).toBe(ls('tools.updatePhaseEventStatus.messages.noPlan'));
+	});
+
+	it('keeps endingAlignment optional and records alignment with the active phase on valid transitions', async () => {
+		const parsed = parsePhaseEvents(fx.plan);
+		const tracker = createPhaseEventRunTracker();
+		const toolDef = createUpdatePhaseEventStatusTool(parsed, 4, 'rising-action', tracker);
+
+		const plain = await runUpdateTool(toolDef, { eventName: fx.vault, fromStatus: 'untriggered', toStatus: 'active' });
+		expect(plain.result).toBe(
+			ls('tools.updatePhaseEventStatus.messages.success', {
+				eventName: fx.vault,
+				from: `\`untriggered\` (${ls('pipeline.phaseEvents.statuses.untriggered')})`,
+				to: `\`active\` (${ls('pipeline.phaseEvents.statuses.active')})`,
+			})
+		);
+		expect(tracker.getTransitions()).toHaveLength(1);
+		expect(tracker.getTransitions()[0].endingAlignment).toBeUndefined();
+		expect(tracker.getTransitions()[0].actPhase).toBe('rising-action');
+
+		const aligned = await runUpdateTool(toolDef, {
+			eventName: fx.vault,
+			fromStatus: 'active',
+			toStatus: 'resolved',
+			endingAlignment: { alignment: 'bittersweet', points: 4 },
+		});
+		expect(aligned.result).toBe(
+			ls('tools.updatePhaseEventStatus.messages.successWithAlignment', {
+				eventName: fx.vault,
+				fromStatus: 'active',
+				toStatus: 'resolved',
+				alignment: 'bittersweet',
+				points: '4',
+			})
+		);
+		expect(tracker.getTransitions()).toHaveLength(2);
+		expect(tracker.getTransitions()[1]).toMatchObject({
+			title: fx.vault,
+			fromStatus: 'active',
+			toStatus: 'resolved',
+			sceneNumber: 4,
+			actPhase: 'rising-action',
+			endingAlignment: { alignment: 'bittersweet', points: 4 },
+		});
+	});
+
+	it('rejects invalid transitions before recording any alignment points', async () => {
+		const parsed = parsePhaseEvents(fx.plan);
+		const tracker = createPhaseEventRunTracker();
+		const toolDef = createUpdatePhaseEventStatusTool(parsed, 4, 'rising-action', tracker);
+
+		const rejected = await runUpdateTool(toolDef, {
+			eventName: fx.vault,
+			fromStatus: 'active',
+			toStatus: 'resolved',
+			endingAlignment: { alignment: 'good', points: 5 },
+		});
+		expect(rejected.result).toContain(fx.vault);
+		expect(tracker.getTransitions()).toEqual([]);
+
+		const sameStatus = await runUpdateTool(toolDef, {
+			eventName: fx.vault,
+			fromStatus: 'untriggered',
+			toStatus: 'untriggered',
+			endingAlignment: { alignment: 'bad', points: 2 },
+		});
+		expect(sameStatus.result).toContain(fx.vault);
+		expect(tracker.getTransitions()).toEqual([]);
+	});
+});
+
+describe('update-phase-event-status endingAlignment schema', () => {
+	beforeEach(async () => {
+		await loadLocaleStrings('en');
+	});
+
+	it('accepts every EndingType with integer points in the 1..5 bounds', () => {
+		const parsed = parsePhaseEvents(PLANS.en.plan);
+		const toolDef = createUpdatePhaseEventStatusTool(parsed, 1, 'introduction', createPhaseEventRunTracker());
+		for (const alignment of ENDING_TYPES) {
+			for (const points of [PHASE_EVENT_ALIGNMENT_MIN_POINTS, 3, PHASE_EVENT_ALIGNMENT_MAX_POINTS]) {
+				const parsedInput = parseToolInput(toolDef, {
+					eventName: PLANS.en.vault,
+					fromStatus: 'untriggered',
+					toStatus: 'active',
+					endingAlignment: { alignment, points },
+				});
+				expect(parsedInput.success, `${alignment}:${points}`).toBe(true);
+			}
+		}
+	});
+
+	it('rejects out-of-range, fractional, unknown alignment, and partial endingAlignment inputs', () => {
+		const parsed = parsePhaseEvents(PLANS.en.plan);
+		const toolDef = createUpdatePhaseEventStatusTool(parsed, 1, 'introduction', createPhaseEventRunTracker());
+		const base = { eventName: PLANS.en.vault, fromStatus: 'untriggered', toStatus: 'active' };
+		const invalidInputs = [
+			{ ...base, endingAlignment: { alignment: 'good', points: 0 } },
+			{ ...base, endingAlignment: { alignment: 'good', points: 6 } },
+			{ ...base, endingAlignment: { alignment: 'good', points: 2.5 } },
+			{ ...base, endingAlignment: { alignment: 'neutral', points: 3 } },
+			{ ...base, endingAlignment: { alignment: 'good' } },
+			{ ...base, endingAlignment: { points: 3 } },
+		];
+		for (const input of invalidInputs) {
+			expect(parseToolInput(toolDef, input).success, JSON.stringify(input)).toBe(false);
+		}
+
+		expect(parseToolInput(toolDef, base).success).toBe(true);
 	});
 });
 

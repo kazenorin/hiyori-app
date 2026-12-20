@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { validateStoryData } from '#lib/features/story-export-load/archive-validator.ts';
-import { CURRENT_ARCHIVE_VERSION, type StoryExportData } from '#lib/features/story-export-load/archive-schema.ts';
-import type { PhaseEventStatusRecord } from '#lib/db/phase-event-statuses.ts';
+import {
+	CURRENT_ARCHIVE_VERSION,
+	type ArchivePhaseEventStatusEntry,
+	type StoryExportData,
+} from '#lib/features/story-export-load/archive-schema.ts';
 
 function makeValidData(): StoryExportData {
 	return {
@@ -421,7 +424,7 @@ describe('validateStoryData', () => {
 	});
 
 	describe('phaseEventStatuses (archive v8)', () => {
-		const status: PhaseEventStatusRecord = {
+		const status: ArchivePhaseEventStatusEntry = {
 			id: 'pes-1',
 			actLineId: 'line-1',
 			messageId: 'msg-1',
@@ -474,6 +477,54 @@ describe('validateStoryData', () => {
 				{ ...status, messageSequence: 0 },
 				{ ...status, messageSequence: 1.5 },
 				{ ...status, createdAt: Number.NaN },
+			];
+			for (const entry of malformed) {
+				const data = makeValidData();
+				asRaw(data).phaseEventStatuses = [entry];
+				const result = validateStoryData(data);
+				expect(result.isValid, JSON.stringify(entry)).toBe(false);
+				expect(result.errors[0]).toContain('phaseEventStatuses');
+			}
+		});
+
+		it('accepts v8 entries without alignment fields and v9 entries with valid actPhase/endingAlignment pairs', () => {
+			const data = makeValidData();
+			data.version = 8;
+			data.phaseEventStatuses = [status];
+			expect(validateStoryData(data).isValid).toBe(true);
+
+			const withNulls = makeValidData();
+			withNulls.phaseEventStatuses = [
+				{ ...status, actPhase: null, endingAlignment: null, alignmentPoints: null },
+				{ ...status, id: 'pes-2', actPhase: 'rising-action' },
+			];
+			expect(validateStoryData(withNulls).isValid).toBe(true);
+
+			for (const ending of ['good', 'bad', 'bittersweet', 'alternative'] as const) {
+				for (const points of [1, 3, 5]) {
+					const aligned = makeValidData();
+					aligned.phaseEventStatuses = [
+						{ ...status, actPhase: 'climax', endingAlignment: ending, alignmentPoints: points },
+					];
+					expect(validateStoryData(aligned).isValid, `${ending}:${points}`).toBe(true);
+				}
+			}
+		});
+
+		it('rejects invalid actPhase and malformed or out-of-range endingAlignment pairs', () => {
+			const malformed: Record<string, unknown>[] = [
+				{ ...status, actPhase: 'not-a-phase' },
+				{ ...status, actPhase: 1 },
+				{ ...status, endingAlignment: 'good' },
+				{ ...status, alignmentPoints: 3 },
+				{ ...status, endingAlignment: null, alignmentPoints: 3 },
+				{ ...status, endingAlignment: 'good', alignmentPoints: null },
+				{ ...status, endingAlignment: 'neutral', alignmentPoints: 3 },
+				{ ...status, endingAlignment: 'good', alignmentPoints: 0 },
+				{ ...status, endingAlignment: 'good', alignmentPoints: 6 },
+				{ ...status, endingAlignment: 'good', alignmentPoints: 2.5 },
+				{ ...status, endingAlignment: 1, alignmentPoints: 3 },
+				{ ...status, endingAlignment: 'good', alignmentPoints: '3' },
 			];
 			for (const entry of malformed) {
 				const data = makeValidData();
