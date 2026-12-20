@@ -4,10 +4,12 @@ import { z } from 'zod';
 import { findPhaseEvent, parsePhaseEvents, type ParsedPhaseEvents, type PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
 import { stripLegacyScenePlotEstimate } from '#lib/ai/scene-plot-legacy-estimate.ts';
 import {
+	phaseEventConstraintsLabel,
 	phaseEventEndingAlignmentLabel,
 	phaseEventOutcomeLabel,
 	phaseEventSectionLabel,
 	phaseEventSectionName,
+	phaseEventStateDeltaLabel,
 	phaseEventTriggerLabel,
 } from '#lib/definitions/pipeline-prompts.ts';
 import type { PlotMode } from '#lib/ai/narrative-types.ts';
@@ -16,6 +18,8 @@ import { log } from './utils';
 function formatHiddenFields(event: PhaseEventEntry): string[] {
 	const lines: string[] = [];
 	if (event.outcome) lines.push(`- **${phaseEventOutcomeLabel()}:** ${event.outcome}`);
+	if (event.stateDelta) lines.push(`- **${phaseEventStateDeltaLabel()}:** ${event.stateDelta}`);
+	if (event.constraints) lines.push(`- **${phaseEventConstraintsLabel()}:** ${event.constraints}`);
 	if (event.endingAlignment) lines.push(`- **${phaseEventEndingAlignmentLabel()}:** ${event.endingAlignment}`);
 	return lines;
 }

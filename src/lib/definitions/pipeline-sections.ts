@@ -54,6 +54,8 @@ import {
 	phaseEventNewPhasePlanHeader,
 	phaseEventGmNewPhasePlanDescription,
 	phaseEventOutcomeLabel,
+	phaseEventStateDeltaLabel,
+	phaseEventConstraintsLabel,
 	phaseEventEndingAlignmentLabel,
 	phaseEventStatusActiveSince,
 	phaseEventStatusName,
@@ -109,6 +111,8 @@ export function activePhaseEventsSection(items: readonly ActivePhaseEventReferen
 		.map(({ event, state }) => {
 			const lines = [`### ${event.title} — ${phaseEventStatusActiveSince(state.activatedScene ?? state.updatedScene)}`];
 			if (event.outcome) lines.push(`- **${phaseEventOutcomeLabel()}:** ${event.outcome}`);
+			if (event.stateDelta) lines.push(`- **${phaseEventStateDeltaLabel()}:** ${event.stateDelta}`);
+			if (event.constraints) lines.push(`- **${phaseEventConstraintsLabel()}:** ${event.constraints}`);
 			if (event.endingAlignment) lines.push(`- **${phaseEventEndingAlignmentLabel()}:** ${event.endingAlignment}`);
 			return lines.join('\n');
 		})

@@ -626,4 +626,52 @@ describe('read-phase-event tool wiring', () => {
 		const askTools = await buildAskTools('s1', { id: 'l1', actId: 'a1' });
 		expect(Object.keys(askTools ?? {})).not.toContain('read-phase-event');
 	});
+
+	it.each(LOCALES)('%s: returns withheld State Delta and Constraints alongside Outcome and Ending Alignment', async (locale) => {
+		await loadLocaleStrings(locale);
+		const plan =
+			locale === 'en'
+				? [
+						'# Phase Events',
+						'',
+						'## Standalone Events',
+						'',
+						'- **Event:** Sealed Briefing',
+						'  - **Precondition:** Protagonist holds the seal.',
+						'  - **Trigger:** Present the seal.',
+						'  - **Outcome:** Official delivers a two-point verdict.',
+						'  - **State Delta:** Official becomes a cautious ally; archive pass gained.',
+						'  - **Constraints:** Never name the sponsor.',
+						'  - **Ending Alignment:** Advances Ending 2.',
+					].join('\n')
+				: [
+						'# 階段事件',
+						'',
+						'## 獨立事件',
+						'',
+						'- **事件:** 密封簡報',
+						'  - **先決條件:** 主角持有蠟印。',
+						'  - **觸發條件:** 出示蠟印。',
+						'  - **結果:** 官員給出兩點裁決。',
+						'  - **狀態變化:** 官員轉為謹慎盟友；獲得檔案通行證。',
+						'  - **約束條件:** 不得說出資助者姓名。',
+						'  - **結局傾向:** 推進結局 2。',
+					].join('\n');
+
+		const parsed = parsePhaseEvents(plan);
+		const toolDef = createReadPhaseEventTool(parsed);
+		const output = await executeReadPhaseEvent(toolDef, locale === 'en' ? 'Sealed Briefing' : '密封簡報');
+
+		if (locale === 'en') {
+			expect(output).toContain('- **Outcome:** Official delivers a two-point verdict.');
+			expect(output).toContain('- **State Delta:** Official becomes a cautious ally; archive pass gained.');
+			expect(output).toContain('- **Constraints:** Never name the sponsor.');
+			expect(output).toContain('- **Ending Alignment:** Advances Ending 2.');
+		} else {
+			expect(output).toContain('- **結果:** 官員給出兩點裁決。');
+			expect(output).toContain('- **狀態變化:** 官員轉為謹慎盟友；獲得檔案通行證。');
+			expect(output).toContain('- **約束條件:** 不得說出資助者姓名。');
+			expect(output).toContain('- **結局傾向:** 推進結局 2。');
+		}
+	});
 });

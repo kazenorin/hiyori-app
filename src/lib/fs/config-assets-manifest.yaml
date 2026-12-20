@@ -174,7 +174,7 @@ src:
               updatedAt: "2026-09-19T13:08:25.273Z"
             phase-event-plot-planner-prompt.md:
               configPath: en/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: 9bdf762cfd32844ceb56777def31155c3bd8313af7f8df68abb118bfae91584e
+              hash: 3f5876a7e1143482b325994e834379bde80b4854a16982af9babf55073800d99
               oldHashes:
                 - f812f82f1288cced754cb7817395fc18275dba87e4ef837386d68733d314d665
                 - 58af30391bf18481d8026fdf85f1dde28da750067eb2128b482d5b017bdcc7f9
@@ -182,7 +182,7 @@ src:
                 - 9921424820de899992588aafb580c6a30a5b62899aab4fec0122c2bf8e258f70
                 - 419b985708c8bdf4b1a1d3423e9c048d2b2154d8abf269364a58b5aa705e3a5f
                 - eba123a0e017f11c0c00b83c5e76ec0ff4ac4a89e30d830558bd3ca39e611508
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-20T12:28:13.022Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/quick-reviewer-prompt.md
@@ -301,13 +301,13 @@ src:
               updatedAt: "2026-12-20T01:40:27.992Z"
             phase-event-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/phase-event-writer-extraction-prompt.md
-              hash: 8d14cc7d7909e2faf15fe225ba8401c0c2a9f08817a6248205db2fe041ea8796
+              hash: 5ff6f520d452fc7e5bcdf64de4d0a1adec0d39a145637e6ff7c5111edc44ca59
               oldHashes:
                 - b7b72727d1c2b2f07e148ee40cc1106831d138e6a8e116ff43520e8738308962
                 - b2d70e85f9ad45456de127214a546060d259671048fb8057ec0c3c41e543ec7c
                 - d51bbe7118a367180b54a117faa0dc56fac7f7302801e008792226ecfbbd58c7
                 - 8e1c308cb8d49da36ea6aa1e5dc6720d63392cce9d32b0b2b9ed316e27a85871
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-20T12:28:13.022Z"
             epilogue-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/epilogue-writer-extraction-prompt.md
               hash: a46df3b9cc5bac4bad858cfb7e04eef4ee3b5aafa226c7dfca27d35465400f65
@@ -586,7 +586,7 @@ src:
               updatedAt: "2026-09-19T13:33:52.518Z"
             phase-event-plot-planner-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: 1fb6ed4b9ecb94e3a2309748723587bf3cdf29f65aa2dabd56917e2dd171e2e8
+              hash: 4ab136842d7c1283e7adc0081629c52baab8a8f911772172075b48c1984e423a
               oldHashes:
                 - 1b1181c004384abfabc321da10b44d66c1699788c2f8e83609391db5f245c603
                 - f1ab0a16270acea27b8a35dc16a69e6c7cc8fa8579c589e20822b4c30bdebb94
@@ -594,7 +594,7 @@ src:
                 - 705e1e2e39be910df7fc22e3a16d866b444d26d9de7eab1941787a1ff771b727
                 - 85a5908a81f1f55b94501878ad45851ce51d8069b636f661c275977a7857b207
                 - c1415926c1645bfedc4d80bae7615c61f911861b20a576701756d5546d3d6516
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-20T12:28:13.022Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/quick-reviewer-prompt.md
@@ -714,13 +714,13 @@ src:
               updatedAt: "2026-12-20T01:40:27.992Z"
             phase-event-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/phase-event-writer-extraction-prompt.md
-              hash: 5580c64a698328918bb79314771ce4391f1f275f494a424dc8c65b494417fe0b
+              hash: a3cf21e5e7ccbb711354dc49425b30f9aed88467777409c6bbc9be73b6660c22
               oldHashes:
                 - 2720e45b2ece310f2033ad95341dcc67f35a5f2bf1eb0a7b347227987cbc0052
                 - 5796e3021598a5229e5f303de633629433c675e08a518293c8f8587d268c0aba
                 - e4936d2212d62621967aa3382769d2f8c35362a9198eb0926caa33fd9897a60a
                 - 5f744f34fe1ccf41fe1b55dec77717369b0baf6d6fc81b09faf9eeb6c5407671
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-20T12:28:13.022Z"
             epilogue-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/epilogue-writer-extraction-prompt.md
               hash: d5d5cd2ab8cfb7a0b091f14369f5138a3241b3e5512e871c12783d5ea1359234
@@ -825,7 +825,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: cbdef874789ab63267b1805cd73dac13c798186525e162963df96cd807bbaf9c
+          hash: 7d9eaf1fa73d7e6ba4f2be855018f01c0d44e8d1750ff8efd6e3a9514bc36e9c
           oldHashes:
             - df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
             - 17a1c3b028ca2355aa9e36b623e3005c24146f1e76033b59ecaf25514d0367dd
@@ -845,10 +845,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-20T03:06:55.970Z"
+          updatedAt: "2026-12-20T12:28:13.022Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: bf7ec9d9aa26f1c8412d10d5513c428e5df937a0e9b276714e3a72e47b575469
+          hash: 011ee0b068889b530ac3fcb9b01124618df6fa75ca9359db7a6e1effdbed6bf9
           oldHashes:
             - fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
             - f740088a22aad11eef4ae646014a74fc05b7c6c16ffa347a640edcd96a1aeb5b
@@ -868,4 +868,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-20T03:06:55.970Z"
+          updatedAt: "2026-12-20T12:28:13.022Z"

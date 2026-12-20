@@ -146,9 +146,12 @@ export const phaseEventNewPhasePlanHeader = (nextPhase: string) => ls('pipeline.
 export const phaseEventGmNewPhasePlanDescription = (params: { sceneNumber: number | string; previousPhase: string; nextPhase: string }) =>
 	ls('pipeline.phaseEvents.descriptions.gmNewPhasePlan', params);
 export const phaseEventEventLabel = () => ls('pipeline.phaseEvents.labels.event');
+export const phaseEventPreconditionLabel = () => ls('pipeline.phaseEvents.labels.precondition');
 export const phaseEventPrerequisiteLabel = () => ls('pipeline.phaseEvents.labels.prerequisite');
 export const phaseEventTriggerLabel = () => ls('pipeline.phaseEvents.labels.trigger');
 export const phaseEventOutcomeLabel = () => ls('pipeline.phaseEvents.labels.outcome');
+export const phaseEventStateDeltaLabel = () => ls('pipeline.phaseEvents.labels.stateDelta');
+export const phaseEventConstraintsLabel = () => ls('pipeline.phaseEvents.labels.constraints');
 export const phaseEventEndingAlignmentLabel = () => ls('pipeline.phaseEvents.labels.endingAlignment');
 export const phaseEventSectionLabel = () => ls('pipeline.phaseEvents.labels.section');
 export const phaseEventStatusLabel = () => ls('pipeline.phaseEvents.labels.status');

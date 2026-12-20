@@ -908,6 +908,61 @@ describe('findPhaseEvent', () => {
 		);
 	});
 
+	it.each(LOCALES)(
+		'%s: keeps Precondition visible in summary while redacting State Delta and Constraints alongside Outcome and Ending Alignment',
+		async (locale) => {
+			await loadLocaleStrings(locale);
+			const plan =
+				locale === 'en'
+					? [
+							'# Phase Events',
+							'',
+							'## Standalone Events',
+							'',
+							'- **Event:** Sealed Briefing',
+							'  - **Precondition:** Protagonist holds the wax seal in the archive.',
+							'  - **Trigger:** Present the seal to the archivist.',
+							'  - **Outcome:** Archivist delivers a two-point verdict and opens the inner ledger.',
+							'  - **State Delta:** Archivist posture shifts to guarded ally; inner ledger code unlocked.',
+							'  - **Constraints:** Do not name the patron; keep the verdict to two concrete clauses.',
+							'  - **Ending Alignment:** Advances Ending 2 by exposing the ledger trail.',
+						].join('\n')
+					: [
+							'# 階段事件',
+							'',
+							'## 獨立事件',
+							'',
+							'- **事件:** 密封簡報',
+							'  - **先決條件:** 主角在檔案室持有蠟印。',
+							'  - **觸發條件:** 向檔案管理員出示蠟印。',
+							'  - **結果:** 檔案管理員給出兩點裁決並開啟內層帳簿。',
+							'  - **狀態變化:** 檔案管理員態度轉為審慎盟友；解鎖內層帳簿密碼。',
+							'  - **約束條件:** 不得說出資助者姓名；裁決限兩項具體條款。',
+							'  - **結局傾向:** 推進結局 2，揭露帳簿線索。',
+						].join('\n');
+
+			const parsed = parsePhaseEvents(plan);
+			expect(parsed.events).toHaveLength(1);
+			expect(parsed.redactedFieldCount).toBe(4);
+
+			const entry = parsed.events[0]!;
+			expect(entry.hasHiddenFields).toBe(true);
+			expect(entry.precondition).toBeTruthy();
+			expect(entry.trigger).toBeTruthy();
+			expect(entry.outcome).toBeTruthy();
+			expect(entry.stateDelta).toBeTruthy();
+			expect(entry.constraints).toBeTruthy();
+			expect(entry.endingAlignment).toBeTruthy();
+
+			expect(parsed.summaryMarkdown).toContain(entry.precondition!);
+			expect(parsed.summaryMarkdown).toContain(entry.trigger!);
+			expect(parsed.summaryMarkdown).not.toContain(entry.outcome!);
+			expect(parsed.summaryMarkdown).not.toContain(entry.stateDelta!);
+			expect(parsed.summaryMarkdown).not.toContain(entry.constraints!);
+			expect(parsed.summaryMarkdown).not.toContain(entry.endingAlignment!);
+		}
+	);
+
 	it('uses locale-resolved headers and labels rather than module-scope caches', async () => {
 		const planZh = canonicalPlan('zh-Hant-HK');
 		await loadLocaleStrings('zh-Hant-HK');

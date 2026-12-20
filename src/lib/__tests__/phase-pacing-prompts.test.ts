@@ -237,68 +237,85 @@ for (const locale of LOCALES) {
 			expect(divergenceScore).toContain(locale === 'en' ? 'materially diverged from or bypassed' : '實質偏離或繞過');
 		});
 
-		it('Planner preserves active events, scales by narrative state, supports off-plan exploration, and forbids a count estimate', () => {
+		it('Planner preserves and prunes active events, enforces deterministic schema, reconciles off-plan alignment, and avoids duplicated rules', () => {
 			const planner = prompt(locale, 'plot-planner', PHASE_EVENT_PLANNER);
 			const guidance =
 				locale === 'en'
 					? [
 							'Continue active or still-relevant Phase Events',
 							'instead of always producing a fresh slate',
+							'prune and rewrite its remaining fields',
 							'support that direction in your events rather than pulling back',
 							'plan a limited route from what is actually happening back toward the next relevant planned beat',
 							'Do not require a phase advance',
-							'typically 3–5 standalone events',
+							'typically 3–5 distinct Standalone Events',
 							'Scale down to 1–2 focused events',
-							'avoid opening new long chains',
-							'Always keep at least one useful event and all existing event fields',
-							'Do not add a scene-count estimate to your output',
-							'Scale events to the useful horizon',
+							'omit new long chains',
+							'Always keep at least one useful event across both sections',
+							'never include a scene-count estimate anywhere in your output',
+							'Scale events and formatting rules',
 						]
 					: [
 							'目前階段為收束或結局時',
 							'延續現有進行中或仍相關的階段事件',
 							'而非每次都規劃一批全新事件',
-							'正有意義地探索計劃外的方向',
-							'請以事件支持該方向, 而非強行拉回原訂計劃',
-							'規劃一條有限的路線, 從實際正在發生的事情引回下一個相關的預定節拍',
+							'請修剪並改寫其剩餘欄位',
+							'請以事件支持該方向，而非強行拉回原訂計劃',
+							'規劃一條有限的路線，從實際正在發生的事情引回下一個相關的預定節拍',
 							'不要要求推進階段',
-							'足夠且互不重疊的事件',
-							'通常為 3–5 個獨立事件',
-							'縮減為 1–2 個聚焦的事件',
-							'避免在陷入循環時開啟新的長連鎖',
-							'務必保留至少一個有用的事件, 並沿用所有現有的事件欄位',
-							'請勿在輸出中加入場景數量估算',
-							'按有用範圍調整事件數量',
+							'通常為 3–5 個互不重疊的獨立事件',
+							'縮減為 1–2 個聚焦事件',
+							'省略新的長連鎖',
+							'兩個事件區段合計務必保留至少一個有用的事件',
+							'輸出中任何位置都不可加入場景數量估算',
+							'事件規模與格式規則',
 						];
 			for (const snippet of guidance) expect(planner, snippet).toContain(snippet);
 
-			const deferredOutcomeRules =
+			const deterministicAndSeparationRules =
 				locale === 'en'
 					? [
+							'do not use ambiguous modal hedging',
+							'explicit conditional branches',
+							'explicit structural shape',
+							'Never leak preconditions or consequences into `Event` or `Trigger`',
+							'verifiable canon anchors',
+							'Event `Status` is strictly system-managed',
+							'owned exclusively by `## Open Threads`',
+							'`advances`, `locks`, `shifts`, `defers`, or `pauses`',
 							'# Previous Phase Events (Full Plan)',
-							"read existing events' `Outcome` and `Ending Alignment` from it",
+							"read existing events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it",
 							'not from the summarized `# Upcoming Scene Plot` above',
 							'**unique** `Event` title',
 							'titles serve as lookup keys',
-							'put only the observable catalyst or condition',
-							'keep all consequences',
-							'do not leak consequences into `Event` or `Trigger`',
 							'# Phase Event Status Updates',
-							'Do not copy `Status` bullets into your output',
 						]
 					: [
+							'切勿使用模糊的語氣保留詞',
+							'明確的條件分支',
+							'明確指定輸出結構形態',
+							'切勿將先決條件或後果洩漏到 `事件` 或 `觸發條件`',
+							'可驗證的正史錨點',
+							'事件的 `狀態` 完全由系統自動管理',
+							'僅屬於 `## 未解線索`',
+							'`推進`、`鎖定`、`轉移`、`延後` 或 `暫緩`',
 							'# 先前階段事件 (完整計劃)',
-							'請從中讀取現有事件的 `結果` 與 `結局傾向`',
+							'請從中讀取現有事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`',
 							'而非上方摘要版的 `# 下一場景劇情`',
 							'**唯一**的 `事件` 標題',
 							'標題作為查閱用的鍵值',
-							'只將可觀察的催化劑或條件',
-							'將所有後果',
-							'不要把後果洩漏到 `事件` 或 `觸發條件`',
 							'# 階段事件狀態更新',
-							'請勿在輸出中複製 `狀態` 項目',
 						];
-			for (const snippet of deferredOutcomeRules) expect(planner, snippet).toContain(snippet);
+			for (const snippet of deterministicAndSeparationRules) expect(planner, snippet).toContain(snippet);
+
+			// Deduplication: sizing ranges and scene-count prohibition appear once (in Refresh Guidance)
+			expect(countOccurrences(planner, '3–5')).toBe(1);
+			expect(countOccurrences(planner, '1–2')).toBe(1);
+			expect(countOccurrences(planner, locale === 'en' ? 'scene-count estimate' : '場景數量估算')).toBe(1);
+
+			// No soft modal hedging example in conditional framing
+			expect(planner).not.toContain('may occur');
+			expect(planner).not.toContain('可能發生');
 
 			expect(planner).not.toContain('little budget remains');
 			expect(planner).not.toContain('near review');
@@ -317,8 +334,11 @@ for (const locale of LOCALES) {
 							'## Chain Events',
 							'## Open Threads',
 							'**Event:**',
+							'**Precondition:**',
 							'**Trigger:**',
 							'**Outcome:**',
+							'**State Delta:**',
+							'**Constraints:**',
 							'**Ending Alignment:**',
 							'**Prerequisite:**',
 						]
@@ -328,8 +348,11 @@ for (const locale of LOCALES) {
 							'## 連鎖事件',
 							'## 未解線索',
 							'**事件:**',
+							'**先決條件:**',
 							'**觸發條件:**',
 							'**結果:**',
+							'**狀態變化:**',
+							'**約束條件:**',
 							'**結局傾向:**',
 							'**前置條件:**',
 						];

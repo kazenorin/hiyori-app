@@ -2,11 +2,14 @@ import { marked, type Token, type Tokens } from 'marked';
 import { stripCodeFences } from '#lib/utils/strings.ts';
 import {
 	phaseEventChainHeader,
+	phaseEventConstraintsLabel,
 	phaseEventEndingAlignmentLabel,
 	phaseEventEventLabel,
 	phaseEventOutcomeLabel,
+	phaseEventPreconditionLabel,
 	phaseEventPrerequisiteLabel,
 	phaseEventStandaloneHeader,
+	phaseEventStateDeltaLabel,
 	phaseEventStatusActiveSince,
 	phaseEventStatusLabel,
 	phaseEventStatusResolvedAt,
@@ -20,9 +23,12 @@ export interface PhaseEventEntry {
 	title: string;
 	normalizedTitle: string;
 	section: PhaseEventSection;
+	precondition?: string;
 	prerequisite?: string;
 	trigger?: string;
 	outcome?: string;
+	stateDelta?: string;
+	constraints?: string;
 	endingAlignment?: string;
 	hasHiddenFields: boolean;
 }
@@ -52,9 +58,12 @@ export type PhaseEventMatchResult =
 
 interface PhaseEventLabels {
 	event: string;
+	precondition: string;
 	prerequisite: string;
 	trigger: string;
 	outcome: string;
+	stateDelta: string;
+	constraints: string;
 	endingAlignment: string;
 	status: string;
 }
@@ -193,9 +202,12 @@ function extractFieldValue(item: Tokens.ListItem, firstLineValue: string): strin
 function readLabels(): PhaseEventLabels {
 	return {
 		event: normalizeLabel(phaseEventEventLabel()),
+		precondition: normalizeLabel(phaseEventPreconditionLabel()),
 		prerequisite: normalizeLabel(phaseEventPrerequisiteLabel()),
 		trigger: normalizeLabel(phaseEventTriggerLabel()),
 		outcome: normalizeLabel(phaseEventOutcomeLabel()),
+		stateDelta: normalizeLabel(phaseEventStateDeltaLabel()),
+		constraints: normalizeLabel(phaseEventConstraintsLabel()),
 		endingAlignment: normalizeLabel(phaseEventEndingAlignmentLabel()),
 		status: normalizeLabel(phaseEventStatusLabel()),
 	};
@@ -227,15 +239,25 @@ function parseEventItem(item: Tokens.ListItem, section: PhaseEventSection, label
 			const parsed = splitLabeledLine(childLine);
 			if (!parsed) continue;
 
-			if (parsed.label === labels.outcome || parsed.label === labels.endingAlignment) {
+			if (
+				parsed.label === labels.outcome ||
+				parsed.label === labels.stateDelta ||
+				parsed.label === labels.constraints ||
+				parsed.label === labels.endingAlignment
+			) {
 				const value = extractFieldValue(child, parsed.value).trim();
 				if (!value) continue;
 				if (parsed.label === labels.outcome) entry.outcome = value;
+				else if (parsed.label === labels.stateDelta) entry.stateDelta = value;
+				else if (parsed.label === labels.constraints) entry.constraints = value;
 				else entry.endingAlignment = value;
 				redactedItems.add(child);
 				redactedCount++;
 			} else if (labels.status && parsed.label === labels.status) {
 				statusItems.add(child);
+			} else if (labels.precondition && parsed.label === labels.precondition) {
+				const value = extractFieldValue(child, parsed.value).trim();
+				if (value) entry.precondition = value;
 			} else if (parsed.label === labels.prerequisite) {
 				const value = extractFieldValue(child, parsed.value).trim();
 				if (value) entry.prerequisite = value;
@@ -246,7 +268,7 @@ function parseEventItem(item: Tokens.ListItem, section: PhaseEventSection, label
 		}
 	}
 
-	entry.hasHiddenFields = Boolean(entry.outcome || entry.endingAlignment);
+	entry.hasHiddenFields = Boolean(entry.outcome || entry.stateDelta || entry.constraints || entry.endingAlignment);
 	return { entry, redactedItems, statusItems, redactedCount };
 }
 
