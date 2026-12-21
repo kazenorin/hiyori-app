@@ -1,6 +1,6 @@
 import { ls } from '#lib/localization/index.ts';
 import { aliasesLabel } from './common-labels';
-import { ACT_PHASE_LOCALE_KEYS, type ActPhase } from '#lib/ai/narrative-types.ts';
+import { ACT_PHASE_LOCALE_KEYS, type ActPhase, type PlotMode } from '#lib/ai/narrative-types.ts';
 import type { BackgroundContextMode, CharacterProfileUpdateMethod } from '#lib/stores/settings.svelte.ts';
 
 // Headers
@@ -113,7 +113,12 @@ export const aliasFilterExtractionPrompt = () => ls('pipeline.extraction.aliasFi
 export const actShortSummaryExtractionPrompt = () => ls('pipeline.extraction.actShortSummary');
 export const actShortSummaryCharacterPrefix = () => ls('pipeline.extraction.actShortSummaryCharacterPrefix');
 export const actPlotResumeNote = (sceneNumber: number | string) => ls('pipeline.extraction.actPlotResumeNote', { sceneNumber });
-export const actPlotTailoredExperience = () => ls('pipeline.extraction.actPlotTailoredExperience');
+export const actPlotTailoredExperience = (plotMode: PlotMode) =>
+	ls(
+		plotMode === 'phaseEvent'
+			? 'pipeline.extraction.actPlotTailoredExperiencePhaseEvent'
+			: 'pipeline.extraction.actPlotTailoredExperienceGuidance'
+	);
 export const actPlotDescription = () => ls('pipeline.extraction.actPlotDescription');
 export const upcomingScenePlotGuidanceDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.guidance');
 export const upcomingScenePlotPhaseEventDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.phaseEvent');

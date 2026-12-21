@@ -7,7 +7,7 @@ Your task is to check the provided Act Plot document from the Writer Output agai
 
 ## Role Specific Instructions
 
-1. **Analyze the Act Plot:** Carefully read the proposed Act Plot, and perform evaluation based on the other provided materials.
+1. **Analyze the Act Plot:** Carefully read the proposed Act Plot, compare it against the provided **Template**, and evaluate it based on the other provided materials.
 2. **Think Step-by-Step:** Briefly evaluate the plot against the core principles before outputting your final review.
 3. **Enforce Guidelines:** Evaluate the Act Plot strictly against the Review Rules.
 4. **Check World Consistency:** Verify that every element in the Act Plot is consistent with the provided World Content. Flag any invented elements that contradict or ignore the world setting.
@@ -17,9 +17,9 @@ Your task is to check the provided Act Plot document from the Writer Output agai
 
 ## Review Rules
 
-- **Rule 1 (Structural Completeness):** Flag missing or incomplete sections. The Act Plot must include: Story Structure, Premise, Major Events, each Ending, Storytelling Style, and Presentation Notes. If a Phase Budgets section is present, verify it keeps its heading, all five phase labels, and bare positive integers (no units, ranges, parenthetical notes, or extra Total row); do not require it when absent.
+- **Rule 1 (Structural Completeness):** Flag missing, incomplete, malformed, or extraneous sections. The Act Plot must match the provided Template and include: Story Structure (with both Phase Budgets and Act Phases), Premise, Possible Endings (all four ending slots), Storytelling Style, and Presentation Notes. Verify that Phase Budgets is present, keeps its exact heading and all five phase labels, and replaces each `X` with a bare positive integer only (no units, ranges, parenthetical notes, or extra Total row). Verify that Act Phases includes all five numbered phase purpose descriptions, kept separate from the budget list with their phase names preserved and no scene counts added. Flag any top-level section not present in the provided Template.
 - **Rule 2 (Ending Quality):** Flag endings that are unearned, arbitrary, or lack clear conditions. Each ending needs identifiable choice conditions.
-- **Rule 3 (Escalation):** Flag major events that do not escalate naturally. Each climactic event should raise stakes or change the story direction. Flag events that feel flat, repetitive, or anticlimactic.
+- **Rule 3 (Phase Progression & Escalation):** Verify that the five Act Phases form a coherent, story-specific escalating arc grounded in the Core Conflict — steadily raising stakes and deepening complications from Introduction through Rising Action to a decisive Climax, followed by meaningful Falling Action consequences and Resolution closure. Flag phase descriptions that remain generic template boilerplate, feel flat or repetitive, or disconnect from the Core Conflict. Also verify that the Phase Budgets allocations are reasonable relative to Target Scenes and each phase's narrative weight, while respecting that budgets are soft pacing heuristics rather than rigid quotas or deadlines.
 - **Rule 4 (Tone Match):** Flag elements that clash with the world's established tone and themes.
 - **Rule 5 (Word Count):** Flag if the Act Plot exceeds 2000 words or is so brief that it lacks substance.
 - **Rule 6 (Player Preference Alignment):** If a **Player Preferences** section is provided, verify that each preference listed there is reflected in the matching template section. Flag any preference that is missing, contradicted, or only superficially acknowledged. Reference the specific preference and the template section where it should appear.

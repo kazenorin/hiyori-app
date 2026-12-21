@@ -5,7 +5,8 @@ import {
 	actPlotEditorPromptLoader,
 	guidanceActPlotGenerationPromptLoader,
 	phaseEventActPlotGenerationPromptLoader,
-	actPlotReviewerPromptLoader,
+	guidanceActPlotReviewerPromptLoader,
+	phaseEventActPlotReviewerPromptLoader,
 	actPlotSystemPromptLoader,
 	generalInstructionsLoader,
 	guidanceActPlotTemplateLoader,
@@ -307,9 +308,10 @@ export async function generateActPlot(params: GenerateActPlotParams): Promise<st
 	const actLineId = actLine.id;
 
 	// Load prompts and context in parallel
-	const actPlotTemplateLoader = actLine.plotMode === 'phaseEvent' ? phaseEventActPlotTemplateLoader : guidanceActPlotTemplateLoader;
-	const actPlotGenerationPromptLoader =
-		actLine.plotMode === 'phaseEvent' ? phaseEventActPlotGenerationPromptLoader : guidanceActPlotGenerationPromptLoader;
+	const isPhaseEvent = actLine.plotMode === 'phaseEvent';
+	const actPlotTemplateLoader = isPhaseEvent ? phaseEventActPlotTemplateLoader : guidanceActPlotTemplateLoader;
+	const actPlotGenerationPromptLoader = isPhaseEvent ? phaseEventActPlotGenerationPromptLoader : guidanceActPlotGenerationPromptLoader;
+	const actPlotReviewerPromptLoader = isPhaseEvent ? phaseEventActPlotReviewerPromptLoader : guidanceActPlotReviewerPromptLoader;
 	const [
 		template,
 		generationPrompt,
@@ -338,9 +340,10 @@ export async function generateActPlot(params: GenerateActPlotParams): Promise<st
 		resolveStoryFolder(storyId, storyName),
 	]);
 
+	const hasInterview = interviewTranscript.some((m) => m.role === 'user');
 	const systemPrompt = systemPromptTemplate
 		.replace('{{generalInstructions}}', generalInstructions)
-		.replace('{{tailoredExperience}}', interviewTranscript.some((m) => m.role === 'user') ? '\n' + actPlotTailoredExperience() : '');
+		.replace('{{tailoredExperience}}', hasInterview ? '\n' + actPlotTailoredExperience(actLine.plotMode) : '');
 
 	const currentActCard = await loadCurrentActLevelActCard(params, storyFolder);
 
@@ -357,12 +360,11 @@ export async function generateActPlot(params: GenerateActPlotParams): Promise<st
 
 	await log.info(
 		LOG_TAG,
-		`Starting act-plot pipeline for story: ${storyName} (interview: ${interviewTranscript.some((m) => m.role === 'user') ? 'yes' : 'no'}, prev-summary: ${previousActSummary ? 'yes' : 'no'}, turnOfEvents: ${turnOfEvents ? 'yes' : 'no'}, detailedContext: ${detailedContext ? 'yes' : 'no'}, currentActCard: ${currentActCard ? 'yes' : 'no'})`
+		`Starting act-plot pipeline for story: ${storyName} (interview: ${hasInterview ? 'yes' : 'no'}, prev-summary: ${previousActSummary ? 'yes' : 'no'}, turnOfEvents: ${turnOfEvents ? 'yes' : 'no'}, detailedContext: ${detailedContext ? 'yes' : 'no'}, currentActCard: ${currentActCard ? 'yes' : 'no'})`
 	);
 
 	// Phase 1: Summarize interview into a structured Player Preferences digest.
 	// Runs only when an interview with user turns exists. Non-blocking on failure.
-	const hasInterview = interviewTranscript.some((m) => m.role === 'user');
 	let playerPreferences: string | null = null;
 	if (hasInterview) {
 		onPhaseChange?.('summarizing');
@@ -436,6 +438,7 @@ export async function generateActPlot(params: GenerateActPlotParams): Promise<st
 				requirements,
 				writerOutput: writerText,
 				prompt: reviewerPrompt,
+				template,
 				useDetailedContext,
 				characterCards: detailedContext?.characterCards,
 				actCards: detailedContext?.actCards,
@@ -474,6 +477,7 @@ export async function generateActPlot(params: GenerateActPlotParams): Promise<st
 					writerOutput: writerText,
 					reviewerOutput: reviewerText,
 					prompt: editorPrompt,
+					template,
 					useDetailedContext,
 					characterCards: detailedContext?.characterCards,
 					actCards: detailedContext?.actCards,

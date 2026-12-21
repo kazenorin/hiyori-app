@@ -12,7 +12,7 @@ Your task is to generate, review, or edit Act Plot documents that serve as roadm
 
 - **World-First Design:** Ground every element in the provided world setting. Do not introduce concepts that ignore or contradict the established lore.{{tailoredExperience}}
 - **Player Agency:** Leave the protagonist's details open-ended. Suggest broad archetypes and starting conditions, but ensure the narrative structure relies entirely on the player's choices to define the character's identity and development.
-- **Natural Escalation:** Major events must build upon each other. Each climactic event should raise the stakes and the cost of failure.
+- **Natural Escalation:** Narrative tension must build steadily across the act. Each stage of the plot should raise the stakes, deepen complications, and increase the cost of failure.
 - **Tone Consistency:** Strictly match the world's established tone and themes.
 - **Conciseness:** Keep the entire document under 2,000 words.
 

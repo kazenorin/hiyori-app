@@ -470,7 +470,7 @@ for (const locale of LOCALES) {
 			expect(template).not.toContain('Replace each X');
 			expect(template).not.toContain('替換為該階段的正整數');
 
-			const reviewer = prompt(locale, 'act', 'act-plot-reviewer-prompt');
+			const reviewer = prompt(locale, 'act', 'phase-event-act-plot-reviewer-prompt');
 			const editor = prompt(locale, 'act', 'act-plot-editor-prompt');
 			expect(reviewer).toContain(locale === 'en' ? 'Phase Budgets' : '階段預算');
 			expect(editor).toContain(locale === 'en' ? 'Phase Budgets' : '階段預算');

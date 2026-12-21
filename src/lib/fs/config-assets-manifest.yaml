@@ -12,12 +12,12 @@ src:
               updatedAt: "2026-07-18T11:58:02.383Z"
             act-plot-editor-prompt.md:
               configPath: en/prompt-templates/act/act-plot-editor-prompt.md
-              hash: 946ca845fccfb8dd424d894ed7a59c5c4b88e07c3edd40ea7e7c0bc7b12572fa
+              hash: 51b0a579480ae22456be1c4ea98202250ccb9033858324efb4fffec5798a752f
               oldHashes:
                 - c534edba3e4c4f2a3f1475c308e02419db2ed5ecf02168f78ce313f2ca407f13
                 - 6b9109627a7e2e918a0b57e55a53865f821fe882b197dad0b7ce3c5d13c115fd
                 - dbae688cf91f1a32f6b7dd5fa9d2520cbab0904ce3ac9425d94c45ac392389a9
-              updatedAt: "2026-12-17T09:32:44.513Z"
+              updatedAt: "2026-12-21T15:17:09.006Z"
             act-plot-generation-prompt.md:
               configPath: en/prompt-templates/act/act-plot-generation-prompt.md
               hash: null
@@ -42,19 +42,20 @@ src:
               updatedAt: "2026-07-18T08:56:38.701Z"
             act-plot-reviewer-prompt.md:
               configPath: en/prompt-templates/act/act-plot-reviewer-prompt.md
-              hash: 94d4b92a81e489af845e0b1afaa10c73c9145026f9542be38556055aee177a85
+              hash: null
               oldHashes:
                 - e538244414571806aeb560c8d8fa3ee75ea0e2be37199468873f8b1b9e430591
                 - 11b1849bfe8134ad9404be2343887e5191858076265207ebec75869e2d851f3d
                 - 8d1078fd1c9f0d32f3312e805667c4662dc91bd09197f2212fa08b9895477642
-              updatedAt: "2026-12-17T09:32:44.513Z"
+              updatedAt: "2026-12-21T15:17:09.006Z"
             act-plot-system-prompt.md:
               configPath: en/prompt-templates/act/act-plot-system-prompt.md
-              hash: 6b1969ff6a15ce6872bea043dc6fc9e92b07489e40889600478b3c207089f4ee
+              hash: f206afd92600a02afbe52634508b097832937e4441071407b2c2da22e9697b14
               oldHashes:
+                - 6b1969ff6a15ce6872bea043dc6fc9e92b07489e40889600478b3c207089f4ee
                 - bc876e9651bae692a13fbd93cff4921520f25e252710805610b6a4a4e23a73b0
                 - c3efbdb3337b1b5c338f182fe0ca893e91c376c382f2fca05e921f6942f67b35
-              updatedAt: "2026-08-01T11:28:19.674Z"
+              updatedAt: "2026-12-21T15:17:09.006Z"
             guidance-act-plot-template.md:
               configPath: en/prompt-templates/act/guidance-act-plot-template.md
               hash: f38093af2477af8257ca89ce18a48cb4726bbf50ffa0e6a559da00a8a597b428
@@ -94,6 +95,16 @@ src:
                 - 6c9a152ed54e4ecf217c5bc419450bb10ce85957383401e39c76aac208db3712
                 - bc2d3163671814be167094d9de8556355f1fe2b4bb2d9c6508e44db4733bff54
               updatedAt: "2026-12-17T09:32:44.513Z"
+            guidance-act-plot-reviewer-prompt.md:
+              configPath: en/prompt-templates/act/guidance-act-plot-reviewer-prompt.md
+              hash: 54dd4b571f329e98788eb44781abb6c4d8b50b5a5d5893406c60d9687754f685
+              oldHashes: []
+              updatedAt: "2026-12-21T15:17:09.006Z"
+            phase-event-act-plot-reviewer-prompt.md:
+              configPath: en/prompt-templates/act/phase-event-act-plot-reviewer-prompt.md
+              hash: 0986ac3c195c084fe04630e6b1f6ce5aa1da27eec9449e818019281405d8d17a
+              oldHashes: []
+              updatedAt: "2026-12-21T15:17:09.006Z"
           character:
             character-card-template.md:
               configPath: en/prompt-templates/character/character-card-template.md
@@ -421,12 +432,12 @@ src:
               updatedAt: "2026-08-01T11:28:19.674Z"
             act-plot-editor-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/act/act-plot-editor-prompt.md
-              hash: ceac63455d94993aeb4f52cc235398d4d45497e54ec901ee1f07696ce5799f76
+              hash: 213b13c808b58799e62e6cf80298ffa814d49ae230e7bd15d7800dcf0f2a76f7
               oldHashes:
                 - abc33ed556a808e200fd6c86f7d8e10ca420ada3c7cec13fb5b21c5a83e3ae7e
                 - fc96a85ba57e1fd5937da42696c6d75cd358dea184fe053629227810043254a7
                 - 8c4c3bb29ea02333d53abb5f4599cf064b01de0302493f499262662a2d028a4c
-              updatedAt: "2026-12-17T09:32:44.513Z"
+              updatedAt: "2026-12-21T15:17:09.006Z"
             act-plot-generation-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/act/act-plot-generation-prompt.md
               hash: null
@@ -451,19 +462,20 @@ src:
               updatedAt: "2026-07-18T08:56:38.701Z"
             act-plot-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/act/act-plot-reviewer-prompt.md
-              hash: b19998d5368510b556f8b8c282baf1c75491d67e748d901df07649a861ea92a8
+              hash: null
               oldHashes:
                 - e3b5ffe158d35698fd6b352eb66c38cc1d1d3f284abeee9bcb22c3dacd0dc8e6
                 - e8b9b6ab9ca1fdf3fe6f84504b32f722aef4eb42540fc1ef51246d212cadfde6
                 - 80c5d1005392a94325b2f27952f5d2520bc9ea9bcc6684c2da8fac3e16f19405
-              updatedAt: "2026-12-17T09:32:44.513Z"
+              updatedAt: "2026-12-21T15:17:09.006Z"
             act-plot-system-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/act/act-plot-system-prompt.md
-              hash: 1e658c8d9efc7bb47415924e64f5a14c85085ea11c6497698ad74dd14796628a
+              hash: 40883f4f6888f5c85f3cf71a6ace276482650924630d84686e9a80f3b6ac4ea7
               oldHashes:
+                - 1e658c8d9efc7bb47415924e64f5a14c85085ea11c6497698ad74dd14796628a
                 - f898da4a24a1f8c99a9b0048e864e68f6602ed0c1462d2d6e844c2caa435636d
                 - d7013818bf0f0e33b51aa8520cf1daaaff2d789ba0999577f81f71a437866201
-              updatedAt: "2026-08-01T11:28:19.674Z"
+              updatedAt: "2026-12-21T15:17:09.006Z"
             guidance-act-plot-template.md:
               configPath: zh-Hant-HK/prompt-templates/act/guidance-act-plot-template.md
               hash: f76056d05bccce6dd06bc221232de60c059303801d123eaf663c7c7d2ce4d9cf
@@ -504,6 +516,16 @@ src:
                 - 2efcc67be96ba36264eb06b0cbdb7942d6e4fbcf3fde68cd1272a24616067bfc
                 - 84cb7a6d43697514c3c6bd69c719238857f264e4828d66b01c3c1284048c4bfb
               updatedAt: "2026-12-17T09:32:44.513Z"
+            guidance-act-plot-reviewer-prompt.md:
+              configPath: zh-Hant-HK/prompt-templates/act/guidance-act-plot-reviewer-prompt.md
+              hash: 241226d7ccdbd07c0844b8a8cc55c468c076f5fdffb93ccd577a0a3a91781113
+              oldHashes: []
+              updatedAt: "2026-12-21T15:17:09.006Z"
+            phase-event-act-plot-reviewer-prompt.md:
+              configPath: zh-Hant-HK/prompt-templates/act/phase-event-act-plot-reviewer-prompt.md
+              hash: 87934572b5f5af1a6fee7798f72adc687017b93f6e29568bba909d64dcaf8848
+              oldHashes: []
+              updatedAt: "2026-12-21T15:17:09.006Z"
           character:
             character-card-template.md:
               configPath: zh-Hant-HK/prompt-templates/character/character-card-template.md
@@ -825,7 +847,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: b95e7f7a7a4d25bbadf5f9fc377441a60d2f31c6b00ee8ebece8e30f389f0f7c
+          hash: 139245a241a9d5d84ed1a1b8b49650a5ac1c8b2764f42c43865c47d40fe2b502
           oldHashes:
             - df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
             - 17a1c3b028ca2355aa9e36b623e3005c24146f1e76033b59ecaf25514d0367dd
@@ -845,10 +867,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-20T16:01:05.677Z"
+          updatedAt: "2026-12-21T15:17:09.006Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: 5165b784ba94b5312e01117753505b01c262061c0d52c74ca50dea9968dc6614
+          hash: a34b3297fb77e2999908d2876d36dccdf2302350de94808486116fd9205143ef
           oldHashes:
             - fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
             - f740088a22aad11eef4ae646014a74fc05b7c6c16ffa347a640edcd96a1aeb5b
@@ -868,4 +890,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-20T16:01:05.677Z"
+          updatedAt: "2026-12-21T15:17:09.006Z"
