@@ -97,14 +97,14 @@ src:
               updatedAt: "2026-12-17T09:32:44.513Z"
             guidance-act-plot-reviewer-prompt.md:
               configPath: en/prompt-templates/act/guidance-act-plot-reviewer-prompt.md
-              hash: 54dd4b571f329e98788eb44781abb6c4d8b50b5a5d5893406c60d9687754f685
+              hash: cfafe6b95ea092f22798ffd9532b617f4681127ecaecd3f5f5e362923151a92e
               oldHashes: []
-              updatedAt: "2026-12-21T15:17:09.006Z"
+              updatedAt: "2026-12-21T15:39:47.354Z"
             phase-event-act-plot-reviewer-prompt.md:
               configPath: en/prompt-templates/act/phase-event-act-plot-reviewer-prompt.md
-              hash: 0986ac3c195c084fe04630e6b1f6ce5aa1da27eec9449e818019281405d8d17a
+              hash: d0996d829ea0a6d95ca12dcce700563a41d236bfcae1c19278fe7846a500502a
               oldHashes: []
-              updatedAt: "2026-12-21T15:17:09.006Z"
+              updatedAt: "2026-12-21T15:39:47.354Z"
           character:
             character-card-template.md:
               configPath: en/prompt-templates/character/character-card-template.md
@@ -518,14 +518,14 @@ src:
               updatedAt: "2026-12-17T09:32:44.513Z"
             guidance-act-plot-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/act/guidance-act-plot-reviewer-prompt.md
-              hash: 241226d7ccdbd07c0844b8a8cc55c468c076f5fdffb93ccd577a0a3a91781113
+              hash: b21083d1c8d3e53f9dc0f8683ae402938ad05eb35f0c954f681db6a65cb50f83
               oldHashes: []
-              updatedAt: "2026-12-21T15:17:09.006Z"
+              updatedAt: "2026-12-21T15:39:47.354Z"
             phase-event-act-plot-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/act/phase-event-act-plot-reviewer-prompt.md
-              hash: 87934572b5f5af1a6fee7798f72adc687017b93f6e29568bba909d64dcaf8848
+              hash: bd4978492c55db5674d56eb1aa46d7d741298623d1809d5eaa4763ea6b32a6fc
               oldHashes: []
-              updatedAt: "2026-12-21T15:17:09.006Z"
+              updatedAt: "2026-12-21T15:39:47.354Z"
           character:
             character-card-template.md:
               configPath: zh-Hant-HK/prompt-templates/character/character-card-template.md

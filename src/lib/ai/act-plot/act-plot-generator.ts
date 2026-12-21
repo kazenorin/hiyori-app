@@ -36,13 +36,16 @@ import {
 import { getLatestProfilesByActLine } from '#lib/db/character-profiles.ts';
 import { ACT_PLOT_SECTION, formatCharacterProfilesSection } from '#lib/definitions/pipeline-sections.ts';
 import {
+	acceptAsIsLabel,
 	actPlotResumeNote,
 	actPlotTailoredExperience,
 	getLocalizedActPhase,
 	phaseBudgetsHeader,
+	recommendationLabel,
+	totalViolationsLabel,
 } from '#lib/definitions/pipeline-prompts.ts';
 import { reviewerAcceptsAsIs } from '#lib/ai/reviewer-output-parser.ts';
-import { targetWordCountPerSceneHeader } from '#lib/definitions/common-headers.ts';
+import { summaryHeader, targetWordCountPerSceneHeader } from '#lib/definitions/common-headers.ts';
 import { ERR_EMPTY_ACT_PLOT_WRITER, ERR_NO_MAIN_PROVIDER } from '#lib/definitions/error-messages.ts';
 import { actWithNumberLabel } from '#lib/definitions/common-labels.ts';
 import { formatRequirementsBlockFromLines } from '#lib/definitions/requirements.ts';
@@ -64,6 +67,15 @@ export function resolveActPlotTemplatePlaceholders(template: string): string {
 		.replaceAll('{{climaxPhaseLabel}}', getLocalizedActPhase('climax'))
 		.replaceAll('{{fallingActionPhaseLabel}}', getLocalizedActPhase('falling-action'))
 		.replaceAll('{{resolutionPhaseLabel}}', getLocalizedActPhase('resolution'));
+}
+
+/** Fill the localized placeholders in the Act Plot reviewer prompt so none can reach the prompt unresolved. */
+export function resolveActPlotReviewerPromptPlaceholders(prompt: string): string {
+	return prompt
+		.replaceAll('{{summary}}', summaryHeader())
+		.replaceAll('{{totalViolations}}', totalViolationsLabel())
+		.replaceAll('{{recommendation}}', recommendationLabel())
+		.replaceAll('{{acceptAsIs}}', acceptAsIsLabel());
 }
 
 export type ActPlotPhase = 'summarizing' | 'writing' | 'reviewing' | 'editing';
@@ -330,7 +342,7 @@ export async function generateActPlot(params: GenerateActPlotParams): Promise<st
 		actPlotGenerationPromptLoader.loadByStory(storyId, storyName).then((p) => p.replace('{{actNumber}}', actNumber.toString())),
 		actPlotSystemPromptLoader.loadByStory(storyId, storyName),
 		generalInstructionsLoader.loadByStory(storyId, storyName),
-		actPlotReviewerPromptLoader.loadByStory(storyId, storyName),
+		actPlotReviewerPromptLoader.loadByStory(storyId, storyName).then(resolveActPlotReviewerPromptPlaceholders),
 		actPlotEditorPromptLoader.loadByStory(storyId, storyName),
 		loadInterviewTranscript(actLineId),
 		getLatestActSummary(actLineId),

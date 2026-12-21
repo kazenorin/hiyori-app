@@ -39,11 +39,11 @@ Produce your review using the following template:
 
 [Repeat for each violation found]
 
-## Summary
+## {{summary}}
 
-- Total violations: [count]
+- {{totalViolations}}: [count]
 - Severity: [low/medium/high]
-- Recommendation: [accept as-is / minor edits needed / major revision needed]
+- {{recommendation}}: [{{acceptAsIs}} / minor edits needed / major revision needed]
 ```
 
 If no violations are found, output:
@@ -55,9 +55,9 @@ If no violations are found, output:
 
 None.
 
-## Summary
+## {{summary}}
 
-- Total violations: 0
+- {{totalViolations}}: 0
 - Severity: none
-- Recommendation: accept as-is
+- {{recommendation}}: {{acceptAsIs}}
 ```

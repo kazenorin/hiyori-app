@@ -75,19 +75,32 @@ vi.mock('#lib/ai/act-plot/tools.ts', () => ({
 }));
 
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
-import { actPlotTailoredExperience } from '#lib/definitions/pipeline-prompts.ts';
-import { resolveActPlotTemplatePlaceholders, generateActPlot, type ActPlotPhase } from '#lib/ai/act-plot/act-plot-generator.ts';
+import {
+	acceptAsIsLabel,
+	actPlotTailoredExperience,
+	recommendationLabel,
+	totalViolationsLabel,
+} from '#lib/definitions/pipeline-prompts.ts';
+import { summaryHeader } from '#lib/definitions/common-headers.ts';
+import {
+	resolveActPlotReviewerPromptPlaceholders,
+	resolveActPlotTemplatePlaceholders,
+	generateActPlot,
+	type ActPlotPhase,
+} from '#lib/ai/act-plot/act-plot-generator.ts';
 import { reviewerAcceptsAsIs } from '#lib/ai/reviewer-output-parser.ts';
 import { loadManifest } from '#lib/fs/config-manifest.ts';
 import type { PlotMode } from '#lib/ai/narrative-types.ts';
+
+const REVIEWER_PROMPT_PLACEHOLDERS = '{{summary}} {{totalViolations}} {{recommendation}} {{acceptAsIs}}';
 
 const ACT_PROMPT_MARKERS = {
 	guidanceTemplate: 'GUIDANCE_TEMPLATE {{phaseBudgetsHeader}}',
 	phaseEventTemplate: 'PHASE_EVENT_TEMPLATE {{phaseBudgetsHeader}}',
 	guidanceGeneration: 'GUIDANCE_GEN_PROMPT act={{actNumber}}',
 	phaseEventGeneration: 'PHASE_EVENT_GEN_PROMPT act={{actNumber}}',
-	guidanceReviewer: 'GUIDANCE_REVIEWER_PROMPT',
-	phaseEventReviewer: 'PHASE_EVENT_REVIEWER_PROMPT',
+	guidanceReviewer: `GUIDANCE_REVIEWER_PROMPT ${REVIEWER_PROMPT_PLACEHOLDERS}`,
+	phaseEventReviewer: `PHASE_EVENT_REVIEWER_PROMPT ${REVIEWER_PROMPT_PLACEHOLDERS}`,
 	system: 'SYSTEM general={{generalInstructions}} tailored={{tailoredExperience}}',
 	generalInstructions: 'GENERAL_INSTRUCTIONS',
 	editor: 'EDITOR_PROMPT',
@@ -115,6 +128,15 @@ interface GenerateTextCall {
 
 function callText(call: GenerateTextCall): string {
 	return call.messages.map((m) => (typeof m.content === 'string' ? m.content : '')).join('\n');
+}
+
+function expectResolvedReviewerPrompt(call: GenerateTextCall): void {
+	const text = callText(call);
+	expect(text).not.toMatch(/\{\{[^}]+\}\}/);
+	expect(text).toContain(summaryHeader());
+	expect(text).toContain(totalViolationsLabel());
+	expect(text).toContain(recommendationLabel());
+	expect(text).toContain(acceptAsIsLabel());
 }
 
 function makeActLine(plotMode: PlotMode) {
@@ -234,8 +256,9 @@ describe('generateActPlot mode separation (runtime wiring)', () => {
 
 		expect(callText(writerCall!)).toContain('PHASE_EVENT_GEN_PROMPT act=1');
 		expect(callText(writerCall!)).not.toContain(ACT_PROMPT_MARKERS.guidanceGeneration.replace('{{actNumber}}', '1'));
-		expect(callText(reviewerCall!)).toContain(ACT_PROMPT_MARKERS.phaseEventReviewer);
-		expect(callText(reviewerCall!)).not.toContain(ACT_PROMPT_MARKERS.guidanceReviewer);
+		expect(callText(reviewerCall!)).toContain(resolveActPlotReviewerPromptPlaceholders(ACT_PROMPT_MARKERS.phaseEventReviewer));
+		expect(callText(reviewerCall!)).not.toContain('GUIDANCE_REVIEWER_PROMPT');
+		expectResolvedReviewerPrompt(reviewerCall!);
 		expect(callText(editorCall!)).toContain(ACT_PROMPT_MARKERS.editor);
 	});
 
@@ -272,8 +295,9 @@ describe('generateActPlot mode separation (runtime wiring)', () => {
 
 		expect(callText(writerCall!)).toContain('GUIDANCE_GEN_PROMPT act=1');
 		expect(callText(writerCall!)).not.toContain(ACT_PROMPT_MARKERS.phaseEventGeneration.replace('{{actNumber}}', '1'));
-		expect(callText(reviewerCall!)).toContain(ACT_PROMPT_MARKERS.guidanceReviewer);
-		expect(callText(reviewerCall!)).not.toContain(ACT_PROMPT_MARKERS.phaseEventReviewer);
+		expect(callText(reviewerCall!)).toContain(resolveActPlotReviewerPromptPlaceholders(ACT_PROMPT_MARKERS.guidanceReviewer));
+		expect(callText(reviewerCall!)).not.toContain('PHASE_EVENT_REVIEWER_PROMPT');
+		expectResolvedReviewerPrompt(reviewerCall!);
 		expect(callText(editorCall!)).toContain(ACT_PROMPT_MARKERS.editor);
 	});
 
@@ -361,7 +385,7 @@ const LOCALE_CONTRACTS: Record<Locale, LocaleContract> = {
 		leakPattern: /主要事件|高潮事件/,
 		phaseEventSections: ['故事結構', '階段預算', '章節階段', '故事前置', '可能的結局', '敘事風格', '呈現備註'],
 		optionalPhaseBudgetsPhrase: '若未包含此區段',
-		acceptMarker: '照原樣接受',
+		acceptMarker: '不需修改',
 		guidanceMajorEvents: '主要事件',
 		guidanceReviewerForbidden: '階段預算',
 		phaseEventTailoredTerms: ['章節階段', '故事前置', '故事結構', '可能的結局', '敘事風格'],
@@ -399,18 +423,33 @@ describe.each(LOCALES)('Act Plot prompt, locale-string, and manifest contracts (
 	});
 
 	it('phase-event reviewer covers every phase-event template section and preserves accept-as-is examples', () => {
-		const reviewer = actPrompt(locale, 'phase-event-act-plot-reviewer-prompt');
+		const reviewer = resolveActPlotReviewerPromptPlaceholders(actPrompt(locale, 'phase-event-act-plot-reviewer-prompt'));
 		for (const section of contract.phaseEventSections) {
 			expect(reviewer, section).toContain(section);
 		}
 		expect(reviewer).not.toContain(contract.optionalPhaseBudgetsPhrase);
 		expect(reviewer).toContain(contract.acceptMarker);
 
-		// The en marker matches the locale's acceptAsIs label; zh-Hant-HK currently says
-		// 照原樣接受 while pipeline.labels.acceptAsIs is 不需修改 (reported separately).
-		if (locale === 'en') {
-			const example = noViolationsExample(reviewer, contract.noViolationsMarker);
-			expect(reviewerAcceptsAsIs(example)).toBe(true);
+		const example = noViolationsExample(reviewer, contract.noViolationsMarker);
+		expect(reviewerAcceptsAsIs(example)).toBe(true);
+	});
+
+	it('resolves both reviewer prompts and accepts their no-violations examples in every locale', () => {
+		const reviewerPrompts = {
+			phaseEvent: resolveActPlotReviewerPromptPlaceholders(actPrompt(locale, 'phase-event-act-plot-reviewer-prompt')),
+			guidance: resolveActPlotReviewerPromptPlaceholders(actPrompt(locale, 'guidance-act-plot-reviewer-prompt')),
+		};
+		const label = acceptAsIsLabel();
+		expect(label).toBe(contract.acceptMarker);
+
+		for (const [name, text] of Object.entries(reviewerPrompts)) {
+			expect(text, `${name}: unresolved placeholder`).not.toMatch(/\{\{[^}]+\}\}/);
+			expect(text, name).toContain(label);
+			if (locale === 'zh-Hant-HK') {
+				expect(text, name).not.toContain('照原樣接受');
+			}
+			const example = noViolationsExample(text, contract.noViolationsMarker);
+			expect(reviewerAcceptsAsIs(example), `${name} no-violations example`).toBe(true);
 		}
 	});
 
@@ -424,7 +463,7 @@ describe.each(LOCALES)('Act Plot prompt, locale-string, and manifest contracts (
 		expect(tailored).toContain(contract.guidanceMajorEvents);
 
 		expect(reviewer).not.toContain(contract.guidanceReviewerForbidden);
-		expect(reviewer).toContain(contract.acceptMarker);
+		expect(resolveActPlotReviewerPromptPlaceholders(reviewer)).toContain(contract.acceptMarker);
 	});
 
 	it('phaseEvent tailored experience names the phase-event template sections and resolves per plot mode', () => {
