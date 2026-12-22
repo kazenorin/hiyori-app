@@ -73,10 +73,23 @@ const WRITER_PROMPT_FILES = import.meta.glob('../fs/*/prompts/writer/*.md', {
 	import: 'default',
 }) as Record<string, string>;
 
+const GENERAL_INSTRUCTIONS_FILES = import.meta.glob('../fs/*/prompts/general-instructions.md', {
+	eager: true,
+	query: '?raw',
+	import: 'default',
+}) as Record<string, string>;
+
 function promptFile(locale: Locale, name: string): string {
 	const key = `../fs/${locale}/prompts/writer/${name}.md`;
 	const text = WRITER_PROMPT_FILES[key];
 	if (text === undefined) throw new Error(`bundled writer prompt not found: ${key}`);
+	return text;
+}
+
+function generalInstructions(locale: Locale): string {
+	const key = `../fs/${locale}/prompts/general-instructions.md`;
+	const text = GENERAL_INSTRUCTIONS_FILES[key];
+	if (text === undefined) throw new Error(`bundled general instructions not found: ${key}`);
 	return text;
 }
 
@@ -260,6 +273,91 @@ describe('writer prompt assembly', () => {
 			expect(zhLevels, key).toEqual(enLevels);
 		}
 	});
+
+	/**
+	 * General instructions broaden character consistency beyond NPCs while allowing organic
+	 * growth; writer-role is the single authoritative home for Writer character fidelity,
+	 * voice-as-cadence guidance, anti-caricature, protagonist precedence, and `character-details`
+	 * lookup. Extraction prompts keep `Grounding check` purely factual, with only the phase-event
+	 * loop-breaking bullet carrying a local in-character guard.
+	 */
+	it.each(LOCALES)(
+		'%s: general instructions and writer prompts enforce character fidelity while allowing organic growth',
+		async (locale) => {
+			const general = generalInstructions(locale);
+			const prompts = writerPrompts(locale);
+			const role = prompts.writerRole;
+
+			const generalLabel = locale === 'en' ? 'Character Consistency:' : '角色一致性:';
+			const npcOnlyLabel = locale === 'en' ? 'Reactive NPCs' : '反應性 NPC';
+			const generalChecks =
+				locale === 'en'
+					? ['personality', 'voice', 'goals', 'relationships', 'develop characters organically']
+					: ['性格', '語氣', '目標', '關係', '自然成長與轉變'];
+			expect(general).toContain(generalLabel);
+			expect(general).not.toContain(npcOnlyLabel);
+			for (const snippet of generalChecks) {
+				expect(general, `general instructions: ${snippet}`).toContain(snippet);
+			}
+
+			const roleChecks =
+				locale === 'en'
+					? [
+							'`character-details`',
+							'`Other Characters`',
+							'**Character Fidelity:**',
+							'`## Character Profiles`',
+							'`Logline`',
+							'`Traits`',
+							'`Voice`',
+							'`Goal`',
+							'`Relationships`',
+							'`State`',
+							'rather than a line to repeat',
+							'caricature',
+							'compliant plot devices',
+							'`### Player Response`',
+							'starting point, not a rigid cage',
+						]
+					: [
+							'`character-details`',
+							'`其他角色`',
+							'**角色一致性:**',
+							'`## 角色檔案`',
+							'`概述`',
+							'`特質`',
+							'`語氣`',
+							'`目標`',
+							'`關係`',
+							'`狀態`',
+							'而非照搬重複的台詞',
+							'臉譜化刻板印象',
+							'順從的劇情工具',
+							'`### 玩家回應`',
+							'起點而非僵硬牢籠',
+						];
+			for (const snippet of roleChecks) {
+				expect(role, `writer role: ${snippet}`).toContain(snippet);
+			}
+
+			const roleHeading = locale === 'en' ? '**Character Fidelity:**' : '**角色一致性:**';
+			for (const plotMode of ['guidance', 'phaseEvent'] as const) {
+				const tail = await renderTail({ locale, plotMode });
+				expect(countOccurrences(tail, roleHeading), plotMode).toBe(1);
+				expect(tail, plotMode).toContain('`character-details`');
+			}
+			const epilogueTail = await renderTail({ locale, plotMode: 'guidance', epilogueEndingType: 'good' });
+			expect(countOccurrences(epilogueTail, roleHeading), 'epilogue').toBe(1);
+
+			const loopGuard = locale === 'en' ? 'Keep steering beats in character:' : '推進節拍時務必保持角色性格一致';
+			expect(prompts.phaseEventWriterExtractionPrompt).toContain(loopGuard);
+
+			const loglineToken = locale === 'en' ? '`Logline`' : '`概述`';
+			for (const key of ['guidanceWriterExtractionPrompt', 'phaseEventWriterExtractionPrompt', 'epilogueWriterExtractionPrompt'] as const) {
+				expect(prompts[key], `${key} grounding check stays factual`).not.toContain(loglineToken);
+			}
+		}
+	);
 
 	it.each(LOCALES)('%s: renders a writer tail with every placeholder resolved', async (locale) => {
 		for (const plotMode of ['guidance', 'phaseEvent'] as const) {

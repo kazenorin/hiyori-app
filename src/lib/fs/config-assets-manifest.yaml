@@ -156,10 +156,11 @@ src:
               updatedAt: "2026-12-20T16:01:05.677Z"
           general-instructions.md:
             configPath: en/prompt-templates/general-instructions.md
-            hash: 1737fc28a400844b926494f96437230545809e42229bfe0ce70fc324fb6116cd
+            hash: 0b61703b9f2068830dc1ea08aaf6648c8a11939fc826021c36a8217eead1fd06
             oldHashes:
+              - 1737fc28a400844b926494f96437230545809e42229bfe0ce70fc324fb6116cd
               - acb1359fc7763f73e6fcc4b5c281a406c0f499a35485ef79cae2f50ef8a30399
-            updatedAt: "2026-07-18T08:56:38.701Z"
+            updatedAt: "2026-12-22T09:31:23.424Z"
           memories:
             memory-extraction-prompt.md:
               configPath: en/prompt-templates/memories/memory-extraction-prompt.md
@@ -176,16 +177,17 @@ src:
           plot-planner:
             guidance-plot-planner-prompt.md:
               configPath: en/prompt-templates/plot-planner/guidance-plot-planner-prompt.md
-              hash: 94b8a2ca4a13d1263375b98df41d08a5236376f0ce31a808746f430255353b4d
+              hash: 1e4dcb7d41ec763561a66636af66dd84107b4c5990d22aa72ce206b95286857e
               oldHashes:
+                - 94b8a2ca4a13d1263375b98df41d08a5236376f0ce31a808746f430255353b4d
                 - 81bdd65ae5ea0a5da16b4d75f307e8f9aa7bb52aa1cb9f206a03ace4a8fa12dd
                 - 85ef618a704c550d7d6b464e105c7d00f4390b48fba3c881ef2e6f0bde37df43
                 - c82a02d0cd840583df365643decc7d10e202aebca2008b1b112f10f0b3cac98e
                 - c3954072a5ca8a5d41400f3cd6a50de3d41895923eddfb145acae8fe434f5d34
-              updatedAt: "2026-09-19T13:08:25.273Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
             phase-event-plot-planner-prompt.md:
               configPath: en/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: 6c1d1cfe5a7eade17ac986253f4c8d458173fe99add7412220f4268b741b0e72
+              hash: 864e9eff464d2b2df842f23f538e15b6df50d91051b1a8bc86a0b5a84d4a3c14
               oldHashes:
                 - f812f82f1288cced754cb7817395fc18275dba87e4ef837386d68733d314d665
                 - 58af30391bf18481d8026fdf85f1dde28da750067eb2128b482d5b017bdcc7f9
@@ -193,26 +195,26 @@ src:
                 - 9921424820de899992588aafb580c6a30a5b62899aab4fec0122c2bf8e258f70
                 - 419b985708c8bdf4b1a1d3423e9c048d2b2154d8abf269364a58b5aa705e3a5f
                 - eba123a0e017f11c0c00b83c5e76ec0ff4ac4a89e30d830558bd3ca39e611508
-              updatedAt: "2026-12-20T16:26:52.795Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/quick-reviewer-prompt.md
-              hash: a6c817b1d77f787ade0b5411e6c13df3f60287d80262a99740d8ef5e24cbfacd
+              hash: 7effb292b85ef38acbcb5edfb3dd24edd48c0e870c7bffe665494cf50668397f
               oldHashes:
                 - 87ebb1040b2f9108fcabdaa16c27ba43221c295c6ba4920abbe0f94a3f75d249
                 - 959134dc87845fe99dc8fd743ee4cc6c29269c8222e8bbd35130d4fd0ec57a28
                 - a9f8b582ee119af1aa8a6b72f14edf3d77018c8973c60fcc482d15b55e021dc8
                 - 3ae98b23baa0a9782dc594c628e57ff308906510cb154b73b4361746b759b624
-              updatedAt: "2026-12-20T13:32:25.246Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
             reviewer-prompt.md:
               configPath: en/prompt-templates/reviewer/reviewer-prompt.md
-              hash: 87b520ff8e9d73b60428144c241c1700a2ab6a49bc8243c09101bebd014a8127
+              hash: 20cc567012eae03f5b6efba9f4cf27b4972da464c79fab830f7cc648e9703686
               oldHashes:
                 - 74308e356b690312dc33039d87f2e1be794dc5f2f42bc49c1886328e646260c1
                 - 0c66181a77e6abd897e53cf81d3c3a13e817368a450d8d2356c02e09a680b75a
                 - 64d49ded961ccacfbce41a49381e38679fa14ac50337d7435fbd0a1a28a1b3e6
                 - a3819a85ca0d64d9fef7a0c07e71e306fe34c69c28e918234ee5a9d653d8c0ad
-              updatedAt: "2026-12-20T13:32:25.246Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
           summarizer:
             character-profile-compressor.md:
               configPath: en/prompt-templates/summarizer/character-profile-compressor.md
@@ -312,13 +314,13 @@ src:
               updatedAt: "2026-12-20T01:40:27.992Z"
             phase-event-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/phase-event-writer-extraction-prompt.md
-              hash: 907218e0c1189fbc5b921718b34c278bd626875d29f750fedce62d3710ffb2fd
+              hash: 695a57a9c6f137f7ebd3e726316f548d1da11bd17c5a8aa923c3785b49c6b4dc
               oldHashes:
                 - b7b72727d1c2b2f07e148ee40cc1106831d138e6a8e116ff43520e8738308962
                 - b2d70e85f9ad45456de127214a546060d259671048fb8057ec0c3c41e543ec7c
                 - d51bbe7118a367180b54a117faa0dc56fac7f7302801e008792226ecfbbd58c7
                 - 8e1c308cb8d49da36ea6aa1e5dc6720d63392cce9d32b0b2b9ed316e27a85871
-              updatedAt: "2026-12-20T16:01:05.677Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
             epilogue-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/epilogue-writer-extraction-prompt.md
               hash: a46df3b9cc5bac4bad858cfb7e04eef4ee3b5aafa226c7dfca27d35465400f65
@@ -326,10 +328,10 @@ src:
               updatedAt: "2026-09-20T13:50:09.732Z"
             writer-role.md:
               configPath: en/prompt-templates/writer/writer-role.md
-              hash: 6c4454433421ca544cbd643884e7dddc0c06d52e6e3fe85582663f7bba791810
+              hash: 1a80b5af7ff6b91f46e17929a0c3e6389a6096e29c0b1734572f16e6032555ab
               oldHashes:
                 - cdfca430d88c86343956ddf89b8f5c6f440a5286fffde32b3524c925a756e6e8
-              updatedAt: "2026-12-20T13:32:25.246Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
           main-chat-system-prompt.md:
             configPath: en/prompt-templates/main-chat-system-prompt.md
             hash: 1eb3f4b25341c4a75ecf9c4ccd6613bd75a1cca91da650eee14e133a457351c9
@@ -577,10 +579,11 @@ src:
               updatedAt: "2026-12-20T16:01:05.677Z"
           general-instructions.md:
             configPath: zh-Hant-HK/prompt-templates/general-instructions.md
-            hash: cf6af787e5d80f992a401b19e5b4eb5f5a5ee51136a782c9d462ad378ddd5fcf
+            hash: b12081eba47c0bcd00f1553190dc8058272ecad650c6d1d0a4aa17d4eea59259
             oldHashes:
+              - cf6af787e5d80f992a401b19e5b4eb5f5a5ee51136a782c9d462ad378ddd5fcf
               - d8c70e92990ffb7fedda3e2206799dc475a6d428e41e70bc6c595f3d01267ea5
-            updatedAt: "2026-07-18T08:56:38.701Z"
+            updatedAt: "2026-12-22T09:31:23.424Z"
           memories:
             memory-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/memories/memory-extraction-prompt.md
@@ -599,16 +602,17 @@ src:
           plot-planner:
             guidance-plot-planner-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/plot-planner/guidance-plot-planner-prompt.md
-              hash: 00fa89059393982cb8feb040568315e5f90cf995cfbb4ae11e15f235de9f76c7
+              hash: d1cbf62c519a86082db6b1d7091e251fe15fc6c0630ce945e09b15ee2a58f690
               oldHashes:
+                - 00fa89059393982cb8feb040568315e5f90cf995cfbb4ae11e15f235de9f76c7
                 - 17ecb8b265338673e5fa2c52caf4204638af0096514ff6f8795bdc1d574f9bc7
                 - 83330aaad75bbd8ae6c2897e69b4cb0db1cef2c3bfb46e40b67c48b8b9a1da8a
                 - 57c139c09cfb0ff1f33c284392a8961665af1576b3f2b9cd1a22edf711765cb8
                 - f5b7de82287cfc028b6640cfe2064d27db1e3bc77d3ce4dabf8593b1c0410f22
-              updatedAt: "2026-09-19T13:33:52.518Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
             phase-event-plot-planner-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/plot-planner/phase-event-plot-planner-prompt.md
-              hash: 232ce4827ebe280aa6192e72060db8aa8820e20dff39e8cf94203bff81f6adad
+              hash: 90b0cd4fd0d792f4234cd63d53f604f788dc03906a306bc89bb0693db3695783
               oldHashes:
                 - 1b1181c004384abfabc321da10b44d66c1699788c2f8e83609391db5f245c603
                 - f1ab0a16270acea27b8a35dc16a69e6c7cc8fa8579c589e20822b4c30bdebb94
@@ -616,26 +620,26 @@ src:
                 - 705e1e2e39be910df7fc22e3a16d866b444d26d9de7eab1941787a1ff771b727
                 - 85a5908a81f1f55b94501878ad45851ce51d8069b636f661c275977a7857b207
                 - c1415926c1645bfedc4d80bae7615c61f911861b20a576701756d5546d3d6516
-              updatedAt: "2026-12-20T16:26:52.795Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
           reviewer:
             quick-reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/quick-reviewer-prompt.md
-              hash: d4e933a39a4f331be750401ead30629d08f9847dba7c3ff3b2f7a204a6930422
+              hash: e632512bbf5e2ca0c2dc1b997893b747e54e56aa9be041d591f7983d362d4d1a
               oldHashes:
                 - 89bcc85adc101984ca4455bba67ebb96b91ab2d5aa639a77843ef90187c05ef9
                 - 84bcad3fc80e92c15c26a5df52b470518c3edd5eac902711f048bdc4a641a24e
                 - 45ef2f646892c5a058f06d65ab5e430e683af551426ae20abbb5af95534c643d
                 - fccfa0ca62909d8e337acf0afd832c1f69deeab9e5a641d6ec97cfbf8c5c1e9b
-              updatedAt: "2026-12-20T13:32:25.246Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
             reviewer-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/reviewer/reviewer-prompt.md
-              hash: c68f7476b6c31dfc2c81146db14330eb6be5f98e0048f31b15c9af2f60840159
+              hash: b5b0c28b2d67a8cf48e87bfbf6dc89a0fe411013f90be1a20fbfdad4d5733bc1
               oldHashes:
                 - 542967ef88f2557b6f993b79843096c5a930a39d15582a6326074682c19ccec5
                 - aece52361445ae90302efbeac93836a577b776133a9aa8fe065ffdca5fc426db
                 - 69264f2c4b9b056461fba4a73ae488d2a3a580bc21dc0b875674ae361f85378d
                 - 20cb84a655a48096bdfe3fc4f72a05107ebca9baf8f83e527fbc0fb8cd6f84e6
-              updatedAt: "2026-12-20T13:32:25.246Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
           summarizer:
             character-profile-compressor.md:
               configPath: zh-Hant-HK/prompt-templates/summarizer/character-profile-compressor.md
@@ -736,13 +740,13 @@ src:
               updatedAt: "2026-12-20T01:40:27.992Z"
             phase-event-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/phase-event-writer-extraction-prompt.md
-              hash: f639a4c5af7bcc6b8736cec3d832f0d611890a8cff275cdf430665fc46370b83
+              hash: 418aeddaa36d315674123c64edcf41520c20f5c35ab06572ef05ffe5b8a0e5b1
               oldHashes:
                 - 2720e45b2ece310f2033ad95341dcc67f35a5f2bf1eb0a7b347227987cbc0052
                 - 5796e3021598a5229e5f303de633629433c675e08a518293c8f8587d268c0aba
                 - e4936d2212d62621967aa3382769d2f8c35362a9198eb0926caa33fd9897a60a
                 - 5f744f34fe1ccf41fe1b55dec77717369b0baf6d6fc81b09faf9eeb6c5407671
-              updatedAt: "2026-12-20T16:01:05.677Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
             epilogue-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/epilogue-writer-extraction-prompt.md
               hash: d5d5cd2ab8cfb7a0b091f14369f5138a3241b3e5512e871c12783d5ea1359234
@@ -750,10 +754,10 @@ src:
               updatedAt: "2026-09-20T13:50:09.732Z"
             writer-role.md:
               configPath: zh-Hant-HK/prompt-templates/writer/writer-role.md
-              hash: 3315506ccd323232d6e8984ce19565d2da86106aedca48ba6f5fa8d0d62b35d9
+              hash: dc30e8720f83eb0753eca138fcfa93919d75b2c4073dd0d3322fb4311ebfad0f
               oldHashes:
                 - bed6cdde107b6f0c308cbbb8d0b3888ef80aace78711b6e3df16769b1f7dac6b
-              updatedAt: "2026-12-20T13:32:25.246Z"
+              updatedAt: "2026-12-22T09:31:23.424Z"
           main-chat-system-prompt.md:
             configPath: zh-Hant-HK/prompt-templates/main-chat-system-prompt.md
             hash: dc944528d001687db127efb26fe64f7fecd73e14b8e09179a4e4a28587c90223

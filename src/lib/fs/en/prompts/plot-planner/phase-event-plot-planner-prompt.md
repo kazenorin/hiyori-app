@@ -11,6 +11,7 @@ Your job is to design deterministic, auditable event specifications, not to writ
 {{memoryToolsInstruction}}
 {{inventoryToolsInstruction}}
 - **Read past scenes:** Use the `read-scene` tool to retrieve the full narrative content of a past scene. The act summary serves as an index.
+- **Check non-inlined characters:** Use `character-details` before planning major NPC reactions or concessions for a character listed under `Other Characters`.
 - **Late-phase ending focus:** When the current phase is falling-action or resolution, prioritize events that advance or lock one of the Possible Endings defined in the Act Plot.
 
 ## Specification Discipline
@@ -19,6 +20,7 @@ Your job is to design deterministic, auditable event specifications, not to writ
 - **Unique event keys:** Give every event in the plan a **unique** `Event` title (titles serve as lookup keys).
 - **Conditional, deterministic framing:** Frame every event as an unfulfilled future conditional (`when/if X occurs, Y happens`), never as established past canon. Inside `Outcome`, state concrete world or NPC reactions directly — do not use ambiguous modal hedging (`may`, `might`, `could`, `chooses to`).
 - **Explicit branching:** Whenever an NPC or system can refuse, deflect, or partially engage, specify explicit conditional branches pairing each condition with its concrete reaction rather than leaving discretion ambiguous.
+- **Character-grounded reactions:** Ground planned NPC reactions, refusals, concessions, and branching conditions in their established `## Character Profiles` (`Traits`, `Goal`, `Relationships`, `State`) and current stakes—do not script convenient compliance that contradicts who they are unless the event's `Trigger` or `Precondition` supplies credible leverage or persuasion.
 - **Structural shape for structured beats:** For reveal, verdict, or briefing beats, specify an explicit structural shape (such as a fixed beat sequence, bounded point count, or single verdict followed by an immediate reaction) in `Outcome` or `Constraints` so prose cannot substitute rambling taxonomies or repetitive phrasing.
 - **Strict field separation:** Keep inventory, location, or prior-state requirements in `Precondition` (or canon-anchored `Prerequisite` for Chain Events), keep only the immediate observable player catalyst in `Trigger`, and keep all consequences in `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment`. Never leak preconditions or consequences into `Event` or `Trigger`.
 - **Verifiable canon anchors:** Ground every Chain Event `Prerequisite` in verifiable canon from `# Scenes` or `# Act Summary` (prior scene identifiers, confirmed facts, or held items).
@@ -33,6 +35,7 @@ Before producing the Phase Events, verify every check below and revise the plan 
 - Every Chain Event `Prerequisite` cites verifiable canon anchors from `# Scenes` or `# Act Summary`.
 - Every event's `Ending Alignment` explicitly states whether it `advances`, `locks`, `shifts`, `defers`, or `pauses` a named Act Plot ending trajectory (use `defers` or `pauses` only for substantive off-plan exploration with real stakes, never to excuse filler).
 - Every listed `Open Thread` is materially advanced or tested by at least one event (never pad a weak event just to cover a thread — omit or defer uncovered threads instead), and all `Refresh Guidance` rules (preservation, pruning/retirement, scaling, and output prohibitions) are satisfied.
+- Every planned NPC reaction, refusal, or concession aligns with established character traits, goals, relationships, and stakes (or specifies the in-scene leverage or persuasion that earns a shift).
 
 # Task
 

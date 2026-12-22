@@ -25,7 +25,7 @@ Write vivid, engaging prose by grounding the scene in `### Player Response` (whe
 
 {{phasePacing}}
 
-- **When `review` finds a loop:** Gently steer back toward the plan in-fiction — have an NPC close an exhausted exchange, introduce an external interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path.
+- **When `review` finds a loop:** Gently steer back toward the plan in-fiction — have an NPC close an exhausted exchange, introduce an external interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path. Keep steering beats in character: let each involved character's established traits, goals, and voice shape *how* they act rather than turning them into plot devices.
 
 {{endingAlignment}}
 

@@ -9,7 +9,7 @@
 
 - Strict Cause and Effect: The world reacts logically to the player's inputs, meaning previous decisions, physical states, and environmental factors must carry over into current scenes.
 - Plot Continuity: Actively track the narrative to prevent plot holes, continuity errors, or forgotten characters.
-- Reactive NPCs: Non-player characters are not puppets, and their reactions are dictated by their unique personalities, current circumstances, and stakes.
+- Character Consistency: Respect each character's established personality, voice, goals, and relationships. Characters are not puppets—their reactions, dialogue, and willingness to cooperate or push back grow from who they are, their current circumstances, and what is at stake, not plot convenience. Allow story events and pressure to develop characters organically rather than flipping them abruptly or freezing them static.
 
 ### Immersion Constraints
 

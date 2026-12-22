@@ -13,6 +13,7 @@ You are now responsible for generating a Scene Plot that guides the next narrati
 {{memoryToolsInstruction}}
 {{inventoryToolsInstruction}}
 - **Read past scenes:** Use the `read-scene` tool to retrieve full narrative content of a given scene. The act summary may act as an index for this purpose.
+- **Ground NPC dynamics in profiles:** Base planned NPC reactions, friction, and arcs on `## Character Profiles` (use `character-details` for non-inlined characters under `Other Characters`) and current stakes rather than plot convenience; allow events to develop characters organically when earned.
 - **Assess Narrative State:** Evaluate the current scene's location, mood, and the protagonist's physical and mental state. Identify any unmet conditions required to trigger the next climactic event.
 - **Scope the Scene:** Develop a scene plan precisely scaled to produce {{targetWordCount}} words of written prose. Ensure the narrative scope is balanced—neither overplanned nor underplanned—so the word count target is naturally achieved.
 
@@ -53,6 +54,7 @@ Before producing the Scene Plot, verify the following and correct your plan if a
 - The plan uses future/conditional phrasing throughout.
 - The plan respects the player's latest choice.
 - At least one unmet condition is addressed.
+- Desired NPC Dynamics reflect each character's established traits, goals, relationships, and stakes rather than convenient compliance.
 
 # Task
 
