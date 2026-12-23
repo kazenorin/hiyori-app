@@ -38,7 +38,6 @@ import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
 import { scoreEndingAlignment, type EndingAlignmentEntry } from '#lib/ai/ending-alignment-scoring.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { PhaseEventTransition } from '#lib/ai/phase-event-status.ts';
-import type { StreamState } from '#lib/ai/chat-callbacks.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
 import { createNarrativeOverrides, type ActPhase } from '#lib/ai/narrative-types.ts';
 import type { ActPhaseBoundary } from '#lib/db/act-lines.ts';
@@ -46,7 +45,6 @@ import type { ActPhaseBoundary } from '#lib/db/act-lines.ts';
 const executeStreamingPhaseMock = vi.mocked(executeStreamingPhase);
 
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
-type Locale = (typeof LOCALES)[number];
 type PlotMode = 'guidance' | 'phaseEvent';
 
 const PROMPT_FILES = import.meta.glob('../fs/*/prompts/*/*.md', {
