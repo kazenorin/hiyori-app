@@ -261,15 +261,27 @@ export async function handleStartGameAfterInterview(
 
 			if (forkedMessage) {
 				const narrativeVariables = forkedMessage.variables ?? emptyVariables();
-				await regenerateGameDataForForkedMessage(forkedMessage.id, narrativeVariables, {
-					story: refs.story,
-					actLine,
-					actNumber: resolvedActNumber,
-					worldContent: worldContent ?? '',
-					actPlot: actPlotContent,
-					sceneNumber: forkedMessage.sceneNumber ?? 1,
-					editorOutput: forkedMessage.content,
-				});
+				try {
+					await regenerateGameDataForForkedMessage(forkedMessage.id, narrativeVariables, {
+						story: refs.story,
+						actLine,
+						actNumber: resolvedActNumber,
+						worldContent: worldContent ?? '',
+						actPlot: actPlotContent,
+						sceneNumber: forkedMessage.sceneNumber ?? 1,
+						editorOutput: forkedMessage.content,
+					});
+				} catch (err) {
+					await log.error(
+						'story-creation',
+						'Failed to regenerate game data for the forked scene; dropping the cloned game data so it can be retried on load',
+						err
+					);
+					// Drop the cloned game data so the load-time metadata backfill can regenerate it with the full context.
+					await updateMessageFields(forkedMessage.id, {
+						variables: JSON.stringify({ ...narrativeVariables, gameData: null }),
+					});
+				}
 			}
 
 			exitWorldBuilderMode();

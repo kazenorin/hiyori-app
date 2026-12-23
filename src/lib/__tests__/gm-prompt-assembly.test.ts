@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import type { ToolSet } from 'ai';
+
+const inventorySettings = vi.hoisted(() => ({ inventoryAvailable: false }));
 
 vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	isReviewerEnabled: () => true,
@@ -6,7 +9,7 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	isPlotPlannerEnabled: () => true,
 	getReevaluationFrequency: () => 5,
 	isMemoryAvailable: () => false,
-	isInventoryAvailable: () => false,
+	isInventoryAvailable: () => inventorySettings.inventoryAvailable,
 	isPhraseHighlightingEnabled: () => false,
 }));
 
@@ -37,6 +40,7 @@ const LOCALES = ['en', 'zh-Hant-HK'] as const;
 type Locale = (typeof LOCALES)[number];
 
 const ROLE_HEADING: Record<Locale, string> = { en: '# Your Role', 'zh-Hant-HK': '# 你的角色' };
+let lastRequestTools: ToolSet | undefined;
 
 function makeMetadata(): StreamResultMetadata {
 	return { finishReason: 'stop', usage: { inputTokens: 1, outputTokens: 2, totalTokens: 3 }, durationMs: 10, models: new Set(['m']) };
@@ -150,17 +154,24 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent', currentAct
 	};
 }
 
-async function renderGmTail(locale: Locale, plotMode: 'guidance' | 'phaseEvent', currentActPhase: ActPhase | null): Promise<string> {
+async function renderGmTail(
+	locale: Locale,
+	plotMode: 'guidance' | 'phaseEvent',
+	currentActPhase: ActPhase | null,
+	tools?: ToolSet
+): Promise<string> {
 	let rendered: { content: string }[] = [];
+	lastRequestTools = undefined;
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
 		rendered = params.messages as { content: string }[];
+		lastRequestTools = params.tools;
 		return {
 			state: { ...state } as PipelineState,
 			streamState: { content: '', reasoning: null, variables: null },
 			metadata: makeMetadata(),
 		};
 	});
-	await executeGmPhase(makeCtx(locale, plotMode, currentActPhase), { editorOutput: 'Edited scene text.' });
+	await executeGmPhase({ ...makeCtx(locale, plotMode, currentActPhase), tools }, { editorOutput: 'Edited scene text.' });
 	const tail = rendered.map((m) => m.content).find((c) => c.includes(ROLE_HEADING[locale]));
 	if (tail === undefined) throw new Error('extraction prompt not found in GM messages');
 	return tail;
@@ -259,6 +270,48 @@ describe('GM prompt assembly', () => {
 					: ['`結果`', '`結局傾向`', 'read-phase-event', 'update-phase-event-status'];
 			for (const snippet of deferredFieldSnippets) {
 				expect(tail, snippet).not.toContain(snippet);
+			}
+		}
+	);
+
+	it('keeps inventory tool instructions when the GM request binds tools', async () => {
+		inventorySettings.inventoryAvailable = true;
+		try {
+			const tools = {
+				'query-inventory': {},
+				'update-inventory': {},
+			} as unknown as ToolSet;
+			const tail = await renderGmTail('en', 'guidance', null, tools);
+			expect(lastRequestTools).toBe(tools);
+			expect(tail).toContain('`query-inventory`');
+			expect(tail).toContain('`update-inventory`');
+		} finally {
+			inventorySettings.inventoryAvailable = false;
+		}
+	});
+
+	it('omits inventory tool instructions when inventory is disabled even if the GM request binds tools', async () => {
+		inventorySettings.inventoryAvailable = false;
+		const tail = await renderGmTail('en', 'guidance', null, {
+			'query-inventory': {},
+			'update-inventory': {},
+		} as unknown as ToolSet);
+		expect(tail).not.toContain('query-inventory');
+		expect(tail).not.toContain('update-inventory');
+	});
+
+	it.each(['guidance', 'phaseEvent'] as const)(
+		'omits inventory tool instructions when the GM request binds no tools (%s)',
+		async (plotMode) => {
+			inventorySettings.inventoryAvailable = true;
+			try {
+				const tail = await renderGmTail('en', plotMode, plotMode === 'phaseEvent' ? 'rising-action' : null);
+				expect(lastRequestTools).toBeUndefined();
+				expect(tail).not.toContain('query-inventory');
+				expect(tail).not.toContain('update-inventory');
+				expect(tail).not.toContain('{{inventoryToolsInstruction}}');
+			} finally {
+				inventorySettings.inventoryAvailable = false;
 			}
 		}
 	);

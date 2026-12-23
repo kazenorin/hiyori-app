@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 
 const PHASE_EVENT_GM_PROMPT =
-	'PHASE EVENT GM\n\n{{currentScene}}\n{{currentActPhase}}\n{{phasePacing}}\n{{actPhaseBoundaries}}\n{{endingAlignment}}';
-const GUIDANCE_GM_PROMPT = 'GUIDANCE GM\n\n{{currentScene}}\n{{phasePacing}}\n{{endingAlignment}}';
+	'PHASE EVENT GM\n\n{{currentScene}}\n{{currentActPhase}}\n{{phasePacing}}\n{{actPhaseBoundaries}}\n{{endingAlignment}}\n{{inventoryToolsInstruction}}\nEND';
+const GUIDANCE_GM_PROMPT = 'GUIDANCE GM\n\n{{currentScene}}\n{{phasePacing}}\n{{endingAlignment}}\n{{inventoryToolsInstruction}}\nEND';
+
+const settingsState = vi.hoisted(() => ({ inventoryAvailable: false }));
 
 vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	getDefaultPlotMode: () => 'phaseEvent',
@@ -11,7 +13,7 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	isPlotPlannerEnabled: () => true,
 	getReevaluationFrequency: () => 5,
 	isMemoryAvailable: () => false,
-	isInventoryAvailable: () => false,
+	isInventoryAvailable: () => settingsState.inventoryAvailable,
 	isPhraseHighlightingEnabled: () => false,
 }));
 
@@ -168,6 +170,7 @@ function makeContext(
 }
 
 type GmRegenerationOverrides = Pick<GameMasterRegenerationInput, 'messageSequence' | 'advancedToPhase' | 'newPhaseScenePlot'>;
+let lastRegenerationTools: unknown;
 
 async function regenerateGm(
 	plotMode: 'guidance' | 'phaseEvent',
@@ -179,6 +182,7 @@ async function regenerateGm(
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
 		const messages = params.messages as { content: string }[];
 		prompt = messages.map((m) => m.content).join('\n\n');
+		lastRegenerationTools = params.tools;
 		return {
 			state: {
 				...state,
@@ -482,5 +486,23 @@ describe('game-data regeneration phase pacing', () => {
 		expect(prompt).not.toContain('Leaky Event');
 		expect(prompt).not.toContain('Leak-secret-value');
 		expect(prompt).toContain(`PHASE EVENT GM\n\n21\n${nextPhaseLabel}`);
+	});
+
+	it('omits inventory tool instructions when regeneration binds no tools', async () => {
+		settingsState.inventoryAvailable = true;
+		try {
+			const guidancePrompt = await regenerateGm('guidance');
+			expect(lastRegenerationTools).toBeUndefined();
+			const phaseEventPrompt = await regenerateGm('phaseEvent');
+			expect(lastRegenerationTools).toBeUndefined();
+
+			for (const prompt of [guidancePrompt, phaseEventPrompt]) {
+				expect(prompt).not.toContain('{{inventoryToolsInstruction}}');
+				expect(prompt).not.toContain('query-inventory');
+				expect(prompt).not.toContain('update-inventory');
+			}
+		} finally {
+			settingsState.inventoryAvailable = false;
+		}
 	});
 });

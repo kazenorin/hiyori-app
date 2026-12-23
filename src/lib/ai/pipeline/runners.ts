@@ -209,7 +209,8 @@ export function resolveGmExtractionPrompt(base: string, params: GmExtractionTemp
 function resolveGmExtractionPromptForContext(
 	ctx: PipelineRunContext,
 	advancedToPhase?: ActPhase,
-	transitions?: readonly PhaseEventTransition[]
+	transitions?: readonly PhaseEventTransition[],
+	gmTools?: ToolSet
 ): string {
 	const base =
 		ctx.story.actLine.plotMode === 'phaseEvent'
@@ -217,11 +218,12 @@ function resolveGmExtractionPromptForContext(
 			: ctx.prompts.guidanceGameMasterExtractionPrompt;
 	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
 	const endingAlignment = resolveEffectiveEndingAlignment(ctx, transitions);
+	const hasInventoryTools = gmTools !== undefined && 'query-inventory' in gmTools && 'update-inventory' in gmTools;
 	return resolveGmExtractionPrompt(base, {
 		currentScene: ctx.currentScene,
 		currentActPhase: effective.currentActPhase ? getLocalizedActPhase(effective.currentActPhase) : '',
 		inventoryToolsInstruction: gameMasterInventoryToolsInstruction(),
-		inventoryAvailable: isInventoryAvailable(),
+		inventoryAvailable: isInventoryAvailable() && hasInventoryTools,
 	})
 		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
 		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing))
@@ -809,17 +811,18 @@ export function executeGmPhase(ctx: PipelineRunContext, state: PipelineState) {
 		const previousPhase = resolvePreviousPhase(ctx, advancedToPhase);
 		priorOutputs.push(resolveGmPhaseTransitionSection(ctx, state, previousPhase, advancedToPhase));
 	}
+	const gmTools = guardToolsForPhase(ctx.tools, 'GAME_MASTER');
 	return executeStreamingPhase(
 		{
 			phaseName: 'GAME_MASTER',
 			systemPrompt: resolveSharedSystemPrompt(ctx.prompts),
 			...ctx.sharedParams,
-			tools: guardToolsForPhase(ctx.tools, 'GAME_MASTER'),
+			tools: gmTools,
 			descriptors: getGameMasterDescriptors(),
 			messages: buildPhaseMessages(
 				ctx.context,
 				priorOutputs,
-				resolveGmExtractionPromptForContext(ctx, advancedToPhase, state.phaseEventTransitions),
+				resolveGmExtractionPromptForContext(ctx, advancedToPhase, state.phaseEventTransitions, gmTools),
 				ctx.directorNotes
 			),
 			providerConfig: ctx.providerConfigs.gameMaster,
