@@ -983,4 +983,54 @@ describe('findPhaseEvent', () => {
 		expect(enParsed.events).toHaveLength(3);
 		expect(enParsed.redactedFieldCount).toBe(6);
 	});
+
+	it.each(LOCALES)('%s: retains a Phase Focus section verbatim in the summary without parsing its bullets as events', async (locale) => {
+		await loadLocaleStrings(locale);
+		const phaseFocusSection =
+			locale === 'en'
+				? [
+						'## Phase Focus',
+						'',
+						'- **Core Conflict:** Expose the smuggling ring.',
+						'- **Current Purpose:** Force the dockside confrontation.',
+						'- **Coverage:** addressed — Pier Confrontation.',
+					].join('\n')
+				: [
+						'## 階段焦點',
+						'',
+						'- **核心衝突:** 揭露走私集團。',
+						'- **目前目的:** 促成碼頭對峙。',
+						'- **覆蓋狀態:** 已涵蓋 — 碼頭對峙。',
+					].join('\n');
+		const eventTitle = locale === 'en' ? 'Pier Confrontation' : '碼頭對峙';
+		const trigger = locale === 'en' ? 'Meet the magistrate at the pier.' : '在碼頭與裁判官會面。';
+		const outcome = locale === 'en' ? 'The magistrate reveals the forged seal.' : '裁判官揭露偽造印章。';
+		const eventLines =
+			locale === 'en'
+				? ['## Standalone Events', '', '- **Event:** Pier Confrontation', `  - **Trigger:** ${trigger}`]
+				: ['## 獨立事件', '', '- **事件:** 碼頭對峙', `  - **觸發條件:** ${trigger}`];
+
+		for (const includeHidden of [false, true]) {
+			const plan = [
+				'# Phase Events',
+				'',
+				phaseFocusSection,
+				'',
+				...eventLines,
+				...(includeHidden ? [locale === 'en' ? `  - **Outcome:** ${outcome}` : `  - **結果:** ${outcome}`] : []),
+			].join('\n');
+			const parsed = parsePhaseEvents(plan);
+
+			expect(parsed.events).toHaveLength(1);
+			expect(parsed.events[0]!.title).toBe(eventTitle);
+			expect(parsed.events[0]!.trigger).toBe(trigger);
+			expect(parsed.summaryMarkdown).toContain(phaseFocusSection);
+			if (includeHidden) {
+				expect(parsed.redactedFieldCount).toBe(1);
+				expect(parsed.summaryMarkdown).not.toContain(outcome);
+			} else {
+				expect(parsed.summaryMarkdown).toBe(plan);
+			}
+		}
+	});
 });
