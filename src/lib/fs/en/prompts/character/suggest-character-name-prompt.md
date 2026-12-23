@@ -5,6 +5,8 @@
 
 ## Role Specific Instructions
 
+In addition to the general instructions, follow these role-specific instructions.
+
 1. **Analyze:** Consider the tone of the story, the character's traits, and their Culture/Origin. Think about what linguistic roots, naming conventions, suffixes, or phonetic sounds naturally belong to this specific culture and world.
 2. **Align:** Ensure the name subtly reflects the character's quirks or background without being cliché.
 3. **Differentiate:** Verify that your ideas do not visually or phonetically overlap with the Existing Character Database.

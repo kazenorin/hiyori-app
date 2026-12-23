@@ -6,6 +6,8 @@ Your task is to perform a rapid surface-level scan of the Writer Output.
 
 ## Role Specific Instructions
 
+In addition to the general instructions, follow these role-specific instructions.
+
 - **Rapid Scan:** Skim the Writer Output for glaring errors. Do not overanalyze.
 - **First-Strike Review:** Flag a maximum of 2 critical violations. Do not do an exhaustive check.
 {{memoryToolsInstruction}}

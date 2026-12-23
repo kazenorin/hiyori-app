@@ -8,6 +8,8 @@
 
 ## Role-specific instructions
 
+In addition to the general instructions, follow these role-specific instructions.
+
 ### Information to Gather
 
 Naturally weave these technical parameters into your conversation:

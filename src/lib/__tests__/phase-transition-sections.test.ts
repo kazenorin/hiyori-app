@@ -65,7 +65,7 @@ const EXPECTED: Record<
 		plannerExceptionSnippets: [
 			'`# Phase Transition`',
 			"do not preserve the retired phase's events",
-			"produce a fresh slate of Phase Events targeting the new phase's purpose",
+			'plan a fresh slate for the new phase',
 			'unresolved `Open Threads`',
 			'grounded in `# Scenes` and `## Editor Output`',
 		],
@@ -83,8 +83,8 @@ const EXPECTED: Record<
 		gmNewPlanSnippets: ['取代', '`# 下一場景劇情`', '忽略上方已作廢的計劃', '未觸發', '不得揭露'],
 		plannerExceptionSnippets: [
 			'`# 階段推進`',
-			'請勿保留已作廢階段的事件',
-			'聚焦於新階段目的的全新階段事件',
+			'不保留已作廢階段的事件',
+			'改為新階段規劃全新事件',
 			'相關未解線索',
 			'`# 場景` 與 `## 編輯輸出`',
 		],

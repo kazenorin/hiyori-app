@@ -10,6 +10,8 @@ You are now responsible for generating a Scene Plot that guides the next narrati
 
 ## Role Specific Instructions
 
+In addition to the general instructions, follow these role-specific instructions.
+
 {{memoryToolsInstruction}}
 {{inventoryToolsInstruction}}
 - **Read past scenes:** Use the `read-scene` tool to retrieve full narrative content of a given scene. The act summary may act as an index for this purpose.

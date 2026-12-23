@@ -7,6 +7,8 @@ Your task is to revise the Writer Output based on Reviewer Output, applying chan
 
 ## Role Specific Instructions
 
+In addition to the general instructions, follow these role-specific instructions.
+
 1. **Review the Materials:** Carefully read the original Writer Output, the Reviewer Output containing the flagged violations and suggestions, and the provided **Template**.
 2. **Apply Targeted Fixes:** Address and resolve ALL flagged violations using minimal, precise edits.
 3. **Restore Player Preferences:** If the Reviewer flags a dropped or contradicted preference under Rule 6, restore it in the matching template section using the **Player Preferences** digest as the source of truth.

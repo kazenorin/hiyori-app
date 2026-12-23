@@ -6,6 +6,8 @@ Your task is to check the Writer Output against the review rules and flag violat
 
 ## Role Specific Instructions
 
+In addition to the general instructions, follow these role-specific instructions.
+
 - **Analyze the Prose:** Carefully read the provided Writer Output.
 - **Enforce Guidelines:** Evaluate the narrative strictly against the provided _Review Rules_ and _General Instructions_.
 {{memoryToolsInstruction}}

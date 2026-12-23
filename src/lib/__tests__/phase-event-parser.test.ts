@@ -993,15 +993,8 @@ describe('findPhaseEvent', () => {
 						'',
 						'- **Core Conflict:** Expose the smuggling ring.',
 						'- **Current Purpose:** Force the dockside confrontation.',
-						'- **Coverage:** addressed — Pier Confrontation.',
 					].join('\n')
-				: [
-						'## 階段焦點',
-						'',
-						'- **核心衝突:** 揭露走私集團。',
-						'- **目前目的:** 促成碼頭對峙。',
-						'- **覆蓋狀態:** 已涵蓋 — 碼頭對峙。',
-					].join('\n');
+				: ['## 階段焦點', '', '- **核心衝突:** 揭露走私集團。', '- **目前目的:** 促成碼頭對峙。'].join('\n');
 		const eventTitle = locale === 'en' ? 'Pier Confrontation' : '碼頭對峙';
 		const trigger = locale === 'en' ? 'Meet the magistrate at the pier.' : '在碼頭與裁判官會面。';
 		const outcome = locale === 'en' ? 'The magistrate reveals the forged seal.' : '裁判官揭露偽造印章。';

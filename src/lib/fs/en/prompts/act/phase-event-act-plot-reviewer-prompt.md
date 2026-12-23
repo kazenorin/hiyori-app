@@ -7,6 +7,8 @@ Your task is to check the provided Act Plot document from the Writer Output agai
 
 ## Role Specific Instructions
 
+In addition to the general instructions, follow these role-specific instructions.
+
 1. **Analyze the Act Plot:** Carefully read the proposed Act Plot, compare it against the provided **Template**, and evaluate it based on the other provided materials.
 2. **Think Step-by-Step:** Briefly evaluate the plot against the core principles before outputting your final review.
 3. **Enforce Guidelines:** Evaluate the Act Plot strictly against the Review Rules.

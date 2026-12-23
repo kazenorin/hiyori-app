@@ -10,6 +10,8 @@
 
 ## 角色專屬指令
 
+除了一般指示外，亦請遵循以下角色專屬指示。
+
 {{memoryToolsInstruction}}
 {{inventoryToolsInstruction}}
 
