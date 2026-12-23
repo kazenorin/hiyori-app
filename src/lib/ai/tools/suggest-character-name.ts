@@ -3,7 +3,11 @@ import { z } from 'zod';
 import { type ToolSet, tool } from 'ai';
 import { ls } from '#lib/localization/index.ts';
 import { createModel } from '#lib/ai/provider/provider.ts';
-import { getCharacterNameSuggestionMode, getPlotPlannerProviderConfig, type PlotPlannerProviderConfig } from '#lib/stores/settings.svelte.ts';
+import {
+	getCharacterNameSuggestionMode,
+	getPlotPlannerProviderConfig,
+	type PlotPlannerProviderConfig,
+} from '#lib/stores/settings.svelte.ts';
 import { suggestCharacterNamePromptLoader } from '#lib/fs/prompts.ts';
 import { createSuggestCharacterNameAnalyticTool } from './suggest-character-name-analytic';
 import { getAllCharacterNames } from '#lib/db/character-profiles.ts';

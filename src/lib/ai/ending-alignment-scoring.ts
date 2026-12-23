@@ -1,13 +1,5 @@
-import {
-	ENDING_TYPES,
-	isValidEndingType,
-	type ActPhase,
-	type EndingType,
-} from '#lib/ai/narrative-types.ts';
-import {
-	PHASE_EVENT_ALIGNMENT_MAX_POINTS,
-	type PhaseEventTransitionKind,
-} from '#lib/ai/phase-event-status.ts';
+import { ENDING_TYPES, isValidEndingType, type ActPhase, type EndingType } from '#lib/ai/narrative-types.ts';
+import { PHASE_EVENT_ALIGNMENT_MAX_POINTS, type PhaseEventTransitionKind } from '#lib/ai/phase-event-status.ts';
 
 export const MAX_ALIGNMENT_POINTS = PHASE_EVENT_ALIGNMENT_MAX_POINTS;
 
@@ -36,8 +28,8 @@ export type AlignmentTier = (typeof ALIGNMENT_TIERS)[number];
 
 export const ALIGNMENT_TIER_THRESHOLDS = {
 	weaklyAligned: 0.02,
-	aligned: 0.30,
-	stronglyAligned: 0.60,
+	aligned: 0.3,
+	stronglyAligned: 0.6,
 	locked: 0.85,
 } as const;
 

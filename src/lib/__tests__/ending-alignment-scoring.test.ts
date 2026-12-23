@@ -62,10 +62,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('lets a resolving bad event naturally outweigh an earlier activating good event', () => {
-			const result = scoreEndingAlignment([
-				entry('good', 5, 'rising-action', 'activating'),
-				entry('bad', 5, 'rising-action', 'resolving'),
-			]);
+			const result = scoreEndingAlignment([entry('good', 5, 'rising-action', 'activating'), entry('bad', 5, 'rising-action', 'resolving')]);
 			expect(result.rawScores.good).toBeCloseTo(0.2, 12);
 			expect(result.rawScores.bad).toBeCloseTo(1.0, 12);
 			expect(result.effectiveScores.good).toBe(0);
@@ -83,10 +80,7 @@ describe('ending alignment scoring', () => {
 			expect(goodHeavy.effectiveScores.bad).toBe(0);
 			expect(Object.is(goodHeavy.effectiveScores.bad, 0)).toBe(true);
 
-			const badHeavy = scoreEndingAlignment([
-				entry('good', 1, 'rising-action', 'resolving'),
-				entry('bad', 5, 'climax', 'resolving'),
-			]);
+			const badHeavy = scoreEndingAlignment([entry('good', 1, 'rising-action', 'resolving'), entry('bad', 5, 'climax', 'resolving')]);
 			expect(badHeavy.effectiveScores.good).toBe(0);
 			expect(Object.is(badHeavy.effectiveScores.good, 0)).toBe(true);
 			expect(badHeavy.effectiveScores.bad).toBeCloseTo(1.6 - 0.75 * 0.2, 12);
@@ -121,11 +115,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('does not let tiny opposing crumbs explode synergy or hijack a tie', () => {
-			const crumb = scoreEndingAlignment([
-				entry('good', 1),
-				entry('bittersweet', 1),
-				entry('bad', 0.25, 'rising-action', 'activating'),
-			]);
+			const crumb = scoreEndingAlignment([entry('good', 1), entry('bittersweet', 1), entry('bad', 0.25, 'rising-action', 'activating')]);
 			expect(crumb.rawScores.bad).toBeCloseTo(0.01, 12);
 			expect(crumb.rawScores.bittersweet).toBeCloseTo(0.2, 12);
 			expect(crumb.effectiveScores.bittersweet).toBeCloseTo(0.2 + 1.25 * 0.05 * 0.01, 12);
@@ -140,11 +130,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('elevates bittersweet with balanced good and bad volume', () => {
-			const balanced = scoreEndingAlignment([
-				entry('good', 5),
-				entry('bad', 5),
-				entry('bittersweet', 5),
-			]);
+			const balanced = scoreEndingAlignment([entry('good', 5), entry('bad', 5), entry('bittersweet', 5)]);
 			expect(balanced.rawScores.good).toBeCloseTo(1, 12);
 			expect(balanced.rawScores.bad).toBeCloseTo(1, 12);
 			expect(balanced.rawScores.bittersweet).toBeCloseTo(1, 12);
@@ -157,11 +143,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('reduces synergy when good and bad volume is lopsided', () => {
-			const lopsided = scoreEndingAlignment([
-				entry('good', 5),
-				entry('bad', 5, 'rising-action', 'activating'),
-				entry('bittersweet', 5),
-			]);
+			const lopsided = scoreEndingAlignment([entry('good', 5), entry('bad', 5, 'rising-action', 'activating'), entry('bittersweet', 5)]);
 			expect(lopsided.rawScores.good).toBeCloseTo(1, 12);
 			expect(lopsided.rawScores.bad).toBeCloseTo(0.2, 12);
 			expect(lopsided.rawScores.bittersweet).toBeCloseTo(1, 12);
@@ -176,19 +158,11 @@ describe('ending alignment scoring', () => {
 	describe('alternative independence and multiplier', () => {
 		it('applies the 1.15x multiplier independently of good/bad/bittersweet', () => {
 			const alternativeOnly = scoreEndingAlignment([entry('alternative', 5)]);
-			const mixed = scoreEndingAlignment([
-				entry('alternative', 5),
-				entry('good', 5),
-				entry('bad', 5),
-				entry('bittersweet', 5),
-			]);
+			const mixed = scoreEndingAlignment([entry('alternative', 5), entry('good', 5), entry('bad', 5), entry('bittersweet', 5)]);
 
 			expect(alternativeOnly.rawScores.alternative).toBeCloseTo(1, 12);
 			expect(alternativeOnly.effectiveScores.alternative).toBeCloseTo(1 * ALTERNATIVE_MULTIPLIER, 12);
-			expect(alternativeOnly.effectiveScores.alternative).toBeCloseTo(
-				alternativeOnly.rawScores.alternative * 1.15,
-				12
-			);
+			expect(alternativeOnly.effectiveScores.alternative).toBeCloseTo(alternativeOnly.rawScores.alternative * 1.15, 12);
 			expect(mixed.rawScores.alternative).toBeCloseTo(alternativeOnly.rawScores.alternative, 12);
 			expect(mixed.effectiveScores.alternative).toBeCloseTo(alternativeOnly.effectiveScores.alternative, 12);
 		});
@@ -239,10 +213,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('produces a weak tier from low absolute strength even with full dominance', () => {
-			const result = scoreEndingAlignment([
-				entry('good', 5, 'climax', 'activating'),
-				entry('good', 5, 'climax', 'activating'),
-			]);
+			const result = scoreEndingAlignment([entry('good', 5, 'climax', 'activating'), entry('good', 5, 'climax', 'activating')]);
 			const expectedRaw = 2 * 1.6 * 0.2;
 			const expectedStrength = (expectedRaw - MIN_EFFECTIVE_SCORE) / (LOCK_EFFECTIVE_SCORE - MIN_EFFECTIVE_SCORE);
 			expect(result.rawScores.good).toBeCloseTo(expectedRaw, 12);
@@ -255,12 +226,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('produces a weak tier from narrow dominance even with aligned-level absolute strength', () => {
-			const result = scoreEndingAlignment([
-				entry('alternative', 5),
-				entry('alternative', 5),
-				entry('good', 4.5),
-				entry('good', 4.5),
-			]);
+			const result = scoreEndingAlignment([entry('alternative', 5), entry('alternative', 5), entry('good', 4.5), entry('good', 4.5)]);
 			const expectedDominance = (2.3 - 1.8) / 2.3;
 			expect(result.effectiveScores.alternative).toBeCloseTo(2.3, 12);
 			expect(result.effectiveScores.good).toBeCloseTo(1.8, 12);
@@ -273,10 +239,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('treats an equal split at resolution as a tie with no winner', () => {
-			const result = scoreEndingAlignment([
-				entry('good', 5, 'resolution', 'resolving'),
-				entry('bad', 5, 'resolution', 'resolving'),
-			]);
+			const result = scoreEndingAlignment([entry('good', 5, 'resolution', 'resolving'), entry('bad', 5, 'resolution', 'resolving')]);
 			expect(result.rawScores.good).toBeCloseTo(0.15, 12);
 			expect(result.rawScores.bad).toBeCloseTo(0.15, 12);
 			expect(result.effectiveScores.good).toBeCloseTo(0.0375, 12);
@@ -286,10 +249,7 @@ describe('ending alignment scoring', () => {
 		});
 
 		it('lets a climax resolving event reverse an earlier good lead', () => {
-			const result = scoreEndingAlignment([
-				entry('good', 5, 'rising-action', 'resolving'),
-				entry('bad', 5, 'climax', 'resolving'),
-			]);
+			const result = scoreEndingAlignment([entry('good', 5, 'rising-action', 'resolving'), entry('bad', 5, 'climax', 'resolving')]);
 			expect(result.rawScores.good).toBeCloseTo(1, 12);
 			expect(result.rawScores.bad).toBeCloseTo(1.6, 12);
 			expect(result.effectiveScores.good).toBe(0);
@@ -300,10 +260,7 @@ describe('ending alignment scoring', () => {
 
 		it('reaches locked along a consistent climax path', () => {
 			const one = scoreEndingAlignment([entry('good', 5, 'climax', 'resolving')]);
-			const two = scoreEndingAlignment([
-				entry('good', 5, 'climax', 'resolving'),
-				entry('good', 5, 'climax', 'resolving'),
-			]);
+			const two = scoreEndingAlignment([entry('good', 5, 'climax', 'resolving'), entry('good', 5, 'climax', 'resolving')]);
 			const three = scoreEndingAlignment([
 				entry('good', 5, 'climax', 'resolving'),
 				entry('good', 5, 'climax', 'resolving'),

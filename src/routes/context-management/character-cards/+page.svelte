@@ -304,9 +304,9 @@
 							</div>
 
 							<div class="flex items-center justify-between">
-								<span class="text-xs font-semibold text-surface-700-300 uppercase tracking-wide"
-									>{t('characterCards.cardExistsHeader')}</span
-								>
+								<span class="text-xs font-semibold text-surface-700-300 uppercase tracking-wide">
+									{t('characterCards.cardExistsHeader')}
+								</span>
 								{#if existingCardNames.has(char.canonicalName)}
 									<Icon name="check-circle" class="size-4 text-success-500 shrink-0" aria-label={t('characterCards.cardExists')} />
 								{:else}
@@ -432,9 +432,9 @@
 					<input type="checkbox" class="checkbox" bind:checked={concurrent} />
 					{t('characterCards.concurrentGeneration')}
 				</label>
-				<button class="btn preset-filled-primary-500 min-h-11 md:min-h-0" onclick={handleGenerate}
-					>{t('characterCards.generateCards')}</button
-				>
+				<button class="btn preset-filled-primary-500 min-h-11 md:min-h-0" onclick={handleGenerate}>
+					{t('characterCards.generateCards')}
+				</button>
 			</div>
 		{/if}
 

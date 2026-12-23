@@ -130,11 +130,11 @@
 					onValueChange={(v) => updateSettings({ reviewerMode: v as 'detailed' | 'quick' })}
 					disabled={!settings.reviewerEnabled}
 				/>
-				<span class="text-xs text-surface-500 block mt-1"
-					>{settings.reviewerMode === 'detailed'
+				<span class="text-xs text-surface-500 block mt-1">
+					{settings.reviewerMode === 'detailed'
 						? t('settings.reviewerModeDetailedDescription')
-						: t('settings.reviewerModeQuickDescription')}</span
-				>
+						: t('settings.reviewerModeQuickDescription')}
+				</span>
 			</div>
 			<RoleCallSettingsOverride role="reviewer" />
 		</div>

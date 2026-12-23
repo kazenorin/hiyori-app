@@ -503,9 +503,7 @@ describe('validateStoryData', () => {
 			for (const ending of ['good', 'bad', 'bittersweet', 'alternative'] as const) {
 				for (const points of [1, 3, 5]) {
 					const aligned = makeValidData();
-					aligned.phaseEventStatuses = [
-						{ ...status, actPhase: 'climax', endingAlignment: ending, alignmentPoints: points },
-					];
+					aligned.phaseEventStatuses = [{ ...status, actPhase: 'climax', endingAlignment: ending, alignmentPoints: points }];
 					expect(validateStoryData(aligned).isValid, `${ending}:${points}`).toBe(true);
 				}
 			}

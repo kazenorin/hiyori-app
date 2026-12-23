@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { allocateQuotas, applyQuotas, DEFAULT_NAME_QUOTAS, resolveBudget, type NameQuotaConfig } from '#lib/features/name-suggestion/quota.ts';
+import {
+	allocateQuotas,
+	applyQuotas,
+	DEFAULT_NAME_QUOTAS,
+	resolveBudget,
+	type NameQuotaConfig,
+} from '#lib/features/name-suggestion/quota.ts';
 import type { Culture, DataNameType, NameEntry } from '#lib/features/name-suggestion/types.ts';
 
 /** Deterministic PRNG so sampling assertions are reproducible. */

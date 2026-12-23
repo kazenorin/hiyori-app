@@ -79,9 +79,9 @@
 					onkeydown={handleKeydown}></textarea>
 			</div>
 			<div>
-				<label for="edit-narrative-body-{messageId}" class="block text-xs font-medium text-surface-500 mb-1"
-					>{t('chat.narrativeBody')}</label
-				>
+				<label for="edit-narrative-body-{messageId}" class="block text-xs font-medium text-surface-500 mb-1">
+					{t('chat.narrativeBody')}
+				</label>
 				<textarea
 					id="edit-narrative-body-{messageId}"
 					class="input w-full resize-y text-sm leading-relaxed min-h-32"

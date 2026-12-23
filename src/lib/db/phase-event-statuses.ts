@@ -297,8 +297,7 @@ export interface PhaseEventAlignmentPointEntry {
 }
 
 export type PhaseEventAlignmentQueryOptions =
-	| { beforeSequence: number; upToSequence?: never }
-	| { upToSequence: number; beforeSequence?: never };
+	{ beforeSequence: number; upToSequence?: never } | { upToSequence: number; beforeSequence?: never };
 
 export async function getPhaseEventAlignmentPoints(
 	actLineId: string,
@@ -326,8 +325,7 @@ export async function getPhaseEventAlignmentPoints(
 		if (typeof points !== 'number' || !Number.isFinite(points) || !Number.isInteger(points) || points <= 0) continue;
 		const transitionKind = getPhaseEventTransitionKind(row.to_status as PhaseEventStatus);
 		if (!transitionKind) continue;
-		const actPhase =
-			row.act_phase !== null && getActPhaseIndex(row.act_phase) >= 0 ? (row.act_phase as ActPhase) : null;
+		const actPhase = row.act_phase !== null && getActPhaseIndex(row.act_phase) >= 0 ? (row.act_phase as ActPhase) : null;
 		entries.push({
 			id: row.id,
 			messageId: row.message_id,

@@ -481,9 +481,9 @@
 											{swipeConfig}
 											onSelect={() => onSelectActLine(group.leafId)}
 										>
-											<span class="truncate flex-1 text-surface-700-300"
-												>{t('common.actLabel', { n: group.leafActNumber })}: {group.leafName}</span
-											>
+											<span class="truncate flex-1 text-surface-700-300">
+												{t('common.actLabel', { n: group.leafActNumber })}: {group.leafName}
+											</span>
 											{#snippet menu()}
 												<SidebarRowMenu
 													kind="group"

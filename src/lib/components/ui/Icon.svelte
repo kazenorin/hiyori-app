@@ -23,5 +23,7 @@
 	class={className}
 	aria-label={ariaLabel}
 	aria-hidden={ariaHidden ?? (ariaLabel ? undefined : true)}
-	{...rest}>{@html ICONS[name].body}</svg
+	{...rest}
 >
+	{@html ICONS[name].body}
+</svg>

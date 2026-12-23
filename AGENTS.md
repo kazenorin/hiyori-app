@@ -7,31 +7,40 @@ This file provides guidance for working with code in this project `hiyori-app`.
 Default to caution over speed on non-trivial or irreversible work. Use judgment on trivial tasks.
 
 ### 1. Gate Irreversible Ambiguity
+
 State assumptions briefly. Stop and ask before making architectural, destructive, or requirement-level guesses. For minor, reversible ambiguities, pick the idiomatic option, state it, and proceed.
 
 ### 2. Simplicity & Surgical Diffs
+
 Minimum code that solves the problem cleanly. Nothing speculative. No features beyond what was asked. No abstractions for single-use code. Test: would a senior engineer call this overcomplicated or hacky? If yes, rework it.
 Touch only what's relevant to the task and only clean up code you changed. Don't "improve" unrelated code, comments, or formatting. Refactor directly involved code when needed to avoid a hack—never just because you walked past it.
 
 ### 3. Trace Before Writing
+
 Inspect types, exports, immediate callers, and shared utilities before editing. Use targeted searches and symbol lookups rather than dumping whole files into context.
 
 ### 4. Conform, Don't Blend
+
 Follow existing codebase conventions over personal taste. If two patterns conflict, follow the newer or better-tested one, explain why, and flag the older one instead of averaging them.
 
 ### 5. Deterministic Tools Over Manual Edits
+
 Use formatters, linters, scripts, or codemods for mechanical bulk transforms rather than hand-editing repetitive changes. (In application code, never use an LLM where deterministic logic suffices.)
 
 ### 6. Executable Verification & Circuit Breakers
+
 Define concrete, runnable success criteria (tests, typecheck, build, or repro script) and iterate until verified. If the same failure persists after 3 attempts, stop patching symptoms, re-read the architecture, and report hypotheses.
 
 ### 7. Real Tests, No Gaming
+
 Tests must verify business intent and fail if that logic breaks. Never weaken assertions, skip failing tests, or mock out the core behavior under test just to turn a suite green.
 
 ### 8. Context Hygiene
+
 Keep the working context clean: filter noisy logs, read targeted line ranges, and delegate broad exploration to subagents when available. Only write checkpoints at handoffs or phase boundaries (to a plan file or commit, not chat prose).
 
 ### 9. Evidence Before Claims — Fail Loud
+
 Never claim "done" or "tests pass" without running verification after your final edit and observing the output. Surface skipped checks, partial work, and uncertainty explicitly. Ask before destructive git/DB actions, security/secret changes, or adding dependencies.
 
 ## Architecture

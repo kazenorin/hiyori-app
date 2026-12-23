@@ -30,9 +30,7 @@ export function createEndActTool(actLineId: string, plotMode: string, actPhase: 
 			alternative: ls(ENDING_LABELS.alternative),
 		}),
 		inputSchema: z.object({
-			endingType: z
-				.enum(ENDING_TYPES)
-				.describe('Which of the Possible Endings from the Act Plot the story has reached'),
+			endingType: z.enum(ENDING_TYPES).describe('Which of the Possible Endings from the Act Plot the story has reached'),
 		}),
 		execute: async ({ endingType }): Promise<{ result: string }> => {
 			if (hasEndedAct) {

@@ -19,11 +19,7 @@ import * as acts from '#lib/db/acts.ts';
 import * as actLines from '#lib/db/act-lines.ts';
 import * as messages from '#lib/db/messages.ts';
 import * as phaseEventStatuses from '#lib/db/phase-event-statuses.ts';
-import {
-	reducePhaseEventTransitions,
-	type PhaseEventAlignmentAssignment,
-	type PhaseEventTransition,
-} from '#lib/ai/phase-event-status.ts';
+import { reducePhaseEventTransitions, type PhaseEventAlignmentAssignment, type PhaseEventTransition } from '#lib/ai/phase-event-status.ts';
 import type { ActPhase } from '#lib/ai/narrative-types.ts';
 
 async function seedScene(actLineId: string, id: string, sequence: number, sceneNumber: number) {
@@ -473,9 +469,7 @@ describe('phase-event status SQLite lifecycle', () => {
 		]);
 
 		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { beforeSequence: 1 })).length).toBe(0);
-		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { upToSequence: 1 })).map((e) => e.messageSequence)).toEqual([
-			1,
-		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { upToSequence: 1 })).map((e) => e.messageSequence)).toEqual([1]);
 		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId, { beforeSequence: 5 })).map((e) => e.messageSequence)).toEqual([
 			1,
 		]);
@@ -561,16 +555,8 @@ describe('phase-event status SQLite lifecycle', () => {
 				points: 5,
 			}),
 		]);
-		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(forkId)).map((e) => e.alignment)).toEqual([
-			'good',
-			'bad',
-			'bittersweet',
-		]);
-		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId)).map((e) => e.alignment)).toEqual([
-			'good',
-			'bad',
-			'alternative',
-		]);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(forkId)).map((e) => e.alignment)).toEqual(['good', 'bad', 'bittersweet']);
+		expect((await phaseEventStatuses.getPhaseEventAlignmentPoints(lineId)).map((e) => e.alignment)).toEqual(['good', 'bad', 'alternative']);
 
 		// Rewind Scene 2 on the main line drops its later points without touching the fork.
 		await actLines.removeMessagesFromActLine(lineId, ['m2', 'm4']);

@@ -67,23 +67,23 @@ Calls `cleanupImport()` to roll back everything created in Phase 1.
 
 Canonical type definitions imported by every other module in the feature.
 
-| Type                                                         | Purpose                                                                                                                                                              |
-| ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `TranscriptFormat`                                           | `'openai-api' \| 'openwebui' \| 'unknown'`                                                                                                                           |
-| `ImportFormData`                                             | Top-level form state: story name, world file, acts, characters, retry config                                                                                         |
-| `ImportActInput`                                             | Single act: `id`, `name`, `actFile` (.md/.txt), `transcript` (.json)                                                                                                 |
-| `ImportCharacterInput`                                       | Character: `id`, `name`, `cardFile` (.md/.txt)                                                                                                                       |
-| `ParsedTranscript`                                           | Result of parsing: `{ format, messages: ParsedMessage[] }`                                                                                                           |
-| `ParsedMessage`                                              | Unified message: `role`, `content`, `reasoning?`, `metadata?`, `variables?` (NarrativeVariables)                                                                     |
-| `NarrativeExtractionResult`                                  | Template Fitter result per message: `messageIndex`, `variables`, `source`                                                                                            |
-| `ImportPreviewMessage`                                       | Preview table row: extends ParsedMessage with `id` and `removed`                                                                                                     |
-| `ImportPreviewAct`                                           | Preview act: `actId`, `actLineId`, `actName`, `actNumber`, messages                                                                                                  |
-| `ImportPreviewData`                                          | Full preview: story info, acts, cards, `createdResources`                                                                                                            |
-| `CreatedResources`                                           | Tracks all created DB IDs for rollback: `storyId?`, `storyFolder?`, `actIds[]`, `actLineIds[]`, `messageIds[]`                                                       |
-| `ImportResult`                                               | Final outcome: `success`, `storyId`, act IDs, `needsInterview`, `worldContent`, `interviewContext`                                                                   |
-| `ImportProgressUpdate`                                       | Progress event: `phase`, `message`, `errorMessage?`, `consoleOutput?`                                                                                                |
+| Type                                                         | Purpose                                                                                                                                    |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `TranscriptFormat`                                           | `'openai-api' \| 'openwebui' \| 'unknown'`                                                                                                 |
+| `ImportFormData`                                             | Top-level form state: story name, world file, acts, characters, retry config                                                               |
+| `ImportActInput`                                             | Single act: `id`, `name`, `actFile` (.md/.txt), `transcript` (.json)                                                                       |
+| `ImportCharacterInput`                                       | Character: `id`, `name`, `cardFile` (.md/.txt)                                                                                             |
+| `ParsedTranscript`                                           | Result of parsing: `{ format, messages: ParsedMessage[] }`                                                                                 |
+| `ParsedMessage`                                              | Unified message: `role`, `content`, `reasoning?`, `metadata?`, `variables?` (NarrativeVariables)                                           |
+| `NarrativeExtractionResult`                                  | Template Fitter result per message: `messageIndex`, `variables`, `source`                                                                  |
+| `ImportPreviewMessage`                                       | Preview table row: extends ParsedMessage with `id` and `removed`                                                                           |
+| `ImportPreviewAct`                                           | Preview act: `actId`, `actLineId`, `actName`, `actNumber`, messages                                                                        |
+| `ImportPreviewData`                                          | Full preview: story info, acts, cards, `createdResources`                                                                                  |
+| `CreatedResources`                                           | Tracks all created DB IDs for rollback: `storyId?`, `storyFolder?`, `actIds[]`, `actLineIds[]`, `messageIds[]`                             |
+| `ImportResult`                                               | Final outcome: `success`, `storyId`, act IDs, `needsInterview`, `worldContent`, `interviewContext`                                         |
+| `ImportProgressUpdate`                                       | Progress event: `phase`, `message`, `errorMessage?`, `consoleOutput?`                                                                      |
 | `ImportPhase`                                                | `'validating' \| 'creating-story' \| 'processing-act' \| 'generating-world' \| 'saving-messages' \| 'finalizing' \| 'complete' \| 'error'` |
-| `ValidationResult` / `ValidationError` / `ValidationWarning` | Validation output with field-level errors and warnings                                                                                                               |
+| `ValidationResult` / `ValidationError` / `ValidationWarning` | Validation output with field-level errors and warnings                                                                                     |
 
 ### `transcript-parsers.ts`
 
@@ -178,18 +178,18 @@ Seeds the last act line's character profiles from supplied cards with one LLM ca
 
 Main coordinator. See [Two-Phase Import Flow](#two-phase-import-flow) above for the overall flow. Key internal helpers:
 
-| Function                     | Purpose                                                                                                                                                            |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `createActStructure()`       | Create every Act + main ActLine in DB and return preview act shells with localized fallback names                                                                  |
-| `enrichActTranscripts()`     | Parse transcripts, run narrative filling, and populate the preview act messages                                                                                    |
-| `createActAndLine()`         | Create Act and main ActLine in DB with `actWithNumberLabel()` / `mainLineNameLabel()` fallback names; track created IDs                                            |
-| `enrichTranscriptAct()`      | Parse transcript file, detect missing `sceneTitle`, call `runNarrativeFilling()`, merge results back                                                               |
+| Function                     | Purpose                                                                                                                                                                                  |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createActStructure()`       | Create every Act + main ActLine in DB and return preview act shells with localized fallback names                                                                                        |
+| `enrichActTranscripts()`     | Parse transcripts, run narrative filling, and populate the preview act messages                                                                                                          |
+| `createActAndLine()`         | Create Act and main ActLine in DB with `actWithNumberLabel()` / `mainLineNameLabel()` fallback names; track created IDs                                                                  |
+| `enrichTranscriptAct()`      | Parse transcript file, detect missing `sceneTitle`, call `runNarrativeFilling()`, merge results back                                                                                     |
 | `regenerateWorldFromCards()` | Generate `world.md` from the supplied character cards and the last supplied non-empty act card when present, if world content is absent and cards are available; otherwise return `null` |
-| `readAndSaveActCards()`      | Read act card files and save to `act-{N}/act-card.md` via `card-storage.ts`                                                                                        |
-| `loadCharacterCards()`       | Read character card files, extract names via `parseContent()`                                                                                                      |
-| `createMessagesFromParsed()` | Create DB message records + link to act line with sequence numbers                                                                                                 |
-| `extractCharacterName()`     | Uses `parseContent()` to extract name from "Core Identity" section of character card                                                                               |
-| `cleanupImport()`            | Rollback: delete messages → line entries → act lines → acts → story folder → story (reverse creation order)                                                        |
+| `readAndSaveActCards()`      | Read act card files and save to `act-{N}/act-card.md` via `card-storage.ts`                                                                                                              |
+| `loadCharacterCards()`       | Read character card files, extract names via `parseContent()`                                                                                                                            |
+| `createMessagesFromParsed()` | Create DB message records + link to act line with sequence numbers                                                                                                                       |
+| `extractCharacterName()`     | Uses `parseContent()` to extract name from "Core Identity" section of character card                                                                                                     |
+| `cleanupImport()`            | Rollback: delete messages → line entries → act lines → acts → story folder → story (reverse creation order)                                                                              |
 
 ### After import
 

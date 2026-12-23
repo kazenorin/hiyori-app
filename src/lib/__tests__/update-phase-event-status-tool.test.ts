@@ -74,13 +74,7 @@ import {
 	PHASE_EVENT_ALIGNMENT_MIN_POINTS,
 	type PhaseEventStatus,
 } from '#lib/ai/phase-event-status.ts';
-import {
-	createNarrativeOverrides,
-	ENDING_TYPES,
-	formatPhaseName,
-	type ActPhase,
-	type EndingType,
-} from '#lib/ai/narrative-types.ts';
+import { createNarrativeOverrides, ENDING_TYPES, formatPhaseName, type ActPhase, type EndingType } from '#lib/ai/narrative-types.ts';
 import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { log as logger } from '#lib/logging/logger.ts';

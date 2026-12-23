@@ -99,9 +99,7 @@ describe('guardToolsForBackgroundPhase', () => {
 			const guarded = guardToolsForPhase(tools, phase)!;
 			expect(guarded['read-phase-event'].description).toBe(tools['read-phase-event'].description);
 			expect(guarded['read-phase-event'].inputSchema).toBe(tools['read-phase-event'].inputSchema);
-			expect(await guarded['read-phase-event'].execute!({ eventName: 'The Vault' }, {} as never)).toBe(
-				`tools.guarded.notAllowed`
-			);
+			expect(await guarded['read-phase-event'].execute!({ eventName: 'The Vault' }, {} as never)).toBe(`tools.guarded.notAllowed`);
 		}
 	});
 

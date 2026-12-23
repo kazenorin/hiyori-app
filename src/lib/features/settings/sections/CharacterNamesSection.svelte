@@ -83,11 +83,11 @@
 					onValueChange={(v) => updateSettings({ characterNameSuggestionMode: v as 'ai' | 'analytic' })}
 				/>
 			</div>
-			<span class="text-xs text-surface-500 block"
-				>{settings.characterNameSuggestionMode === 'ai'
+			<span class="text-xs text-surface-500 block">
+				{settings.characterNameSuggestionMode === 'ai'
 					? t('settings.characterNameEngineAiDescription')
-					: t('settings.characterNameEngineAnalyticDescription')}</span
-			>
+					: t('settings.characterNameEngineAnalyticDescription')}
+			</span>
 		</div>
 	</Card>
 

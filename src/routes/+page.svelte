@@ -732,14 +732,17 @@
 													class="text-xs text-primary-400-500 hover:text-primary-700-300 transition-colors"
 													title="Copy message"
 													onclick={() => handleCopy(message.id, message.content)}
-													>{copiedId === message.id ? t('chat.copied') : t('chat.copy')}</button
 												>
+													{copiedId === message.id ? t('chat.copied') : t('chat.copy')}
+												</button>
 												{#if i === getMessages().length - 1 && isUserMessage(message)}
 													<button
 														class="text-xs text-error-500 hover:text-error-700 transition-colors"
 														title="Delete message"
-														onclick={() => handleDeleteOrphanedUserMessages()}>{t('chat.delete')}</button
+														onclick={() => handleDeleteOrphanedUserMessages()}
 													>
+														{t('chat.delete')}
+													</button>
 												{/if}
 											</div>
 										{/if}

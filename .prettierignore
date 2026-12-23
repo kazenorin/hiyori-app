@@ -8,6 +8,8 @@ src-tauri/
 package-lock.json
 skills-lock.json
 wiki/
+# Local agent scratch, already excluded from git via .git/info/exclude.
+.superpowers/
 # Bundled name database keeps one record per line so entry additions stay single-line diffs.
 src/lib/fs/*/names/
 # Prompt bytes are hashed into config-assets-manifest.yaml, so reformatting them is a content change.

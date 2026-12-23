@@ -234,8 +234,9 @@
 						</div>
 					{:else if actEnded}
 						<div class="mb-1">
-							<span class="text-xs font-medium text-surface-500 uppercase tracking-wider">{t('components.chatControls.decisionPoint')}</span
-							>
+							<span class="text-xs font-medium text-surface-500 uppercase tracking-wider">
+								{t('components.chatControls.decisionPoint')}
+							</span>
 							<div class="text-surface-950-50"><MarkdownContent content={t('components.chatControls.actEndDecisionContext')} /></div>
 						</div>
 						<div class="grid grid-cols-1 md:grid-cols-2 gap-2">
@@ -254,9 +255,9 @@
 					{:else}
 						{#if decisionContext}
 							<div class="mb-1">
-								<span class="text-xs font-medium text-surface-500 uppercase tracking-wider"
-									>{t('components.chatControls.decisionPoint')}</span
-								>
+								<span class="text-xs font-medium text-surface-500 uppercase tracking-wider">
+									{t('components.chatControls.decisionPoint')}
+								</span>
 								<div class="text-surface-950-50"><MarkdownContent content={decisionContext} /></div>
 							</div>
 						{/if}

@@ -1,8 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import {
-	ALIGNMENT_TIERS,
-	type AlignmentTier,
-} from '#lib/ai/ending-alignment-scoring.ts';
+import { ALIGNMENT_TIERS, type AlignmentTier } from '#lib/ai/ending-alignment-scoring.ts';
 import { ACT_PHASE_ORDER, ENDING_TYPES, type ActPhase, type EndingType } from '#lib/ai/narrative-types.ts';
 import {
 	formatEndingAlignmentSection,

@@ -2,11 +2,7 @@ import type JSZip from 'jszip';
 import type { StoryExportData } from './archive-schema';
 import { CURRENT_ARCHIVE_VERSION } from './archive-schema';
 import { EQUIP_STATUSES, INVENTORY_CATEGORIES, INVENTORY_EVENT_TYPES } from '#lib/db/inventory.ts';
-import {
-	PHASE_EVENT_ALIGNMENT_MAX_POINTS,
-	PHASE_EVENT_ALIGNMENT_MIN_POINTS,
-	PHASE_EVENT_STATUSES,
-} from '#lib/ai/phase-event-status.ts';
+import { PHASE_EVENT_ALIGNMENT_MAX_POINTS, PHASE_EVENT_ALIGNMENT_MIN_POINTS, PHASE_EVENT_STATUSES } from '#lib/ai/phase-event-status.ts';
 import { getActPhaseIndex, isValidEndingType } from '#lib/ai/narrative-types.ts';
 
 export interface ValidationResult {
@@ -80,8 +76,7 @@ function isPhaseEventStatusEntry(value: unknown): boolean {
 	const actPhaseValid = !hasActPhase || (typeof r.actPhase === 'string' && getActPhaseIndex(r.actPhase) >= 0);
 	const hasAlignment = r.endingAlignment !== undefined && r.endingAlignment !== null;
 	const hasAlignmentPoints = r.alignmentPoints !== undefined && r.alignmentPoints !== null;
-	const alignmentValid =
-		!hasAlignment || (typeof r.endingAlignment === 'string' && isValidEndingType(r.endingAlignment));
+	const alignmentValid = !hasAlignment || (typeof r.endingAlignment === 'string' && isValidEndingType(r.endingAlignment));
 	const alignmentPointsValid =
 		!hasAlignmentPoints ||
 		(typeof r.alignmentPoints === 'number' &&
