@@ -341,8 +341,11 @@
 		const actLineId = getActiveActLineId();
 		if (!actLineId || getIsBusy()) return;
 		try {
-			await deleteLastExchange(actLineId);
-			toaster.success({ title: t('chat.deleteSuccess') });
+			if (await deleteLastExchange(actLineId)) {
+				toaster.success({ title: t('chat.deleteSuccess') });
+			} else {
+				toaster.error({ title: t('chat.deleteFailed') });
+			}
 		} catch {
 			toaster.error({ title: t('chat.deleteFailed') });
 		}

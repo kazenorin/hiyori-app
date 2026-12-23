@@ -421,20 +421,25 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 	}
 }
 
-export async function deleteLastExchange(actLineId: string): Promise<void> {
-	let lastUserMsgIdx = messages.length - 1;
-	while (lastUserMsgIdx >= 0 && messages[lastUserMsgIdx].role !== 'user') {
-		lastUserMsgIdx--;
+export async function deleteLastExchange(actLineId: string): Promise<boolean> {
+	if (messages.length === 0) return false;
+
+	let fromIdx = messages.length - 1;
+	while (fromIdx >= 0 && messages[fromIdx].role !== 'user') {
+		fromIdx--;
 	}
 
-	if (lastUserMsgIdx === -1) return;
-	while (lastUserMsgIdx > 0 && messages[lastUserMsgIdx - 1].role === 'user') {
-		lastUserMsgIdx--;
+	// An assistant-only line (the act's opening narration) has no player turn to anchor
+	// on; the whole line is the exchange.
+	if (fromIdx === -1) fromIdx = 0;
+	while (fromIdx > 0 && messages[fromIdx - 1].role === 'user') {
+		fromIdx--;
 	}
 
 	await runManager.cleanupActLine(actLineId);
-	const { success, remaining } = await removeMessagesFromIndex(actLineId, messages, lastUserMsgIdx);
+	const { success, remaining } = await removeMessagesFromIndex(actLineId, messages, fromIdx);
 	if (success) setMessages(remaining);
+	return success;
 }
 
 /**
