@@ -1,6 +1,7 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
 import { getLocalizedActPhase, sceneCountLabel, writerPhaseAdvancement } from '#lib/definitions/pipeline-prompts.ts';
+import { actPlotHeader } from '#lib/definitions/common-headers.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import type { PhasePacing, PhasePacingStatus } from '#lib/ai/act-phase-pacing.ts';
 
@@ -89,6 +90,10 @@ const UNAVAILABLE_CASES: PhasePacing[] = [
 
 function countOccurrences(haystack: string, needle: string): number {
 	return haystack.split(needle).length - 1;
+}
+
+function pacingGuidance(status: PhasePacingStatus): string {
+	return ls(`pipeline.phasePacing.guidance.${status}`, { actPlotHeader: actPlotHeader() });
 }
 
 for (const locale of LOCALES) {
@@ -302,7 +307,7 @@ for (const locale of LOCALES) {
 			const guidance =
 				locale === 'en'
 					? [
-							'Continue relevant events using `Status` markers in `# Upcoming Scene Plot`',
+							'Continue relevant events using `Status` markers in `# {{upcomingScenePlotHeader}}`',
 							'Preserve with **exact `Event` titles** so tracking stays linked',
 							'Partially consumed `Active`',
 							'rewrite remaining fields (`Trigger`, `Outcome`, `State Delta`, `Constraints`)',
@@ -311,13 +316,13 @@ for (const locale of LOCALES) {
 							'never prune the sole route serving `Current Purpose` without replacing it or updating `## Phase Focus`',
 							'plan a fresh slate for the new phase',
 							'carry forward only relevant unresolved `Open Threads`',
-							"read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# Upcoming Scene Plot`",
+							"read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# {{upcomingScenePlotHeader}}`",
 							'support that direction in your events and state in `Ending Alignment`',
 							"`shifts`, `defers`, or `pauses` the Act Plot's ending trajectories",
 							'When review finds a loop',
 							'plan a limited in-fiction route (events, consequences, opportunities, or choices) back toward the next relevant planned beat',
 							'Do not require a phase advance',
-							"Reframe `# Act Plot`'s `Core Conflict` around how story events, revelations, or changed stakes have shaped it so far",
+							"Reframe `# {{actPlotHeader}}`'s `Core Conflict` around how story events, revelations, or changed stakes have shaped it so far",
 							'rather than restating the static Act Plot',
 							'Formulate a broad, phase-level `Current Purpose` for {{currentActPhase}}',
 							'If story events have substantially diverged, establish a new purpose',
@@ -327,13 +332,13 @@ for (const locale of LOCALES) {
 							'`Ending Alignment` does not substitute',
 							'though individual events may still support off-plan exploration or alternatives',
 							'`## Phase Focus` adapts `Core Conflict` to live stakes',
-							'states a durable, phase-level `Current Purpose` (adapted from `# Act Plot`, redefined after major divergence, or pivoted to remaining phase work if the original goal is already met)',
+							'states a durable, phase-level `Current Purpose` (adapted from `# {{actPlotHeader}}`, redefined after major divergence, or pivoted to remaining phase work if the original goal is already met)',
 							"materially addressed by at least one event's `Outcome` and `State Delta`",
 							'only for substantive off-plan arcs with real stakes, never filler',
 							'omit uncovered threads rather than padding',
 							'All NPC reactions, refusals, and concessions align with established character profiles and stakes',
 							'Evolved central tension shaped by story events so far',
-							'adapt `# Act Plot` to live stakes, or frame how it manifests at act start',
+							'adapt `# {{actPlotHeader}}` to live stakes, or frame how it manifests at act start',
 							'Broad, durable phase-level objective for {{currentActPhase}} (not a scene-by-scene checklist)',
 							'pivot to remaining phase work if the original goal is already met',
 							'Durable change to relationships, knowledge, leverage, inventory, world access, or closure',
@@ -350,7 +355,7 @@ for (const locale of LOCALES) {
 						]
 					: [
 							'目前階段為收束或結局時',
-							'依據 `# 下一場景劇情` 中的 `狀態` 標記及上方任何 `# 階段事件狀態更新` 延續相關事件',
+							'依據 `# {{upcomingScenePlotHeader}}` 中的 `狀態` 標記及上方任何 `# {{phaseEventTurnUpdatesHeader}}` 延續相關事件',
 							'保留時維持**確切的 `事件` 標題**以便系統持續追蹤',
 							'部分消耗的 `進行中`',
 							'改寫剩餘欄位 (`觸發條件`、`結果`、`狀態變化`、`約束條件`)',
@@ -358,14 +363,14 @@ for (const locale of LOCALES) {
 							'捨棄被近期場景取代或不再符合實質性標準的事件',
 							'除非已補上替代事件或更新 `## 階段焦點`，否則切勿修剪唯一服務於 `目前目的` 的路線',
 							'改為新階段規劃全新事件',
-							'僅延續立足於 `# 場景` 與 `## 編輯輸出` 的相關未解線索',
+							'僅延續立足於 `# {{scenesHeader}}` 與 `## {{editorOutputHeader}}` 的相關未解線索',
 							'從中讀取保留事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`',
 							'並在 `結局傾向` 中說明其如何',
 							'`轉移`、`延後` 或 `暫緩` 章節劇情的結局軌跡',
 							'當「需檢視」發現原地打轉時',
 							'請以故事內的事件、後果、機會或選擇規劃有限路線，引回下一個相關預定節拍',
 							'不要要求推進階段',
-							'根據目前為止的故事發展、揭露的資訊或已改變的利害關係，重新詮釋 `# 章節劇情` 中的 `核心衝突`',
+							'根據目前為止的故事發展、揭露的資訊或已改變的利害關係，重新詮釋 `# {{actPlotHeader}}` 中的 `核心衝突`',
 							'而非照搬靜態的章節劇情',
 							'為 {{currentActPhase}} 擬定一個宏觀、階段層面的 `目前目的`',
 							'若故事發展已大幅偏離，則確立新的目的',
@@ -407,12 +412,12 @@ for (const locale of LOCALES) {
 							'Event `Status` is strictly system-managed',
 							'owned exclusively by `## Open Threads`',
 							'`advances`, `locks`, `shifts`, `defers`, or `pauses`',
-							'# Previous Phase Events (Full Plan)',
+							'# {{phaseEventFullPlanHeader}}',
 							"read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it",
-							'rather than the summarized `# Upcoming Scene Plot`',
+							'rather than the summarized `# {{upcomingScenePlotHeader}}`',
 							'**unique** `Event` title',
 							'titles serve as lookup keys',
-							'# Phase Event Status Updates',
+							'# {{phaseEventTurnUpdatesHeader}}',
 						]
 					: [
 							'實質性與設計價值',
@@ -430,12 +435,12 @@ for (const locale of LOCALES) {
 							'事件的 `狀態` 完全由系統自動管理',
 							'僅屬於 `## 未解線索`',
 							'`推進`、`鎖定`、`轉移`、`延後` 或 `暫緩`',
-							'# 先前階段事件 (完整計劃)',
+							'# {{phaseEventFullPlanHeader}}',
 							'從中讀取保留事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`',
-							'而非摘要版的 `# 下一場景劇情`',
+							'而非摘要版的 `# {{upcomingScenePlotHeader}}`',
 							'**唯一**的 `事件` 標題',
 							'標題作為查閱用的鍵值',
-							'# 階段事件狀態更新',
+							'# {{phaseEventTurnUpdatesHeader}}',
 						];
 			for (const snippet of deterministicAndSeparationRules) expect(planner, snippet).toContain(snippet);
 
@@ -639,7 +644,7 @@ for (const locale of LOCALES) {
 						scenes: sceneCountLabel(pacing.graceScenes!),
 					})
 				);
-				expect(output, pacing.status).toContain(ls(`pipeline.phasePacing.guidance.${pacing.status}`).trim());
+				expect(output, pacing.status).toContain(pacingGuidance(pacing.status).trim());
 				expect(output, pacing.status).not.toMatch(/\bnull\b/i);
 			}
 		});
@@ -709,6 +714,11 @@ for (const locale of LOCALES) {
 			}
 		});
 
+		it('keeps the review-guidance Act Plot reference as a locale placeholder', () => {
+			expect(ls('pipeline.phasePacing.guidance.review')).toContain('{{actPlotHeader}}');
+			expect(pacingGuidance('review')).toContain(`# ${actPlotHeader()}`);
+		});
+
 		it('the formatted review block carries the full shared review policy', () => {
 			const review = NUMERIC_CASES.find((pacing) => pacing.status === 'review')!;
 			const output = formatPhasePacingSection(review);
@@ -721,7 +731,7 @@ for (const locale of LOCALES) {
 			for (const pacing of [...NUMERIC_CASES, ...UNAVAILABLE_CASES]) {
 				const output = formatPhasePacingSection(pacing);
 				const heading = `#### ${ls('pipeline.phasePacing.guidanceHeading')}`;
-				const guidance = ls(`pipeline.phasePacing.guidance.${pacing.status}`).trim();
+				const guidance = pacingGuidance(pacing.status).trim();
 				expect(countOccurrences(output, heading), pacing.status).toBe(1);
 				expect(output, pacing.status).toContain(`\n\n${heading}\n\n${guidance}`);
 			}

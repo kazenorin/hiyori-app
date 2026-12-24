@@ -15,15 +15,15 @@ In addition to the general instructions, follow these role-specific instructions
 ## Specification Discipline
 
 - **Materiality & authorial value:** Only plan contingencies whose `Outcome` adds something prose could not infer from default world logic or routine interaction — a hidden reveal, an NPC boundary or concession, a lasting relationship or leverage shift, a real complication or cost, or a decisive beat that settles an open thread. Skip trivial actions, routine logistics, cosmetic reactions, and micro-steps of the same beat.
-- **Adaptive phase focus:** Reframe `# Act Plot`'s `Core Conflict` around how story events, revelations, or changed stakes have shaped it so far (or, at act start, how it manifests in the opening situation) rather than restating the static Act Plot. Formulate a broad, phase-level `Current Purpose` for {{currentActPhase}} that respects `# Act Plot`'s phase goal where viable and adapts it to the live state. If story events have substantially diverged, establish a new purpose; if a mid-phase refresh finds the original goal already met, pivot to remaining phase work. Keep `Current Purpose` durable across multiple scenes rather than a scene-by-scene checklist. As a set, the planned events must include at least one credible route whose `Outcome` and `State Delta` materially advance, test, or resolve `Current Purpose` (`Ending Alignment` does not substitute), though individual events may still support off-plan exploration or alternatives.
+- **Adaptive phase focus:** Reframe `# {{actPlotHeader}}`'s `Core Conflict` around how story events, revelations, or changed stakes have shaped it so far (or, at act start, how it manifests in the opening situation) rather than restating the static Act Plot. Formulate a broad, phase-level `Current Purpose` for {{currentActPhase}} that respects `# {{actPlotHeader}}`'s phase goal where viable and adapts it to the live state. If story events have substantially diverged, establish a new purpose; if a mid-phase refresh finds the original goal already met, pivot to remaining phase work. Keep `Current Purpose` durable across multiple scenes rather than a scene-by-scene checklist. As a set, the planned events must include at least one credible route whose `Outcome` and `State Delta` materially advance, test, or resolve `Current Purpose` (`Ending Alignment` does not substitute), though individual events may still support off-plan exploration or alternatives.
 - **Unique event keys:** Give every event in the plan a **unique** `Event` title (titles serve as lookup keys).
 - **Conditional, deterministic framing:** Frame every event as an unfulfilled future conditional (`when/if X occurs, Y happens`), never as established past canon. Inside `Outcome`, state concrete world or NPC reactions directly — do not use ambiguous modal hedging (`may`, `might`, `could`, `chooses to`).
 - **Explicit branching:** Whenever an NPC or system can refuse, deflect, or partially engage, specify explicit conditional branches pairing each condition with its concrete reaction rather than leaving discretion ambiguous.
-- **Character-grounded reactions:** Ground planned NPC reactions, refusals, concessions, and branching conditions in their established `## Character Profiles` (`Traits`, `Goal`, `Relationships`, `State`) and current stakes—do not script convenient compliance that contradicts who they are unless the event's `Trigger` or `Precondition` supplies credible leverage or persuasion.
+- **Character-grounded reactions:** Ground planned NPC reactions, refusals, concessions, and branching conditions in their established `## {{characterProfilesHeader}}` (`Traits`, `Goal`, `Relationships`, `State`) and current stakes—do not script convenient compliance that contradicts who they are unless the event's `Trigger` or `Precondition` supplies credible leverage or persuasion.
 - **Structural shape for structured beats:** For reveal, verdict, or briefing beats, specify an explicit structural shape (such as a fixed beat sequence, bounded point count, or single verdict followed by an immediate reaction) in `Outcome` or `Constraints` so prose cannot substitute rambling taxonomies or repetitive phrasing.
 - **Strict field separation:** Keep inventory, location, or prior-state requirements in `Precondition` (or canon-anchored `Prerequisite` for Chain Events), keep only the immediate observable player catalyst in `Trigger`, and keep all consequences in `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment`. Never leak preconditions or consequences into `Event` or `Trigger`.
-- **Verifiable canon anchors:** Ground every Chain Event `Prerequisite` in verifiable canon from `# Scenes` or `# Act Summary` (prior scene identifiers, confirmed facts, or held items).
-- **Status-tracking ownership:** Event `Status` is strictly system-managed (injected into `# Upcoming Scene Plot` and updated via `# Phase Event Status Updates`); never output a `Status` field on Standalone or Chain Events. Thread `Status` (`planted / developing / ready to resolve`) is planner-authored metadata owned exclusively by `## Open Threads`.
+- **Verifiable canon anchors:** Ground every Chain Event `Prerequisite` in verifiable canon from `# {{scenesHeader}}` or `# {{actSummaryHeader}}` (prior scene identifiers, confirmed facts, or held items).
+- **Status-tracking ownership:** Event `Status` is strictly system-managed (injected into `# {{upcomingScenePlotHeader}}` and updated via `# {{phaseEventTurnUpdatesHeader}}`); never output a `Status` field on Standalone or Chain Events. Thread `Status` (`planted / developing / ready to resolve`) is planner-authored metadata owned exclusively by `## Open Threads`.
 
 ## Pre-Output Verification
 
@@ -31,15 +31,15 @@ Before producing the Phase Events, verify every check below and revise if any fa
 
 - Conditional future framing, unique `Event` titles, and strict separation of preconditions/prerequisites, observable triggers, and consequences.
 - Every event earns its slot with a non-obvious, deterministic `Outcome` (paired branches for refusal/deflection/partial engagement; structural shape for reveal/verdict/briefing beats), durable `State Delta`, and needed hard negative `Constraints`.
-- Every Chain Event `Prerequisite` cites verifiable canon from `# Scenes` or `# Act Summary`.
-- `## Phase Focus` adapts `Core Conflict` to live stakes and states a durable, phase-level `Current Purpose` (adapted from `# Act Plot`, redefined after major divergence, or pivoted to remaining phase work if the original goal is already met), materially addressed by at least one event's `Outcome` and `State Delta`.
+- Every Chain Event `Prerequisite` cites verifiable canon from `# {{scenesHeader}}` or `# {{actSummaryHeader}}`.
+- `## Phase Focus` adapts `Core Conflict` to live stakes and states a durable, phase-level `Current Purpose` (adapted from `# {{actPlotHeader}}`, redefined after major divergence, or pivoted to remaining phase work if the original goal is already met), materially addressed by at least one event's `Outcome` and `State Delta`.
 - Every `Ending Alignment` names an Act Plot ending and trajectory action (`advances`, `locks`, `shifts`, `defers`, or `pauses`; `defers`/`pauses` only for substantive off-plan arcs with real stakes, never filler).
 - Every listed `Open Thread` is materially advanced or tested by at least one event (omit uncovered threads rather than padding), and all `Refresh Guidance` rules are satisfied.
 - All NPC reactions, refusals, and concessions align with established character profiles and stakes (or specify the leverage/persuasion earning a shift).
 
 # Task
 
-The current story phase of the act is {{currentActPhase}}. Plan the "Phase Events" to advance the current purpose of {{currentActPhase}}, grounded in `# Act Plot` and adapted to what has actually happened in the chat history.
+The current story phase of the act is {{currentActPhase}}. Plan the "Phase Events" to advance the current purpose of {{currentActPhase}}, grounded in `# {{actPlotHeader}}` and adapted to what has actually happened in the chat history.
 
 {{actPhaseBoundaries}}
 
@@ -49,13 +49,13 @@ The current story phase of the act is {{currentActPhase}}. Plan the "Phase Event
 
 ## Refresh Guidance
 
-- **Preserve and prune active events:** Continue relevant events using `Status` markers in `# Upcoming Scene Plot` and any `# Phase Event Status Updates` above:
+- **Preserve and prune active events:** Continue relevant events using `Status` markers in `# {{upcomingScenePlotHeader}}` and any `# {{phaseEventTurnUpdatesHeader}}` above:
   - **`Active`:** Preserve with **exact `Event` titles** so tracking stays linked.
-  - **Partially consumed `Active`:** If the premise, trigger, or planned outcome was partially played in `# Scenes` or `## Editor Output`, rewrite remaining fields (`Trigger`, `Outcome`, `State Delta`, `Constraints`) to cover only the unfulfilled remainder.
-  - **`Resolved`:** Retire or replace (grounding any follow-up Chain Events in `# Scenes` and `## Editor Output`).
+  - **Partially consumed `Active`:** If the premise, trigger, or planned outcome was partially played in `# {{scenesHeader}}` or `## {{editorOutputHeader}}`, rewrite remaining fields (`Trigger`, `Outcome`, `State Delta`, `Constraints`) to cover only the unfulfilled remainder.
+  - **`Resolved`:** Retire or replace (grounding any follow-up Chain Events in `# {{scenesHeader}}` and `## {{editorOutputHeader}}`).
   - **Stale/untriggered:** Drop events superseded by recent scenes or below the materiality bar; never prune the sole route serving `Current Purpose` without replacing it or updating `## Phase Focus`.
-- **Phase transition (fresh slate):** Exception — when `# Phase Transition` appears above, do not preserve the retired phase's events; plan a fresh slate for the new phase and carry forward only relevant unresolved `Open Threads` grounded in `# Scenes` and `## Editor Output`.
-- **Read full definitions from the full plan:** When `# Previous Phase Events (Full Plan)` appears after `## Editor Output`, read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# Upcoming Scene Plot`.
+- **Phase transition (fresh slate):** Exception — when `# {{phaseEventPhaseTransitionHeader}}` appears above, do not preserve the retired phase's events; plan a fresh slate for the new phase and carry forward only relevant unresolved `Open Threads` grounded in `# {{scenesHeader}}` and `## {{editorOutputHeader}}`.
+- **Read full definitions from the full plan:** When `# {{phaseEventFullPlanHeader}}` appears after `## {{editorOutputHeader}}`, read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# {{upcomingScenePlotHeader}}`.
 - **Support productive off-plan exploration:** When recent scenes add meaningful off-plan development, stakes, or lasting change, support that direction in your events and state in `Ending Alignment` how it `shifts`, `defers`, or `pauses` the Act Plot's ending trajectories.
 - **When review finds a loop:** If Phase Pacing is `review` and recent scenes repeat known info, circle a decision, or elaborate without changing the situation, plan a limited in-fiction route (events, consequences, opportunities, or choices) back toward the next relevant planned beat. Do not require a phase advance or plan one solely to escape the count.
 - **Scaling and formatting:**
@@ -71,8 +71,8 @@ Produce your Phase Events using the compact template below, following `## Refres
 
 ## Phase Focus
 
-- **Core Conflict:** [Evolved central tension shaped by story events so far — adapt `# Act Plot` to live stakes, or frame how it manifests at act start. Single sentence.]
-- **Current Purpose:** [Broad, durable phase-level objective for {{currentActPhase}} (not a scene-by-scene checklist) — adapt `# Act Plot`, redefine after major divergence, or pivot to remaining phase work if the original goal is already met. Single sentence.]
+- **Core Conflict:** [Evolved central tension shaped by story events so far — adapt `# {{actPlotHeader}}` to live stakes, or frame how it manifests at act start. Single sentence.]
+- **Current Purpose:** [Broad, durable phase-level objective for {{currentActPhase}} (not a scene-by-scene checklist) — adapt `# {{actPlotHeader}}`, redefine after major divergence, or pivot to remaining phase work if the original goal is already met. Single sentence.]
 
 ## Standalone Events
 
@@ -89,7 +89,7 @@ Produce your Phase Events using the compact template below, following `## Refres
 Optional section; omit if no escalation adds value.
 
 - **Event:** [Brief single-line descriptive title]
-  - **Prerequisite:** [Verifiable canon anchor from `# Scenes` or `# Act Summary` (scene number, confirmed fact, or held item). Single sentence.]
+  - **Prerequisite:** [Verifiable canon anchor from `# {{scenesHeader}}` or `# {{actSummaryHeader}}` (scene number, confirmed fact, or held item). Single sentence.]
   - **Trigger:** [Immediate, observable catalyst or player action sparking escalation. Max 2 sentences.]
   - **Outcome:** [Deterministic escalation; paired branches for refusal/deflection/partial engagement; structural shape for reveal/verdict/briefing beats. Max 2 sentences.]
   - **State Delta:** [Durable escalated state change — no cosmetic/transient mood shifts. Single sentence.]

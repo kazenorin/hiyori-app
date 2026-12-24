@@ -1,6 +1,7 @@
 import { ls } from '#lib/localization/index.ts';
 import type { PhasePacing, PhasePacingStatus } from '#lib/ai/act-phase-pacing.ts';
 import { getLocalizedActPhase, sceneCountLabel } from './pipeline-prompts.ts';
+import { actPlotHeader } from './common-headers.ts';
 
 const STATUS_KEYS: Record<PhasePacingStatus, string> = {
 	unavailable: 'pipeline.phasePacing.statuses.unavailable',
@@ -51,7 +52,13 @@ export function formatPhasePacingSection(pacing: PhasePacing | null): string {
 	if (!isUnavailable) {
 		lines.push(ls('pipeline.phasePacing.guidance.shared'), '');
 	}
-	lines.push(...bullets, '', `#### ${ls('pipeline.phasePacing.guidanceHeading')}`, '', ls(GUIDANCE_KEYS[pacing.status]).trim());
+	lines.push(
+		...bullets,
+		'',
+		`#### ${ls('pipeline.phasePacing.guidanceHeading')}`,
+		'',
+		ls(GUIDANCE_KEYS[pacing.status], { actPlotHeader: actPlotHeader() }).trim()
+	);
 
 	return lines.join('\n');
 }

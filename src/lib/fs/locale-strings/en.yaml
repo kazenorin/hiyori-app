@@ -158,7 +158,7 @@ pipeline:
         - If they still add meaningful development, new stakes, or lasting change, continue the current direction without rushing the phase.
         - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, gently steer back toward the planned direction using your role's output.
         Preserve player agency: do not force choices, invalidate player actions, or reveal hidden plan details.
-        When steering back, stay in-fiction: let an NPC close an exhausted exchange, add an interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path. Keep every beat in character: established traits, goals, and voice shape *how* characters act, rather than turning them into plot devices.
+        When steering back, stay in-fiction: let an NPC close an exhausted exchange, add an interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# {{actPlotHeader}}`) naturally into the protagonist's path. Keep every beat in character: established traits, goals, and voice shape *how* characters act, rather than turning them into plot devices.
       unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow the rest of the phase instructions.'
   endingAlignment:
     heading: Ending Alignment
@@ -292,7 +292,7 @@ pipeline:
     upcomingScenePlotDescription:
       guidance: 'This Scene Plot is a plan drafted by the plot planner for the upcoming scene. Treat it as directional guidance, not established events — the actual story will emerge through player choices within this framework.'
       phaseEvent: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase. Treat them as intent, not established facts — the actual story will emerge through player choices within this framework.'
-      phaseEventSummary: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase, showing titles, tracked statuses (when active or resolved), preconditions/prerequisites, and triggers only. Outcomes, state deltas, constraints, and ending alignments are withheld until needed (the Writer retrieves them via tool). Treat events, statuses, and retrieved outcomes as intent and tracking, not established canon — what actually happened is defined solely by `# Scenes` and `# Act Summary`.'
+      phaseEventSummary: 'These Phase Events are conditional possibilities drafted by the plot planner for the current phase, showing titles, tracked statuses (when active or resolved), preconditions/prerequisites, and triggers only. Outcomes, state deltas, constraints, and ending alignments are withheld until needed (the Writer retrieves them via tool). Treat events, statuses, and retrieved outcomes as intent and tracking, not established canon — what actually happened is defined solely by `# {{scenesHeader}}` and `# {{actSummaryHeader}}`.'
     editorTemplateFitter: >
       The "Editor Output" does not follow the required template format. Restructure it to match the Writer Output Template
       by inserting the appropriate section headers defined by "Writer Output Template" without changing any content.
@@ -935,13 +935,13 @@ tools:
   readPhaseEvent:
     description: >
       Writer only. Read-only lookup returning the withheld `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment`
-      for a single Phase Event from `# Upcoming Scene Plot`. Reading does not change an event's status — call
+      for a single Phase Event from `# {{upcomingScenePlotHeader}}`. Reading does not change an event's status — call
       `update-phase-event-status` to activate or resolve it. Returned details are planned intent, not established canon.
       Call before writing any scene text (never after scene text has started), only when an untriggered
       event's Trigger is satisfied (with any Precondition or Prerequisite established) or an active event's planned
       reference is not already in context. Do not call speculatively or for multiple unrelated events in one scene.
     parameters:
-      eventName: 'Exact event title from the `Event` field of `# Upcoming Scene Plot`.'
+      eventName: 'Exact event title from the `Event` field of `# {{upcomingScenePlotHeader}}`.'
     messages:
       noPlan: 'No active Phase Events plan with hidden details is available for this turn.'
       noHiddenFields: 'Phase Event "{{eventName}}" has no withheld planning details.'
@@ -960,8 +960,8 @@ tools:
       Plot's possible endings (`good`, `bad`, `bittersweet`, or `alternative`); omit it for neutral or incidental
       events that do not shift ending alignment.
     parameters:
-      eventName: 'Exact event title from the `Event` field of `# Upcoming Scene Plot`.'
-      fromStatus: 'Current status: "untriggered" (when unmarked in `# Upcoming Scene Plot`) or "active" ("resolved" is terminal and cannot transition).'
+      eventName: 'Exact event title from the `Event` field of `# {{upcomingScenePlotHeader}}`.'
+      fromStatus: 'Current status: "untriggered" (when unmarked in `# {{upcomingScenePlotHeader}}`) or "active" ("resolved" is terminal and cannot transition).'
       toStatus: 'Target status: "active" (continues across scenes) or "resolved" (concludes in this scene).'
       endingAlignment:
         description: "Optional. Record a meaningful shift toward one of the Act Plot's possible endings on this transition; omit for neutral or incidental events that do not shift ending alignment."

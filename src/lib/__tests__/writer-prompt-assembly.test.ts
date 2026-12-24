@@ -329,7 +329,7 @@ describe('writer prompt assembly', () => {
 							'`character-details`',
 							'`Other Characters`',
 							'**Character Fidelity:**',
-							'`## Character Profiles`',
+							'`## {{characterProfilesHeader}}`',
 							'`Logline`',
 							'`Traits`',
 							'`Voice`',
@@ -339,14 +339,14 @@ describe('writer prompt assembly', () => {
 							'rather than a line to repeat',
 							'caricature',
 							'compliant plot devices',
-							'`### Player Response`',
+							'`### {{playerResponseHeader}}`',
 							'starting point, not a rigid cage',
 						]
 					: [
 							'`character-details`',
 							'`其他角色`',
 							'**角色一致性:**',
-							'`## 角色檔案`',
+							'`## {{characterProfilesHeader}}`',
 							'`概述`',
 							'`特質`',
 							'`語氣`',
@@ -356,7 +356,7 @@ describe('writer prompt assembly', () => {
 							'而非照搬重複的台詞',
 							'臉譜化刻板印象',
 							'順從的劇情工具',
-							'`### 玩家回應`',
+							'`### {{playerResponseHeader}}`',
 							'起點而非僵硬牢籠',
 						];
 			for (const snippet of roleChecks) {

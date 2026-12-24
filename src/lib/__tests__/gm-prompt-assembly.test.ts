@@ -160,6 +160,7 @@ async function renderGmTail(
 	currentActPhase: ActPhase | null,
 	tools?: ToolSet
 ): Promise<string> {
+	await loadLocaleStrings(locale);
 	let rendered: { content: string }[] = [];
 	lastRequestTools = undefined;
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {

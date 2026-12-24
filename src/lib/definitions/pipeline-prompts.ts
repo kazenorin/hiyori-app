@@ -134,7 +134,11 @@ export const actPlotTailoredExperience = (plotMode: PlotMode) =>
 export const actPlotDescription = () => ls('pipeline.extraction.actPlotDescription');
 export const upcomingScenePlotGuidanceDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.guidance');
 export const upcomingScenePlotPhaseEventDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.phaseEvent');
-export const upcomingScenePlotPhaseEventSummaryDescription = () => ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary');
+export const upcomingScenePlotPhaseEventSummaryDescription = () =>
+	ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary', {
+		scenesHeader: scenesHeader(),
+		actSummaryHeader: actSummaryHeader(),
+	});
 
 // Phase Events section
 export const phaseEventStandaloneHeader = () => ls('pipeline.phaseEvents.headers.standalone');
