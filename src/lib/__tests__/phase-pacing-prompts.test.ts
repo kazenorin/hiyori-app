@@ -104,16 +104,16 @@ for (const locale of LOCALES) {
 			}
 		});
 
-		it('places phasePacing, phaseAdvancement, actConclusion, and endingAlignment inside Act Phases before Grounding Check and Output Format', () => {
+		it('places phasePacing, endingAlignment, actConclusion, and phaseAdvancement inside Act Phases before Grounding Check and Output Format', () => {
 			const writer = prompt(locale, 'writer', PHASE_EVENT_WRITER);
 			expect(countOccurrences(writer, '{{phaseAdvancement}}')).toBe(1);
 			expect(countOccurrences(writer, '{{actConclusion}}')).toBe(1);
 			const skipReadIndex = writer.indexOf('{{skipPreviousSceneRead}}');
 			const boundariesIndex = writer.indexOf('{{actPhaseBoundaries}}');
 			const pacingIndex = writer.indexOf('{{phasePacing}}');
-			const advancementIndex = writer.indexOf('{{phaseAdvancement}}');
-			const conclusionIndex = writer.indexOf('{{actConclusion}}');
 			const endingAlignmentIndex = writer.indexOf('{{endingAlignment}}');
+			const conclusionIndex = writer.indexOf('{{actConclusion}}');
+			const advancementIndex = writer.indexOf('{{phaseAdvancement}}');
 			const groundingHeading = locale === 'en' ? '## Grounding Check' : '## 根據檢查';
 			const groundingIndex = writer.indexOf(groundingHeading);
 			const outputHeading = locale === 'en' ? '## Output Format' : '## 輸出格式';
@@ -121,10 +121,10 @@ for (const locale of LOCALES) {
 			expect(skipReadIndex).toBeGreaterThan(-1);
 			expect(boundariesIndex).toBeGreaterThan(skipReadIndex);
 			expect(pacingIndex).toBeGreaterThan(boundariesIndex);
-			expect(advancementIndex).toBeGreaterThan(pacingIndex);
-			expect(conclusionIndex).toBeGreaterThan(advancementIndex);
-			expect(endingAlignmentIndex).toBeGreaterThan(conclusionIndex);
-			expect(groundingIndex).toBeGreaterThan(endingAlignmentIndex);
+			expect(endingAlignmentIndex).toBeGreaterThan(pacingIndex);
+			expect(conclusionIndex).toBeGreaterThan(endingAlignmentIndex);
+			expect(advancementIndex).toBeGreaterThan(conclusionIndex);
+			expect(groundingIndex).toBeGreaterThan(advancementIndex);
 			expect(outputIndex).toBeGreaterThan(groundingIndex);
 		});
 

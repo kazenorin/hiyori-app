@@ -188,7 +188,7 @@ const FIXTURES: Record<Locale, LocaleFixture> = {
 		sections: { standalone: 'Standalone Events', chain: 'Chain Events' },
 		messages: {
 			noPlan: 'No active Phase Events plan with hidden details is available for this turn.',
-			noHiddenFields: 'Phase Event "{{eventName}}" has no hidden Outcome or Ending Alignment fields.',
+			noHiddenFields: 'Phase Event "{{eventName}}" has no withheld planning details.',
 			notFound: 'No Phase Event matching "{{eventName}}" was found. Available events: {{availableEvents}}',
 			ambiguous: 'Multiple Phase Events match "{{eventName}}": {{candidates}}. Call again with the exact event title.',
 			duplicateHeader: 'Multiple Phase Events share the title "{{eventName}}":',
@@ -269,7 +269,7 @@ const FIXTURES: Record<Locale, LocaleFixture> = {
 		sections: { standalone: '獨立事件', chain: '連鎖事件' },
 		messages: {
 			noPlan: '本回合沒有包含隱藏細節的進行中階段事件計劃。',
-			noHiddenFields: '階段事件「{{eventName}}」沒有隱藏的結果或結局傾向欄位。',
+			noHiddenFields: '階段事件「{{eventName}}」沒有暫不顯示的規劃細節。',
 			notFound: '找不到符合「{{eventName}}」的階段事件。可用的事件: {{availableEvents}}',
 			ambiguous: '有多個階段事件符合「{{eventName}}」: {{candidates}}。請以確切的事件標題再次呼叫。',
 			duplicateHeader: '有多個階段事件共用標題「{{eventName}}」:',

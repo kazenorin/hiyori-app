@@ -229,7 +229,7 @@ pipeline:
       openingSceneNote: 'This is the opening scene of this act: there are no prior scenes in this act, no player response, and no `# Upcoming Scene Plot` yet — establish the opening situation directly from the sections above.'
       providedScenes: "- `# Scenes` — for each recent scene: `### Scene title`, `### Background`, `### Narrative Body`, `### Turn Of Events`, `### Player Response`; the last block is Scene {{previousScene}}, carrying the player's response you continue from"
       providedUpcomingScenePlotGuidance: '- `# Upcoming Scene Plot` — the Scene Plot planning Scene {{currentScene}}'
-      providedUpcomingScenePlotPhaseEvent: '- `# Upcoming Scene Plot` — Phase Events (titles, prerequisites, triggers, and `Active` / `Resolved` status markers; unmarked events are `untriggered`) and open threads for the {{currentActPhase}} phase; `Outcome` and `Ending Alignment` are recalled above when active or retrieved via `read-phase-event`'
+      providedUpcomingScenePlotPhaseEvent: '- `# Upcoming Scene Plot` — Phase Events (titles, prerequisites, triggers, and `Active` / `Resolved` status markers; unmarked events are `untriggered`) and open threads for the {{currentActPhase}} phase; `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` are recalled above when active or retrieved via `read-phase-event`'
       skipPreviousSceneRead: 'Do not use `read-scene` on Scene {{previousScene}} — you already have its full narrative body.'
       providedTurnOfEvents: "\n- the Turn Of Events instructions"
       turnOfEventsReinforcementPhrase: "\nYou must also consider the Turn Of Events that may drive the story to a different direction."
@@ -944,7 +944,7 @@ tools:
       eventName: 'Exact event title from the `Event` field of `# Upcoming Scene Plot`.'
     messages:
       noPlan: 'No active Phase Events plan with hidden details is available for this turn.'
-      noHiddenFields: 'Phase Event "{{eventName}}" has no hidden Outcome or Ending Alignment fields.'
+      noHiddenFields: 'Phase Event "{{eventName}}" has no withheld planning details.'
       notFound: 'No Phase Event matching "{{eventName}}" was found. Available events: {{availableEvents}}'
       ambiguous: 'Multiple Phase Events match "{{eventName}}": {{candidates}}. Call again with the exact event title.'
       duplicateHeader: 'Multiple Phase Events share the title "{{eventName}}":'
@@ -954,8 +954,9 @@ tools:
       `active` → `resolved`). Calling `read-phase-event` does not change status — call this tool before writing any scene text
       (never after scene text has started) when this scene activates an untriggered event
       (`active` if it continues across scenes; `resolved` if it triggers and concludes in this scene) or resolves an
-      active event. Optionally supply `endingAlignment` on either an activating (`untriggered` → `active`) or
-      resolving (`→ resolved`) transition when this event meaningfully steers the narrative toward one of the Act
+      active event. Do not activate or resolve multiple unrelated Phase Events in the same scene. Optionally supply
+      `endingAlignment` on activation (`untriggered` → `active`, weighted lightly as an early lean) and/or resolution
+      (`→ resolved`, full payoff weight) whenever that transition meaningfully steers the narrative toward one of the Act
       Plot's possible endings (`good`, `bad`, `bittersweet`, or `alternative`); omit it for neutral or incidental
       events that do not shift ending alignment.
     parameters:
@@ -965,7 +966,7 @@ tools:
       endingAlignment:
         description: "Optional. Record a meaningful shift toward one of the Act Plot's possible endings on this transition; omit for neutral or incidental events that do not shift ending alignment."
         alignment: 'Target ending trajectory from the Act Plot: "good", "bad", "bittersweet", or "alternative".'
-        points: 'Impact weight as an integer from 1 to 5: 1 = subtle/incidental lean, 2 = noticeable nudge, 3 = clear alignment beat, 4 = major turning point, 5 = decisive/defining beat.'
+        points: 'Impact weight as an integer from 1 to 5: 1 = subtle lean, 2 = noticeable nudge, 3 = clear alignment beat, 4 = major turning point, 5 = decisive/defining beat.'
     messages:
       noPlan: 'No active Phase Events plan is available for this turn.'
       notFound: 'No Phase Event matching "{{eventName}}" was found. Available events: {{availableEvents}}'

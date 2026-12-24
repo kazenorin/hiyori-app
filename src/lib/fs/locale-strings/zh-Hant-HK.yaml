@@ -228,7 +228,7 @@ pipeline:
       openingSceneNote: '這是本章節的開場場景，目前尚未有先前場景、玩家回應或 `# 下一場景劇情`——請直接依據上方提供的區塊建立開場情境。'
       providedScenes: '- `# 場景` — 每個近期場景的 `### 場景標題`、`### 背景`、`### 敘事正文`、`### 劇情轉折`、`### 玩家回應`；最後一個區塊是場景 {{previousScene}}，其中帶有你要延續的玩家回應'
       providedUpcomingScenePlotGuidance: '- `# 下一場景劇情` — 規劃場景 {{currentScene}} 的場景劇情'
-      providedUpcomingScenePlotPhaseEvent: '- `# 下一場景劇情` — {{currentActPhase}} 階段的階段事件 (標題、前置條件、觸發條件與 `進行中` / `已解決` 狀態標記；未標註者為 `未觸發`) 及未解線索；進行中事件的 `結果` 與 `結局傾向` 會於上方列出，其餘於需要時透過 `read-phase-event` 取得'
+      providedUpcomingScenePlotPhaseEvent: '- `# 下一場景劇情` — {{currentActPhase}} 階段的階段事件 (標題、前置條件、觸發條件與 `進行中` / `已解決` 狀態標記；未標註者為 `未觸發`) 及未解線索；進行中事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向` 會於上方列出，其餘於需要時透過 `read-phase-event` 取得'
       skipPreviousSceneRead: '請勿對場景 {{previousScene}} 使用 `read-scene`，因為你已擁有其完整敘事正文。'
       providedTurnOfEvents: "\n- 劇情轉折指令"
       turnOfEventsReinforcementPhrase: "\n你也必須考慮可能使故事轉向不同方向的劇情轉折。"
@@ -937,7 +937,7 @@ tools:
       eventName: '`# 下一場景劇情` 中 `事件` 欄位的確切事件標題。'
     messages:
       noPlan: '本回合沒有包含隱藏細節的進行中階段事件計劃。'
-      noHiddenFields: '階段事件「{{eventName}}」沒有隱藏的結果或結局傾向欄位。'
+      noHiddenFields: '階段事件「{{eventName}}」沒有暫不顯示的規劃細節。'
       notFound: '找不到符合「{{eventName}}」的階段事件。可用的事件: {{availableEvents}}'
       ambiguous: '有多個階段事件符合「{{eventName}}」: {{candidates}}。請以確切的事件標題再次呼叫。'
       duplicateHeader: '有多個階段事件共用標題「{{eventName}}」:'
@@ -946,7 +946,8 @@ tools:
       僅供寫手使用。記錄階段事件的狀態轉換 (`untriggered` → `active`、`untriggered` → `resolved` 或 `active` → `resolved`)。
       呼叫 `read-phase-event` 不會改變狀態——請於撰寫任何場景文字之前呼叫此工具 (一旦開始撰寫場景文字即不可呼叫)，以記錄本場景啟動的未觸發事件
       (衝突跨場景持續展開設為 `active`，於本場景內觸發並收束設為 `resolved`) 或本場景收束的進行中事件。
-      當此事件實質推動敘事朝向章節劇情的某個可能結局 (`good`、`bad`、`bittersweet` 或 `alternative`) 發展時，可於啟動 (`untriggered` → `active`) 或解決 (`→ resolved`) 轉換時選填 `endingAlignment`；若事件屬中性或無關結局走向，請省略。
+      切勿在同一場景中啟動或解決多個互不相關的階段事件。
+      當該次狀態轉換實質推動敘事朝向章節劇情的某個可能結局 (`good`、`bad`、`bittersweet` 或 `alternative`) 發展時，可於啟動 (`untriggered` → `active`，作為初期傾向權重較輕) 及/或解決 (`→ resolved`，計入完整結局權重) 時選填 `endingAlignment`；若事件屬中性或無關結局走向，請省略。
     parameters:
       eventName: '`# 下一場景劇情` 中 `事件` 欄位的確切事件標題。'
       fromStatus: '事件目前狀態: "untriggered" (`# 下一場景劇情` 中未標註時的預設狀態) 或 "active" ("resolved" 為終態，無法再轉換)。'
@@ -954,7 +955,7 @@ tools:
       endingAlignment:
         description: '選填。於本次狀態轉換時記錄事件對章節劇情可能結局的實質偏向；若事件屬中性或附帶節拍且不影響結局傾向，請省略。'
         alignment: '對應章節劇情的目標結局軌跡: "good" (好結局)、"bad" (壞結局)、"bittersweet" (苦樂參半結局) 或 "alternative" (另類結局)。'
-        points: '影響力權重，為 1 至 5 的整數: 1 = 細微/附帶傾向，2 = 可察覺的推動，3 = 明確的傾向節拍，4 = 重大轉折點，5 = 決定性/關鍵定調節拍。'
+        points: '影響力權重，為 1 至 5 的整數: 1 = 細微傾向，2 = 可察覺的推動，3 = 明確的傾向節拍，4 = 重大轉折點，5 = 決定性/關鍵定調節拍。'
     messages:
       noPlan: '本回合沒有進行中的階段事件計劃。'
       notFound: '找不到符合「{{eventName}}」的階段事件。可用的事件: {{availableEvents}}'

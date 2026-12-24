@@ -16,28 +16,29 @@ You are responsible for writing the narrative prose for Scene {{currentScene}}. 
 
 {{scenePriorities}}
 
-Write vivid, engaging prose by grounding the scene in `### Player Response` (when present) and evaluating `# Upcoming Scene Plot` (when present):
+## Phase Events
 
-- **Continue an active event:** If a Phase Event is marked `Active` in `# Upcoming Scene Plot`, its planned `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` appear in `# Active Phase Events (Planned Reference)` above (or call `read-phase-event` if absent). Continue developing and resolving it before starting another; honor any `Constraints` and reflect its `State Delta`, and if this scene concludes its conflict, call `update-phase-event-status` (`active` → `resolved`) **before writing any scene text**.
-- **Honor triggered events:** If `### Player Response` satisfies an untriggered event's `Trigger` (and its `Precondition` or Chain Event `Prerequisite` is established in `# Scenes` or `# Act Summary`), call `read-phase-event` with its exact event title **before writing any scene text** (when outcomes are withheld). Reading does **not** trigger the event — if this scene plays out the event, call `update-phase-event-status` (`active` if ongoing, `resolved` if it concludes this scene) and realize its `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` organically alongside `# Scenes` and any `evaluate-risk` result.
-- **Record ending alignment (optional):** Include `endingAlignment` on `update-phase-event-status` only when the scene meaningfully nudges the story toward one of the Act Plot's endings; omit it for neutral or incidental beats.
-- **Transition when clear:** If no event is active or triggered, steer naturally toward the best-fitting untriggered eligible event (favoring `Open Threads`). Skip events marked `Resolved`.
-- **One event at a time & canon boundary:** Never combine or resolve multiple unrelated Phase Events in one scene, and do not call `read-phase-event` speculatively. Treat any recalled or retrieved `Outcome` strictly as unfulfilled intent, never established canon — what has actually happened is defined solely by `# Scenes` and `# Act Summary`.
-- **No plan or fitting event:** If `# Upcoming Scene Plot` is absent or no eligible event fits, advance the scene naturally from `# Act Plot` (and `# Scenes` / `### Player Response` when present) without forcing an event.
+Ground the scene in `### Player Response` (when present) and handle `# Upcoming Scene Plot` (when present) in priority order, calling event tools **before writing any scene text**:
+
+1. **Active event:** Continue developing any `Active` event before pursuing another (details appear in `# Active Phase Events (Planned Reference)` above, or call `read-phase-event` if absent) — honor its `Constraints`, reflect its `State Delta`, and call `update-phase-event-status` (`active` → `resolved`) if this scene concludes its conflict.
+2. **Triggered event:** If `### Player Response` satisfies an untriggered event's `Trigger` (with its `Precondition` or `Prerequisite` established), call `read-phase-event` (when details are withheld), then `update-phase-event-status` (`active` or `resolved`) if this scene plays it out, honoring any `Constraints` and realizing it organically alongside `# Scenes` and any `evaluate-risk` result.
+3. **Otherwise:** Steer naturally toward the best-fitting untriggered eligible event (favoring `Open Threads`). If `# Upcoming Scene Plot` is absent or no eligible event fits, advance naturally from `# Act Plot` without forcing an event.
+
+Treat any recalled or retrieved `Outcome` as unfulfilled intent, not canon; see `read-phase-event` and `update-phase-event-status` for full tool rules and optional `endingAlignment`.
 
 {{actPhaseBoundaries}}
 
 {{phasePacing}}
 
-{{phaseAdvancement}}
+{{endingAlignment}}
 
 {{actConclusion}}
 
-{{endingAlignment}}
+{{phaseAdvancement}}
 
 ## Grounding Check
 
-Every fact you state about a past event, world detail, or character must be traceable to the evidence sections above, Director's Notes (when present), or tool results returned this turn. What you cannot trace stays unwritten.
+Every fact you state about a past event, established lore, or character must be traceable to the evidence sections above, Director's Notes (when present), or tool results returned this turn. What you cannot trace stays unwritten.
 
 ## Output Format
 

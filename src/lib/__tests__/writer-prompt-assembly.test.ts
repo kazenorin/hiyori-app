@@ -614,6 +614,7 @@ describe('writer prompt assembly', () => {
 			const requiredSnippets =
 				locale === 'en'
 					? [
+							'## Phase Events',
 							'### Player Response',
 							'`Trigger`',
 							'`Prerequisite`',
@@ -621,13 +622,15 @@ describe('writer prompt assembly', () => {
 							'`Ending Alignment`',
 							'`read-phase-event`',
 							'`update-phase-event-status`',
-							'Reading does **not** trigger the event',
-							'# Active Phase Events (Planned Reference)',
 							'**before writing any scene text**',
-							'No plan or fitting event:',
+							'1. **Active event:**',
+							'2. **Triggered event:**',
+							'3. **Otherwise:**',
+							'unfulfilled intent, not canon',
 							'### Phase Advancement',
 						]
 					: [
+							'## 階段事件',
 							'### 玩家回應',
 							'`觸發條件`',
 							'`前置條件`',
@@ -635,10 +638,11 @@ describe('writer prompt assembly', () => {
 							'`結局傾向`',
 							'`read-phase-event`',
 							'`update-phase-event-status`',
-							'查閱**不會**觸發事件',
-							'# 進行中階段事件 (預定參考)',
-							'在撰寫任何場景文字之前',
-							'無規劃或無契合事件:',
+							'**撰寫任何場景文字之前**',
+							'1. **進行中的事件:**',
+							'2. **已觸發的事件:**',
+							'3. **其他情況:**',
+							'尚未實現的意圖，並非正史',
 							'### 階段推進',
 						];
 
@@ -667,7 +671,7 @@ describe('writer prompt assembly', () => {
 			const alignmentHeading = `### ${ls('pipeline.endingAlignment.heading')}`;
 			const stubTool = {} as ToolSet[string];
 
-			// Resolution: omits Phase Advancement and replaces it with Act Conclusion between Phase Pacing and Ending Alignment.
+			// Resolution: omits Phase Advancement and places Act Conclusion after Phase Pacing and Ending Alignment.
 			const resolutionTail = await renderTail({
 				locale,
 				plotMode: 'phaseEvent',
@@ -681,8 +685,20 @@ describe('writer prompt assembly', () => {
 			expect(resolutionTail).toContain('`end-act`');
 			expect(resolutionTail).not.toContain(`## ${writerScenePrioritiesHeader()}`);
 			expect(resolutionTail).not.toMatch(/\n{3,}/);
-			expect(resolutionTail.indexOf(conclusionHeading)).toBeGreaterThan(resolutionTail.indexOf(pacingHeading));
-			expect(resolutionTail.indexOf(alignmentHeading)).toBeGreaterThan(resolutionTail.indexOf(conclusionHeading));
+			expect(resolutionTail.indexOf(alignmentHeading)).toBeGreaterThan(resolutionTail.indexOf(pacingHeading));
+			expect(resolutionTail.indexOf(conclusionHeading)).toBeGreaterThan(resolutionTail.indexOf(alignmentHeading));
+
+			// Falling action: context (Pacing, Ending Alignment) precedes Act Conclusion, which precedes Phase Advancement.
+			const fallingTail = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				currentActPhase: 'falling-action',
+				phasePacing: { phase: 'falling-action', referenceScenes: 6, scenesInPhase: 4, overBy: 0, graceScenes: 2, status: 'within' },
+				endingAlignmentEntries: [{ alignment: 'good', points: 2, actPhase: 'climax', transitionKind: 'resolving' }],
+			});
+			expect(fallingTail.indexOf(alignmentHeading)).toBeGreaterThan(fallingTail.indexOf(pacingHeading));
+			expect(fallingTail.indexOf(conclusionHeading)).toBeGreaterThan(fallingTail.indexOf(alignmentHeading));
+			expect(fallingTail.indexOf(advancementHeading)).toBeGreaterThan(fallingTail.indexOf(conclusionHeading));
 
 			// Early phase below 0.5x threshold: omits both Phase Advancement and Act Conclusion.
 			const earlyBlockedTail = await renderTail({
@@ -695,7 +711,7 @@ describe('writer prompt assembly', () => {
 			expect(earlyBlockedTail).not.toContain(conclusionHeading);
 			expect(earlyBlockedTail).not.toMatch(/\n{3,}/);
 
-			// Eligible turn (scenesInPhase >= threshold): includes Phase Advancement with localized currentActPhase.
+			// Eligible turn (scenesInPhase >= threshold): includes Phase Advancement with localized currentActPhase after Ending Alignment.
 			const eligibleTail = await renderTail({
 				locale,
 				plotMode: 'phaseEvent',
@@ -705,8 +721,8 @@ describe('writer prompt assembly', () => {
 			});
 			expect(eligibleTail).toContain(advancementHeading);
 			expect(eligibleTail).toContain(getLocalizedActPhase('rising-action'));
-			expect(eligibleTail.indexOf(advancementHeading)).toBeGreaterThan(eligibleTail.indexOf(pacingHeading));
-			expect(eligibleTail.indexOf(alignmentHeading)).toBeGreaterThan(eligibleTail.indexOf(advancementHeading));
+			expect(eligibleTail.indexOf(alignmentHeading)).toBeGreaterThan(eligibleTail.indexOf(pacingHeading));
+			expect(eligibleTail.indexOf(advancementHeading)).toBeGreaterThan(eligibleTail.indexOf(alignmentHeading));
 
 			// Explicit ctx.tools gates both sections.
 			const withoutAdvanceTool = await renderTail({
