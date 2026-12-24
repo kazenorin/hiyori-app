@@ -34,19 +34,7 @@ import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.
 import { formatEndingAlignmentSection } from '#lib/definitions/ending-alignment-section.ts';
 import { scoreEndingAlignment, type EndingAlignmentEntry, type EndingAlignmentResult } from '../ending-alignment-scoring';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, shouldRefreshPlanForReview, type PhasePacing } from '../act-phase-pacing';
-import {
-	actPlotHeader,
-	actSummaryHeader,
-	characterProfilesHeader,
-	editorOutputHeader,
-	playerResponseHeader,
-	scenesHeader,
-	sectionFormat,
-	storySoFarHeader,
-	summaryHeader,
-	upcomingScenePlotHeader,
-	worldContentHeader,
-} from '#lib/definitions/common-headers.ts';
+import { resolveCommonHeaderPlaceholders, sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
 import {
 	writerOpeningSceneNote,
 	writerProvidedScenes,
@@ -144,17 +132,8 @@ function substituteToolsLine(source: string, name: string, value: string, availa
 	return source.replace(pattern, (_match: string, indent: string) => indentLines(value.trimEnd(), indent) + '\n');
 }
 
-function resolveCommonHeaderPlaceholders(text: string): string {
-	return text
-		.replaceAll('{{worldContentHeader}}', worldContentHeader())
-		.replaceAll('{{storySoFarHeader}}', storySoFarHeader())
-		.replaceAll('{{actPlotHeader}}', actPlotHeader())
-		.replaceAll('{{actSummaryHeader}}', actSummaryHeader())
-		.replaceAll('{{characterProfilesHeader}}', characterProfilesHeader())
-		.replaceAll('{{playerResponseHeader}}', playerResponseHeader())
-		.replaceAll('{{scenesHeader}}', scenesHeader())
-		.replaceAll('{{upcomingScenePlotHeader}}', upcomingScenePlotHeader())
-		.replaceAll('{{editorOutputHeader}}', editorOutputHeader())
+function resolvePromptHeaderPlaceholders(text: string): string {
+	return resolveCommonHeaderPlaceholders(text)
 		.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
 		.replaceAll('{{phaseEventFullPlanHeader}}', phaseEventFullPlanHeader());
 }
@@ -253,7 +232,7 @@ function resolveGmExtractionPromptForContext(
 	const endingAlignment = resolveEffectiveEndingAlignment(ctx, transitions);
 	const hasInventoryTools = gmTools !== undefined && 'query-inventory' in gmTools && 'update-inventory' in gmTools;
 	const nextPhaseLabel = getLocalizedActPhase(advancedToPhase ?? effective.currentActPhase ?? 'introduction');
-	return resolveCommonHeaderPlaceholders(
+	return resolvePromptHeaderPlaceholders(
 		resolveGmExtractionPrompt(base, {
 			currentScene: ctx.currentScene,
 			currentActPhase: effective.currentActPhase ? getLocalizedActPhase(effective.currentActPhase) : '',
@@ -479,7 +458,7 @@ export async function runWriterPhase(
 	const legacyLate = pacing?.referenceScenes != null ? String(Math.max(2, Math.floor(pacing.referenceScenes * 0.7))) : unavailableLabel;
 
 	const applyWriterSubstitutions = (template: string) =>
-		resolveCommonHeaderPlaceholders(
+		resolvePromptHeaderPlaceholders(
 			template
 				.replaceAll('{{previousScene}}', String(previousSceneNumber))
 				.replaceAll('{{currentScene}}', ctx.currentScene)
@@ -618,7 +597,7 @@ export async function runReviewerEditorPhases(
 	}
 
 	if (state.reviewerOutput === undefined) {
-		let reviewerExtraction = resolveCommonHeaderPlaceholders(
+		let reviewerExtraction = resolvePromptHeaderPlaceholders(
 			(isQuickReview() ? ctx.prompts.quickReviewerExtractionPrompt : ctx.prompts.reviewerExtractionPrompt)
 				.replaceAll('{{currentScene}}', ctx.currentScene)
 				.replaceAll('{{acceptAsIs}}', acceptAsIsLabel())
@@ -665,7 +644,7 @@ export async function runReviewerEditorPhases(
 		ctx.sharedParams.callbacks.onPhaseStart('EDITOR');
 		ctx.sharedParams.callbacks.onPhaseComplete('EDITOR', state);
 	} else if (state.editorOutput === undefined) {
-		const editorExtraction = resolveCommonHeaderPlaceholders(
+		const editorExtraction = resolvePromptHeaderPlaceholders(
 			ctx.prompts.editorExtractionPrompt
 				.replaceAll('{{currentScene}}', ctx.currentScene)
 				.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
@@ -757,7 +736,7 @@ function resolvePlotPlannerExtractionPromptForContext(
 				getLocalizedActPhase(effective.currentActPhase ?? 'introduction')
 			)
 		: ctx.prompts.guidancePlotPlannerExtractionPrompt.replaceAll('{{currentScene}}', ctx.currentScene);
-	let resolved = resolveCommonHeaderPlaceholders(
+	let resolved = resolvePromptHeaderPlaceholders(
 		base
 			.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
