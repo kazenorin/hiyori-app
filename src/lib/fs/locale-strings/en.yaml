@@ -207,13 +207,29 @@ pipeline:
         weaklyAligned: "A slight lean toward this outcome persists in the aftermath, though the final shape remains unsettled. Let the remaining consequences and the player's responses determine whether this trajectory firms up or yields to another ending."
         aligned: 'The aftermath is converging toward this ending. Let emotional beats, fallout, and resolving threads naturally align with this destination unless the player makes a decisive late choice that earns a different path.'
         stronglyAligned: "The story is converging firmly on this ending as the dust settles. Draw the remaining consequences and character reactions smoothly toward this outcome, departing from it only if the player's actions compel a major late shift."
-        locked: 'Everything established so far converges decisively on this ending. Write the aftermath to deepen its emotional resonance and prepare the ground for closure, while still honoring an extraordinary, fully earned late reversal if the scene truly demands one.'
+        locked: 'Everything established so far converges decisively on this ending. Let the aftermath deepen its emotional resonance and prepare the ground for closure, while still honoring an extraordinary, fully earned late reversal if the scene truly demands one.'
       resolution:
         notAligned: "No single trajectory dominated the act. When concluding via `end-act`, choose the `endingType` (`good`, `bad`, `bittersweet`, or `alternative`) that best fits the overall arc and the player's final choices."
         weaklyAligned: "The act shows a modest lean toward the **{{ending}}** ending (`{{endingType}}`), but the conclusion remains open. Use `{{endingType}}` with `end-act` if the final scene confirms that tone, or select whichever ending type the player's closing choices genuinely earn."
         aligned: "The act's momentum points toward the **{{ending}}** ending (`{{endingType}}`). Prefer `{{endingType}}` when calling `end-act` unless the closing scene's events clearly justify a different ending."
         stronglyAligned: 'The narrative strongly supports concluding with the **{{ending}}** ending (`{{endingType}}`). Call `end-act` with `{{endingType}}` to honor the arc the player built, overriding it only if a decisive final turn unmistakably earns another outcome.'
         locked: "The player's cumulative journey overwhelmingly culminates in the **{{ending}}** ending (`{{endingType}}`). When concluding via `end-act`, treat `{{endingType}}` as the natural choice so the payoff feels fully earned—while remembering the Writer still holds final authority if the closing scene genuinely demands a different ending."
+      roles:
+        gameMaster:
+          resolution:
+            notAligned: 'No single ending trajectory has dominated the act. Frame the closing choices around what the player can genuinely attempt at this moment, leaving the final direction open without spoiling or forcing a choice.'
+            weaklyAligned: 'The act shows a modest lean toward the **{{ending}}** ending, but the conclusion remains open. Offer choices that let the player genuinely pursue that culmination or turn toward another, without spoiling or forcing the outcome.'
+            aligned: "The act's momentum points toward the **{{ending}}** ending. Frame the closing choices so the player's decisive actions can honor that culmination, while keeping genuine alternatives available and never forcing the choice."
+            stronglyAligned: 'The narrative strongly supports culminating in the **{{ending}}** ending. Make the closing choices reflect the path the player has built toward that culmination, while still leaving room for a decisive alternative if the player truly earns one.'
+            locked: "The player's cumulative journey overwhelmingly culminates in the **{{ending}}** ending. Frame the closing choices to honor that culmination as the natural outcome of the player's path, without spoiling what happens or forcing the choice."
+        plotPlanner:
+          fallingAction: "Prioritize Phase Events that advance or lock one of the endings defined in `# {{actPlotHeader}}`, and reflect that trajectory in each event's `Ending Alignment`."
+          resolution:
+            notAligned: "No single ending trajectory has dominated the act. Use the remaining Phase Events to clarify which ending from `# {{actPlotHeader}}` best fits the overall arc and the player's final choices, without prematurely scripting the closure."
+            weaklyAligned: 'The act shows a modest lean toward the **{{ending}}** ending, but the conclusion remains open. Focus remaining Phase Events on leaving room for that culmination or another fitting ending, without prematurely scripting the closure.'
+            aligned: "The act's momentum points toward the **{{ending}}** ending. Focus the remaining Phase Events on advancing or locking that culmination, without prematurely scripting the closure."
+            stronglyAligned: "The narrative strongly supports culminating in the **{{ending}}** ending. Focus the remaining Phase Events on advancing or locking that culmination, while leaving room for a genuine late shift in the player's path."
+            locked: "The player's cumulative journey overwhelmingly culminates in the **{{ending}}** ending. Focus the remaining Phase Events on locking that culmination so the payoff feels earned, without prematurely scripting the closure."
   layoutSlots:
     fullAnalyzeInputs:
       rich: 'Review the provided story material. If an Existing Act Summary is provided, treat it as authoritative over any earlier summary snapshot in the context. If an Upcoming Scene Plot section is present, ignore it — it describes events that have not happened yet.'
@@ -279,6 +295,12 @@ pipeline:
         - Resolves the central conflict of the act
         - Reflects the consequences of the player's key choices throughout the act
         - Provides emotional closure without introducing new plot threads or cliffhangers
+    gameMaster:
+      lookupToolsNote: ' Query read-only tools if additional world state data is needed.'
+      recordChangesStep: |
+        - **Record Changes (Tools):** Before generating the game data, call any needed tools to verify or record state changes.
+          - Use `query-inventory` to check a character's current possessions or statuses before recording changes.
+          - Use `update-inventory` to record plot-relevant inventory gains, losses, or status effects, skipping trivial everyday items.
     summarizerTranscriptStart: 'The following messages will contain the transcript of the story act:'
     summarizerTranscriptEnd: 'The previous message was the end of the transcript of the story act.'
     summarizerFull: 'Generate a complete Act Summary covering all scenes in the transcript.'

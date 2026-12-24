@@ -57,6 +57,9 @@ const STATIC_HEADER_PLACEHOLDERS: Record<string, () => string> = {
 	scenesHeader,
 	upcomingScenePlotHeader,
 	editorOutputHeader,
+	writerOutputHeader,
+	reviewerOutputHeader,
+	directorNotesHeader,
 };
 
 /** Resolve parameterless main-context header placeholders in a prompt or locale string. */

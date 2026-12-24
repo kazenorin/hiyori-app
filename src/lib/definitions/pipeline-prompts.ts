@@ -221,3 +221,5 @@ export const reviewerInventoryToolsInstruction = () => ls('pipeline.inventoryToo
 export const quickReviewerInventoryToolsInstruction = () => ls('pipeline.inventoryTools.quickReviewer');
 export const plotPlannerInventoryToolsInstruction = () => ls('pipeline.inventoryTools.plotPlanner');
 export const gameMasterInventoryToolsInstruction = () => ls('pipeline.inventoryTools.gameMaster');
+export const gameMasterLookupToolsNote = () => ls('pipeline.extraction.gameMaster.lookupToolsNote');
+export const gameMasterRecordChangesStep = () => ls('pipeline.extraction.gameMaster.recordChangesStep');

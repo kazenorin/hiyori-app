@@ -61,6 +61,8 @@ import {
 	acceptAsIsLabel,
 	editorTemplateFitterExtractionPrompt,
 	gameMasterInventoryToolsInstruction,
+	gameMasterLookupToolsNote,
+	gameMasterRecordChangesStep,
 	getLocalizedActPhase,
 	gmTemplateFitterExtractionPrompt,
 	plotPlannerInventoryToolsInstruction,
@@ -210,14 +212,20 @@ export interface GmExtractionTemplateParams {
 	currentActPhase?: string;
 	inventoryToolsInstruction: string;
 	inventoryAvailable: boolean;
+	recordChangesStep?: string;
 }
 
 export function resolveGmExtractionPrompt(base: string, params: GmExtractionTemplateParams): string {
-	const resolved = base
-		.replaceAll('{{currentScene}}', params.currentScene)
-		.replaceAll('{{currentActPhase}}', params.currentActPhase ?? '')
-		.replaceAll('{{additionalRules}}', '');
-	return substituteToolsLine(resolved, 'inventoryToolsInstruction', params.inventoryToolsInstruction, params.inventoryAvailable);
+	let resolved = base.replaceAll('{{currentScene}}', params.currentScene).replaceAll('{{currentActPhase}}', params.currentActPhase ?? '');
+	resolved = substituteToolsLine(resolved, 'additionalRules', '', false);
+	resolved = substituteToolsLine(resolved, 'inventoryToolsInstruction', params.inventoryToolsInstruction, params.inventoryAvailable);
+	resolved = substituteToolsLine(
+		resolved,
+		'gmRecordChangesStep',
+		params.inventoryAvailable ? (params.recordChangesStep ?? gameMasterRecordChangesStep()) : '',
+		params.inventoryAvailable
+	);
+	return resolved;
 }
 
 function resolveGmExtractionPromptForContext(
@@ -233,21 +241,25 @@ function resolveGmExtractionPromptForContext(
 	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
 	const endingAlignment = resolveEffectiveEndingAlignment(ctx, transitions);
 	const hasInventoryTools = gmTools !== undefined && 'query-inventory' in gmTools && 'update-inventory' in gmTools;
+	const inventoryAvailable = isInventoryAvailable() && hasInventoryTools;
 	const nextPhaseLabel = getLocalizedActPhase(advancedToPhase ?? effective.currentActPhase ?? 'introduction');
 	return resolvePromptHeaderPlaceholders(
 		resolveGmExtractionPrompt(base, {
 			currentScene: ctx.currentScene,
 			currentActPhase: effective.currentActPhase ? getLocalizedActPhase(effective.currentActPhase) : '',
 			inventoryToolsInstruction: gameMasterInventoryToolsInstruction(),
-			inventoryAvailable: isInventoryAvailable() && hasInventoryTools,
+			inventoryAvailable,
+			recordChangesStep: gameMasterRecordChangesStep(),
 		})
+			.replaceAll('{{gmLookupToolsNote}}', gmTools !== undefined && Object.keys(gmTools).length > 0 ? gameMasterLookupToolsNote() : '')
 			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
 			.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'gameMaster'))
-			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase))
+			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase, 'gameMaster'))
 	)
 		.replaceAll('{{phaseEventTurnUpdatesHeader}}', phaseEventTurnUpdatesHeader(ctx.currentScene))
 		.replaceAll('{{phaseEventPhaseTransitionHeader}}', phaseEventPhaseTransitionHeader(ctx.currentScene))
-		.replaceAll('{{phaseEventNewPhasePlanHeader}}', phaseEventNewPhasePlanHeader(nextPhaseLabel));
+		.replaceAll('{{phaseEventNewPhasePlanHeader}}', phaseEventNewPhasePlanHeader(nextPhaseLabel))
+		.replace(/(?:\r?\n){3,}/g, '\n\n');
 }
 
 function resolveSummarizedScenes(summarizedScenes: number) {
@@ -469,7 +481,7 @@ export async function runWriterPhase(
 				.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
 				.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
 				.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing, 'writer'))
-				.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase))
+				.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase, 'writer'))
 				.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
 				.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
 				.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
@@ -599,6 +611,7 @@ export async function runReviewerEditorPhases(
 	}
 
 	if (state.reviewerOutput === undefined) {
+		const isFirstActOpeningScene = ctx.completedScenes === 0 && ctx.story.actLine.actNumber === 1;
 		let reviewerExtraction = resolvePromptHeaderPlaceholders(
 			(isQuickReview() ? ctx.prompts.quickReviewerExtractionPrompt : ctx.prompts.reviewerExtractionPrompt)
 				.replaceAll('{{currentScene}}', ctx.currentScene)
@@ -612,14 +625,15 @@ export async function runReviewerEditorPhases(
 			reviewerExtraction,
 			'memoryToolsInstruction',
 			isQuickReview() ? quickReviewerMemoryToolsInstruction() : reviewerMemoryToolsInstruction(),
-			isMemoryAvailable()
+			isMemoryAvailable() && !isFirstActOpeningScene
 		);
 		reviewerExtraction = substituteToolsLine(
 			reviewerExtraction,
 			'inventoryToolsInstruction',
 			isQuickReview() ? quickReviewerInventoryToolsInstruction() : reviewerInventoryToolsInstruction(),
-			isInventoryAvailable()
+			isInventoryAvailable() && !isFirstActOpeningScene
 		);
+		reviewerExtraction = reviewerExtraction.replace(/(?:\r?\n){3,}/g, '\n\n');
 		const reviewerResult = await executeStreamingPhase(
 			{
 				phaseName: 'REVIEWER',
@@ -652,7 +666,7 @@ export async function runReviewerEditorPhases(
 				.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 				.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
 				.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries))
-		);
+		).replace(/(?:\r?\n){3,}/g, '\n\n');
 		const editorResult = await executeStreamingPhase(
 			{
 				phaseName: 'EDITOR',
@@ -730,6 +744,7 @@ function resolvePlotPlannerExtractionPromptForContext(
 	transitions?: readonly PhaseEventTransition[]
 ): string {
 	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
+	const isFirstActOpeningScene = ctx.completedScenes === 0 && ctx.story.actLine.actNumber === 1;
 	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
 	const endingAlignment = resolveEffectiveEndingAlignment(ctx, transitions);
 	const base = isPhaseEvent
@@ -743,13 +758,23 @@ function resolvePlotPlannerExtractionPromptForContext(
 			.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
 			.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'plotPlanner'))
-			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase))
+			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase, 'plotPlanner'))
 	)
 		.replaceAll('{{phaseEventTurnUpdatesHeader}}', phaseEventTurnUpdatesHeader(ctx.currentScene))
 		.replaceAll('{{phaseEventPhaseTransitionHeader}}', phaseEventPhaseTransitionHeader(ctx.currentScene));
-	resolved = substituteToolsLine(resolved, 'memoryToolsInstruction', plotPlannerMemoryToolsInstruction(), isMemoryAvailable());
-	resolved = substituteToolsLine(resolved, 'inventoryToolsInstruction', plotPlannerInventoryToolsInstruction(), isInventoryAvailable());
-	return resolved;
+	resolved = substituteToolsLine(
+		resolved,
+		'memoryToolsInstruction',
+		plotPlannerMemoryToolsInstruction(),
+		isMemoryAvailable() && !isFirstActOpeningScene
+	);
+	resolved = substituteToolsLine(
+		resolved,
+		'inventoryToolsInstruction',
+		plotPlannerInventoryToolsInstruction(),
+		isInventoryAvailable() && !isFirstActOpeningScene
+	);
+	return resolved.replace(/(?:\r?\n){3,}/g, '\n\n');
 }
 
 export async function runGamePhases(ctx: PipelineRunContext, state: PipelineState, trackPhase: TrackPhase): Promise<PipelineState> {

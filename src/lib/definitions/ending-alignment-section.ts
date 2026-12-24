@@ -1,9 +1,11 @@
 import { ls } from '#lib/localization/index.ts';
 import type { ActPhase } from '#lib/ai/narrative-types.ts';
 import type { AlignmentTier, EndingAlignmentResult } from '#lib/ai/ending-alignment-scoring.ts';
+import { lsWithHeaderPlaceholders } from './common-headers.ts';
 import { getLocalizedActPhase } from './pipeline-prompts.ts';
 
 export type AlignmentNarrativeStage = 'early' | 'climax' | 'fallingAction' | 'resolution';
+export type EndingAlignmentRole = 'writer' | 'gameMaster' | 'plotPlanner';
 
 const TIER_KEYS: Record<AlignmentTier, string> = {
 	'not-aligned': 'notAligned',
@@ -22,17 +24,28 @@ export function resolveAlignmentStage(phase: ActPhase | null): AlignmentNarrativ
 
 export function getEndingAlignmentDescription(
 	result: Pick<EndingAlignmentResult, 'winner' | 'tier'>,
-	currentPhase: ActPhase | null
+	currentPhase: ActPhase | null,
+	role: EndingAlignmentRole = 'writer'
 ): string {
 	const stage = resolveAlignmentStage(currentPhase);
-	if (result.tier === 'not-aligned' || result.winner === null) {
-		return ls(`pipeline.endingAlignment.descriptions.${stage}.notAligned`);
+	const isUnaligned = result.tier === 'not-aligned' || result.winner === null;
+	const tierKey = isUnaligned ? TIER_KEYS['not-aligned'] : TIER_KEYS[result.tier];
+	const descriptionKey =
+		stage === 'resolution' && role !== 'writer'
+			? `pipeline.endingAlignment.descriptions.roles.${role}.resolution.${tierKey}`
+			: `pipeline.endingAlignment.descriptions.${stage}.${tierKey}`;
+	const params =
+		isUnaligned || result.winner === null
+			? undefined
+			: {
+					ending: ls(`common.descriptions.endings.${result.winner}`),
+					endingType: result.winner,
+				};
+	const description = lsWithHeaderPlaceholders(descriptionKey, params);
+	if (stage === 'fallingAction' && role === 'plotPlanner') {
+		return `${description}\n\n${lsWithHeaderPlaceholders('pipeline.endingAlignment.descriptions.roles.plotPlanner.fallingAction')}`;
 	}
-	const ending = ls(`common.descriptions.endings.${result.winner}`);
-	return ls(`pipeline.endingAlignment.descriptions.${stage}.${TIER_KEYS[result.tier]}`, {
-		ending,
-		endingType: result.winner,
-	});
+	return description;
 }
 
 /**
@@ -41,7 +54,8 @@ export function getEndingAlignmentDescription(
  */
 export function formatEndingAlignmentSection(
 	result: Pick<EndingAlignmentResult, 'winner' | 'tier'> | null,
-	currentPhase: ActPhase | null
+	currentPhase: ActPhase | null,
+	role: EndingAlignmentRole = 'writer'
 ): string {
 	if (!result) return '';
 
@@ -65,7 +79,7 @@ export function formatEndingAlignmentSection(
 		'',
 		...bullets,
 		'',
-		getEndingAlignmentDescription(result, currentPhase).trim(),
+		getEndingAlignmentDescription(result, currentPhase, role).trim(),
 	];
 
 	return lines.join('\n');

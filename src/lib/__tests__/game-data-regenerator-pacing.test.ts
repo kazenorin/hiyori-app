@@ -378,7 +378,7 @@ describe('game-data regeneration phase pacing', () => {
 		const prompt = await regenerateGm('phaseEvent', undefined, undefined, { messageSequence: 14 });
 
 		expect(dbSpies.getPhaseEventAlignmentPoints).toHaveBeenCalledWith('line-1', { upToSequence: 14 });
-		const expected = formatEndingAlignmentSection(scoreEndingAlignment(entries), 'rising-action');
+		const expected = formatEndingAlignmentSection(scoreEndingAlignment(entries), 'rising-action', 'gameMaster');
 		expect(expected).toContain(`### ${ls('pipeline.endingAlignment.heading')}`);
 		expect(prompt).toContain(expected);
 		expect(prompt).not.toContain('{{endingAlignment}}');
@@ -394,7 +394,7 @@ describe('game-data regeneration phase pacing', () => {
 		});
 
 		expect(dbSpies.getPhaseEventAlignmentPoints).toHaveBeenCalledWith('line-1', { upToSequence: 14 });
-		const expected = formatEndingAlignmentSection(scoreEndingAlignment(entries), 'climax');
+		const expected = formatEndingAlignmentSection(scoreEndingAlignment(entries), 'climax', 'gameMaster');
 		expect(expected).toContain(`### ${ls('pipeline.endingAlignment.heading')}`);
 		expect(expected).toContain(ls('pipeline.endingAlignment.labels.currentPhase', { phase: getLocalizedActPhase('climax') }));
 		expect(prompt).toContain(expected);

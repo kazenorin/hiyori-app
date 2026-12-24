@@ -294,7 +294,7 @@ describe('ending alignment runtime wiring', () => {
 	it.each(LOCALES)('%s: Writer renders the pre-turn not-aligned section for empty entries with no leftover token', async (locale) => {
 		await loadLocaleStrings(locale);
 		const captured = await capturePhasePrompts('phaseEvent', [], 'rising-action');
-		const expected = formatEndingAlignmentSection(scoreEndingAlignment([]), 'rising-action');
+		const expected = formatEndingAlignmentSection(scoreEndingAlignment([]), 'rising-action', 'writer');
 
 		expect(expected).toContain(`### ${ls('pipeline.endingAlignment.heading')}`);
 		expect(expected).toContain(ls('pipeline.endingAlignment.tiers.notAligned'));
@@ -312,7 +312,7 @@ describe('ending alignment runtime wiring', () => {
 			const entries = [GOOD_CLIMAX_RESOLVING, GOOD_RISING_RESOLVING];
 			const preTurn = scoreEndingAlignment(entries);
 			expect(preTurn.tier).toBe('aligned');
-			const expected = formatEndingAlignmentSection(preTurn, 'rising-action');
+			const expected = formatEndingAlignmentSection(preTurn, 'rising-action', 'writer');
 
 			const sameTurnBad = transition('The Vault', 'resolved', { alignment: 'bad', points: 5 }, 'rising-action');
 			const captured = await capturePhasePrompts('phaseEvent', entries, 'rising-action', {
@@ -354,19 +354,22 @@ describe('ending alignment runtime wiring', () => {
 			const combined = [...preTurnEntries, entry('good', 5, 'climax', 'activating'), entry('good', 5, 'climax', 'resolving')];
 			const effective = scoreEndingAlignment(combined);
 			expect(effective.tier).toBe('aligned');
-			const expected = formatEndingAlignmentSection(effective, 'rising-action');
+			const roleByPhase = { GAME_MASTER: 'gameMaster', PLOT_PLANNER: 'plotPlanner' } as const;
 
 			const captured = await capturePhasePrompts('phaseEvent', preTurnEntries, 'rising-action', {
 				transitions,
 			});
 
 			for (const phase of ['GAME_MASTER', 'PLOT_PLANNER'] as const) {
+				const expected = formatEndingAlignmentSection(effective, 'rising-action', roleByPhase[phase]);
 				const prompt = captured[phase]?.prompt;
 				expect(prompt, phase).toBeDefined();
 				expect(prompt, phase).toContain(expected);
 				expect(prompt, phase).not.toContain('{{endingAlignment}}');
 			}
-			expect(captured.WRITER?.prompt).toContain(formatEndingAlignmentSection(scoreEndingAlignment(preTurnEntries), 'rising-action'));
+			expect(captured.WRITER?.prompt).toContain(
+				formatEndingAlignmentSection(scoreEndingAlignment(preTurnEntries), 'rising-action', 'writer')
+			);
 		}
 	);
 
@@ -379,10 +382,10 @@ describe('ending alignment runtime wiring', () => {
 			const expectedEntries = [...preTurnEntries, entry('bad', 5, 'rising-action', 'resolving')];
 			const expectedResult = scoreEndingAlignment(expectedEntries);
 			expect(expectedResult.tier).toBe('not-aligned');
-			const expected = formatEndingAlignmentSection(expectedResult, 'climax');
 			const wrongWeight = formatEndingAlignmentSection(
 				scoreEndingAlignment([...preTurnEntries, entry('bad', 5, 'climax', 'resolving')]),
-				'climax'
+				'climax',
+				'gameMaster'
 			);
 
 			const captured = await capturePhasePrompts('phaseEvent', preTurnEntries, 'rising-action', {
@@ -390,17 +393,51 @@ describe('ending alignment runtime wiring', () => {
 				advancedToPhase: 'climax',
 			});
 
-			expect(expected).toContain(ls('pipeline.endingAlignment.labels.currentPhase', { phase: getLocalizedActPhase('climax') }));
-			expect(wrongWeight).not.toBe(expected);
-
+			const expectedByPhase = {
+				GAME_MASTER: formatEndingAlignmentSection(expectedResult, 'climax', 'gameMaster'),
+				PLOT_PLANNER: formatEndingAlignmentSection(expectedResult, 'climax', 'plotPlanner'),
+			};
 			for (const phase of ['GAME_MASTER', 'PLOT_PLANNER'] as const) {
+				const expected = expectedByPhase[phase];
+				expect(expected).toContain(ls('pipeline.endingAlignment.labels.currentPhase', { phase: getLocalizedActPhase('climax') }));
+				expect(wrongWeight).not.toBe(expected);
+
 				const prompt = captured[phase]?.prompt;
 				expect(prompt, phase).toBeDefined();
 				expect(prompt, phase).toContain(expected);
 				expect(prompt, phase).not.toContain(wrongWeight);
 				expect(prompt, phase).not.toContain('{{endingAlignment}}');
 			}
-			expect(captured.WRITER?.prompt).toContain(formatEndingAlignmentSection(scoreEndingAlignment(preTurnEntries), 'rising-action'));
+			expect(captured.WRITER?.prompt).toContain(
+				formatEndingAlignmentSection(scoreEndingAlignment(preTurnEntries), 'rising-action', 'writer')
+			);
+		}
+	);
+
+	it.each(LOCALES)(
+		'%s: Writer receives Writer resolution guidance while GM and Planner receive role-scoped resolution guidance',
+		async (locale) => {
+			await loadLocaleStrings(locale);
+			const entries = [GOOD_CLIMAX_RESOLVING, GOOD_RISING_RESOLVING];
+			const result = scoreEndingAlignment(entries);
+			expect(result.tier).toBe('aligned');
+			const expectedByPhase = {
+				WRITER: formatEndingAlignmentSection(result, 'resolution', 'writer'),
+				GAME_MASTER: formatEndingAlignmentSection(result, 'resolution', 'gameMaster'),
+				PLOT_PLANNER: formatEndingAlignmentSection(result, 'resolution', 'plotPlanner'),
+			};
+
+			const captured = await capturePhasePrompts('phaseEvent', entries, 'resolution');
+
+			for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
+				const prompt = captured[phase]?.prompt;
+				expect(prompt, phase).toBeDefined();
+				expect(prompt, phase).toContain(expectedByPhase[phase]);
+				expect(prompt, phase).not.toContain('{{endingAlignment}}');
+			}
+			expect(captured.WRITER?.prompt, 'WRITER').toContain('end-act');
+			expect(captured.GAME_MASTER?.prompt, 'GAME_MASTER').not.toContain('end-act');
+			expect(captured.PLOT_PLANNER?.prompt, 'PLOT_PLANNER').not.toContain('end-act');
 		}
 	);
 
