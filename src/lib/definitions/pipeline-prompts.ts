@@ -1,5 +1,17 @@
 import { ls } from '#lib/localization/index.ts';
 import { aliasesLabel } from './common-labels';
+import {
+	actPlotHeader,
+	actSummaryHeader,
+	backgroundHeader,
+	editorOutputHeader,
+	narrativeBodyHeader,
+	playerResponseHeader,
+	sceneTitleHeader,
+	scenesHeader,
+	turnOfEventsHeader,
+	upcomingScenePlotHeader,
+} from './common-headers.ts';
 import { ACT_PHASE_LOCALE_KEYS, type ActPhase, type PlotMode } from '#lib/ai/narrative-types.ts';
 import type { BackgroundContextMode, CharacterProfileUpdateMethod } from '#lib/stores/settings.svelte.ts';
 
@@ -128,28 +140,53 @@ export const upcomingScenePlotPhaseEventSummaryDescription = () => ls('pipeline.
 export const phaseEventStandaloneHeader = () => ls('pipeline.phaseEvents.headers.standalone');
 export const phaseEventChainHeader = () => ls('pipeline.phaseEvents.headers.chain');
 export const phaseEventFullPlanHeader = () => ls('pipeline.phaseEvents.headers.fullPreviousPlan');
-export const phaseEventFullPlanDescription = () => ls('pipeline.phaseEvents.descriptions.fullPreviousPlan');
+export const phaseEventFullPlanDescription = () =>
+	ls('pipeline.phaseEvents.descriptions.fullPreviousPlan', { upcomingScenePlotHeader: upcomingScenePlotHeader() });
 export const phaseEventActiveReferenceHeader = () => ls('pipeline.phaseEvents.headers.activePlannedReference');
-export const phaseEventActiveReferenceDescription = () => ls('pipeline.phaseEvents.descriptions.activePlannedReference');
+export const phaseEventActiveReferenceDescription = () =>
+	ls('pipeline.phaseEvents.descriptions.activePlannedReference', {
+		scenesHeader: scenesHeader(),
+		actSummaryHeader: actSummaryHeader(),
+	});
 export const phaseEventTurnUpdatesHeader = (sceneNumber: number | string) =>
 	ls('pipeline.phaseEvents.headers.turnStatusUpdates', { sceneNumber });
 export const phaseEventTurnUpdatesDescription = (sceneNumber: number | string) =>
-	ls('pipeline.phaseEvents.descriptions.turnStatusUpdates', { sceneNumber });
+	ls('pipeline.phaseEvents.descriptions.turnStatusUpdates', {
+		sceneNumber,
+		upcomingScenePlotHeader: upcomingScenePlotHeader(),
+		editorOutputHeader: editorOutputHeader(),
+		scenesHeader: scenesHeader(),
+	});
 export const phaseEventPhaseTransitionHeader = (sceneNumber: number | string) =>
 	ls('pipeline.phaseEvents.headers.phaseTransition', { sceneNumber });
 export const phaseEventPlotPlannerTransitionDescription = (params: {
 	sceneNumber: number | string;
 	previousPhase: string;
 	nextPhase: string;
-}) => ls('pipeline.phaseEvents.descriptions.plotPlannerPhaseTransition', params);
+}) =>
+	ls('pipeline.phaseEvents.descriptions.plotPlannerPhaseTransition', {
+		...params,
+		upcomingScenePlotHeader: upcomingScenePlotHeader(),
+		scenesHeader: scenesHeader(),
+		editorOutputHeader: editorOutputHeader(),
+	});
 export const phaseEventGmTransitionFallbackDescription = (params: {
 	sceneNumber: number | string;
 	previousPhase: string;
 	nextPhase: string;
-}) => ls('pipeline.phaseEvents.descriptions.gmPhaseTransitionFallback', params);
+}) =>
+	ls('pipeline.phaseEvents.descriptions.gmPhaseTransitionFallback', {
+		...params,
+		upcomingScenePlotHeader: upcomingScenePlotHeader(),
+		editorOutputHeader: editorOutputHeader(),
+		actPlotHeader: actPlotHeader(),
+	});
 export const phaseEventNewPhasePlanHeader = (nextPhase: string) => ls('pipeline.phaseEvents.headers.newPhasePlan', { nextPhase });
 export const phaseEventGmNewPhasePlanDescription = (params: { sceneNumber: number | string; previousPhase: string; nextPhase: string }) =>
-	ls('pipeline.phaseEvents.descriptions.gmNewPhasePlan', params);
+	ls('pipeline.phaseEvents.descriptions.gmNewPhasePlan', {
+		...params,
+		upcomingScenePlotHeader: upcomingScenePlotHeader(),
+	});
 export const phaseEventEventLabel = () => ls('pipeline.phaseEvents.labels.event');
 export const phaseEventPreconditionLabel = () => ls('pipeline.phaseEvents.labels.precondition');
 export const phaseEventPrerequisiteLabel = () => ls('pipeline.phaseEvents.labels.prerequisite');
@@ -177,12 +214,28 @@ export const summarizerTranscriptEnd = () => ls('pipeline.extraction.summarizerT
 
 // Writer sub-prompts
 export const writerProvidedSummary = (summarizedScenes: number) => ls('pipeline.extraction.writer.providedSummary', { summarizedScenes });
-export const writerOpeningSceneNote = () => ls('pipeline.extraction.writer.openingSceneNote');
-export const writerProvidedScenes = (previousScene: number | string) => ls('pipeline.extraction.writer.providedScenes', { previousScene });
+export const writerOpeningSceneNote = () =>
+	ls('pipeline.extraction.writer.openingSceneNote', { upcomingScenePlotHeader: upcomingScenePlotHeader() });
+export const writerProvidedScenes = (previousScene: number | string) =>
+	ls('pipeline.extraction.writer.providedScenes', {
+		previousScene,
+		scenesHeader: scenesHeader(),
+		sceneTitleHeader: sceneTitleHeader(),
+		backgroundHeader: backgroundHeader(),
+		narrativeBodyHeader: narrativeBodyHeader(),
+		turnOfEventsHeader: turnOfEventsHeader(),
+		playerResponseHeader: playerResponseHeader(),
+	});
 export const writerProvidedUpcomingScenePlotGuidance = (currentScene: number | string) =>
-	ls('pipeline.extraction.writer.providedUpcomingScenePlotGuidance', { currentScene });
+	ls('pipeline.extraction.writer.providedUpcomingScenePlotGuidance', {
+		currentScene,
+		upcomingScenePlotHeader: upcomingScenePlotHeader(),
+	});
 export const writerProvidedUpcomingScenePlotPhaseEvent = (currentActPhase: string) =>
-	ls('pipeline.extraction.writer.providedUpcomingScenePlotPhaseEvent', { currentActPhase });
+	ls('pipeline.extraction.writer.providedUpcomingScenePlotPhaseEvent', {
+		currentActPhase,
+		upcomingScenePlotHeader: upcomingScenePlotHeader(),
+	});
 export const writerSkipPreviousSceneRead = (previousScene: number | string) =>
 	ls('pipeline.extraction.writer.skipPreviousSceneRead', { previousScene });
 export const writerProvidedTurnOfEvents = () => ls('pipeline.extraction.writer.providedTurnOfEvents');
@@ -193,6 +246,7 @@ export const writerScenePrioritiesHeader = () => ls('pipeline.extraction.writer.
 export const writerPhaseAdvancement = (currentActPhase: string, canConcludeAct: boolean) =>
 	ls('pipeline.extraction.writer.phaseAdvancement', {
 		currentActPhase,
+		actPlotHeader: actPlotHeader(),
 		lead: ls(
 			canConcludeAct ? 'pipeline.extraction.writer.phaseAdvancementLeadFallingAction' : 'pipeline.extraction.writer.phaseAdvancementLead'
 		),

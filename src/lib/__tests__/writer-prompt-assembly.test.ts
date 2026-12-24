@@ -42,6 +42,7 @@ import {
 	writerProvidedScenes,
 	writerProvidedUpcomingScenePlotGuidance,
 	writerProvidedUpcomingScenePlotPhaseEvent,
+	writerPhaseAdvancement,
 	writerScenePrioritiesHeader,
 	writerSkipPreviousSceneRead,
 	writerTurnOfEventsReinforcementPhrase,
@@ -50,10 +51,14 @@ import {
 import {
 	actPlotHeader,
 	actSummaryHeader,
+	backgroundHeader,
 	characterProfilesHeader,
+	narrativeBodyHeader,
 	playerResponseHeader,
+	sceneTitleHeader,
 	scenesHeader,
 	storySoFarHeader,
+	turnOfEventsHeader,
 	upcomingScenePlotHeader,
 	worldContentHeader,
 } from '#lib/definitions/common-headers.ts';
@@ -461,6 +466,42 @@ describe('writer prompt assembly', () => {
 				for (const placeholder of variant.placeholders) {
 					expect(tail, `${variant.key} ${placeholder}`).toContain(renderedByPlaceholder[placeholder]);
 				}
+			}
+		});
+	});
+
+	it.each(LOCALES)('%s: writer locale sub-prompts resolve their section-header placeholders', async (locale) => {
+		await withLocale(locale, async () => {
+			for (const key of [
+				'openingSceneNote',
+				'providedScenes',
+				'providedUpcomingScenePlotGuidance',
+				'providedUpcomingScenePlotPhaseEvent',
+				'phaseAdvancement',
+			]) {
+				expect(ls(`pipeline.extraction.writer.${key}`), key).toMatch(/\{\{\w+Header\}\}/);
+			}
+
+			const resolved: [string, string[]][] = [
+				[writerOpeningSceneNote(), [`# ${upcomingScenePlotHeader()}`]],
+				[
+					writerProvidedScenes(7),
+					[
+						`# ${scenesHeader()}`,
+						`### ${sceneTitleHeader()}`,
+						`### ${backgroundHeader()}`,
+						`### ${narrativeBodyHeader()}`,
+						`### ${turnOfEventsHeader()}`,
+						`### ${playerResponseHeader()}`,
+					],
+				],
+				[writerProvidedUpcomingScenePlotGuidance('8'), [`# ${upcomingScenePlotHeader()}`]],
+				[writerProvidedUpcomingScenePlotPhaseEvent(getLocalizedActPhase('rising-action')), [`# ${upcomingScenePlotHeader()}`]],
+				[writerPhaseAdvancement(getLocalizedActPhase('rising-action'), false), [`# ${actPlotHeader()}`]],
+			];
+			for (const [text, expectedHeaders] of resolved) {
+				expect(text).not.toMatch(/{{\w+}}/);
+				for (const header of expectedHeaders) expect(text).toContain(header);
 			}
 		});
 	});

@@ -1,7 +1,22 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { plotPlannerPhaseTransitionSection, gmPhaseTransitionSection, gmNewPhasePlanSection } from '#lib/definitions/pipeline-sections.ts';
-import { getLocalizedActPhase } from '#lib/definitions/pipeline-prompts.ts';
-import { loadLocaleStrings } from '#lib/localization/index.ts';
+import {
+	getLocalizedActPhase,
+	phaseEventActiveReferenceDescription,
+	phaseEventFullPlanDescription,
+	phaseEventGmNewPhasePlanDescription,
+	phaseEventGmTransitionFallbackDescription,
+	phaseEventPlotPlannerTransitionDescription,
+	phaseEventTurnUpdatesDescription,
+} from '#lib/definitions/pipeline-prompts.ts';
+import {
+	actPlotHeader,
+	actSummaryHeader,
+	editorOutputHeader,
+	scenesHeader,
+	upcomingScenePlotHeader,
+} from '#lib/definitions/common-headers.ts';
+import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import type { ActPhase } from '#lib/ai/narrative-types.ts';
 
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
@@ -159,6 +174,45 @@ for (const locale of LOCALES) {
 
 			for (const snippet of expected.plannerExceptionSnippets) {
 				expect(guidance, snippet).toContain(snippet);
+			}
+		});
+
+		it('resolves section headers in every Phase Events description from locale strings', () => {
+			for (const key of [
+				'fullPreviousPlan',
+				'activePlannedReference',
+				'turnStatusUpdates',
+				'plotPlannerPhaseTransition',
+				'gmPhaseTransitionFallback',
+				'gmNewPhasePlan',
+			]) {
+				expect(ls(`pipeline.phaseEvents.descriptions.${key}`), key).toMatch(/\{\{\w+Header\}\}/);
+			}
+
+			const params = {
+				sceneNumber: expected.sceneNumber,
+				previousPhase: getLocalizedActPhase(expected.previousPhase),
+				nextPhase: getLocalizedActPhase(expected.nextPhase),
+			};
+			const descriptions = [
+				phaseEventFullPlanDescription(),
+				phaseEventActiveReferenceDescription(),
+				phaseEventTurnUpdatesDescription(expected.sceneNumber),
+				phaseEventPlotPlannerTransitionDescription(params),
+				phaseEventGmTransitionFallbackDescription(params),
+				phaseEventGmNewPhasePlanDescription(params),
+			];
+			for (const description of descriptions) expect(description).not.toMatch(/\{\{\w+\}\}/);
+
+			const combined = descriptions.join('\n');
+			for (const header of [
+				`# ${upcomingScenePlotHeader()}`,
+				`# ${scenesHeader()}`,
+				`# ${actSummaryHeader()}`,
+				`## ${editorOutputHeader()}`,
+				`# ${actPlotHeader()}`,
+			]) {
+				expect(combined, header).toContain(header);
 			}
 		});
 	});
