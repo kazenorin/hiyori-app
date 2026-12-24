@@ -43,6 +43,35 @@ export const requirementsHeader = () => ls('common.headers.requirements');
 export const scenesHeader = () => ls('common.headers.scenes');
 export const upcomingScenePlotHeader = () => ls('common.headers.upcomingScenePlot');
 
+const STATIC_HEADER_PLACEHOLDERS: Record<string, () => string> = {
+	worldContentHeader,
+	storySoFarHeader,
+	actPlotHeader,
+	actSummaryHeader,
+	characterProfilesHeader,
+	playerResponseHeader,
+	sceneTitleHeader,
+	backgroundHeader,
+	narrativeBodyHeader,
+	turnOfEventsHeader,
+	scenesHeader,
+	upcomingScenePlotHeader,
+	editorOutputHeader,
+};
+
+/** Resolve parameterless main-context header placeholders in a prompt or locale string. */
+export function resolveCommonHeaderPlaceholders(text: string): string {
+	return Object.entries(STATIC_HEADER_PLACEHOLDERS).reduce(
+		(resolved, [placeholder, getHeader]) => resolved.replaceAll(`{{${placeholder}}}`, getHeader()),
+		text
+	);
+}
+
+/** Resolve a locale-string prompt that references main-context headers. */
+export function lsWithHeaderPlaceholders(key: string, params?: Record<string, string | number>): string {
+	return resolveCommonHeaderPlaceholders(ls(key, params));
+}
+
 export function sectionFormat(text: string, headerLevel: number = 2): string {
 	return `${'#'.repeat(headerLevel)} ${text}\n\n`;
 }

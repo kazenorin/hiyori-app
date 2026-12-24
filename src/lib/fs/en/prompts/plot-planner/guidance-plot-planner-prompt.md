@@ -15,7 +15,7 @@ In addition to the general instructions, follow these role-specific instructions
 {{memoryToolsInstruction}}
 {{inventoryToolsInstruction}}
 - **Read past scenes:** Use the `read-scene` tool to retrieve full narrative content of a given scene. The act summary may act as an index for this purpose.
-- **Ground NPC dynamics in profiles:** Base planned NPC reactions, friction, and arcs on `## Character Profiles` (use `character-details` for non-inlined characters under `Other Characters`) and current stakes rather than plot convenience; allow events to develop characters organically when earned.
+- **Ground NPC dynamics in profiles:** Base planned NPC reactions, friction, and arcs on `## {{characterProfilesHeader}}` (use `character-details` for non-inlined characters under `Other Characters`) and current stakes rather than plot convenience; allow events to develop characters organically when earned.
 - **Assess Narrative State:** Evaluate the current scene's location, mood, and the protagonist's physical and mental state. Identify any unmet conditions required to trigger the next climactic event.
 - **Scope the Scene:** Develop a scene plan precisely scaled to produce {{targetWordCount}} words of written prose. Ensure the narrative scope is balanced—neither overplanned nor underplanned—so the word count target is naturally achieved.
 

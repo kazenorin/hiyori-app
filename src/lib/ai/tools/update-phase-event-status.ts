@@ -13,6 +13,7 @@ import {
 import { phaseEventStatusName } from '#lib/definitions/pipeline-prompts.ts';
 import { ENDING_TYPES, type ActPhase, type PlotMode } from '#lib/ai/narrative-types.ts';
 import { log } from './utils';
+import { lsWithHeaderPlaceholders } from '#lib/definitions/common-headers.ts';
 
 function formatPhaseEventStatus(status: PhaseEventStatus): string {
 	return `\`${status}\` (${phaseEventStatusName(status)})`;
@@ -29,10 +30,10 @@ export function createUpdatePhaseEventStatusTool(
 	tracker: PhaseEventRunTracker
 ) {
 	return tool({
-		description: ls('tools.updatePhaseEventStatus.description'),
+		description: lsWithHeaderPlaceholders('tools.updatePhaseEventStatus.description'),
 		inputSchema: z.object({
-			eventName: z.string().min(1).describe(ls('tools.updatePhaseEventStatus.parameters.eventName')),
-			fromStatus: z.enum(PHASE_EVENT_STATUSES).describe(ls('tools.updatePhaseEventStatus.parameters.fromStatus')),
+			eventName: z.string().min(1).describe(lsWithHeaderPlaceholders('tools.updatePhaseEventStatus.parameters.eventName')),
+			fromStatus: z.enum(PHASE_EVENT_STATUSES).describe(lsWithHeaderPlaceholders('tools.updatePhaseEventStatus.parameters.fromStatus')),
 			toStatus: z.enum(PHASE_EVENT_STATUSES).describe(ls('tools.updatePhaseEventStatus.parameters.toStatus')),
 			endingAlignment: z
 				.object({

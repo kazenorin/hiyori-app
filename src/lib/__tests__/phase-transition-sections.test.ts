@@ -8,6 +8,7 @@ import {
 	phaseEventGmTransitionFallbackDescription,
 	phaseEventPlotPlannerTransitionDescription,
 	phaseEventTurnUpdatesDescription,
+	upcomingScenePlotPhaseEventSummaryDescription,
 } from '#lib/definitions/pipeline-prompts.ts';
 import {
 	actPlotHeader,
@@ -78,11 +79,11 @@ const EXPECTED: Record<
 		gmFallbackSnippets: ['`# Upcoming Scene Plot`', 'retired', 'do not target', '`## Editor Output`', '`# Act Plot`', 'No Spoilers'],
 		gmNewPlanSnippets: ['supersedes', '`# Upcoming Scene Plot`', 'ignore the retired plan', 'untriggered', 'without revealing'],
 		plannerExceptionSnippets: [
-			'`# Phase Transition`',
+			'`# {{phaseEventPhaseTransitionHeader}}`',
 			"do not preserve the retired phase's events",
 			'plan a fresh slate for the new phase',
 			'unresolved `Open Threads`',
-			'grounded in `# Scenes` and `## Editor Output`',
+			'grounded in `# {{scenesHeader}}` and `## {{editorOutputHeader}}`',
 		],
 	},
 	'zh-Hant-HK': {
@@ -97,11 +98,11 @@ const EXPECTED: Record<
 		gmFallbackSnippets: ['`# 下一場景劇情`', '已作廢', '請勿以其中的事件為目標', '`## 編輯輸出`', '`# 章節劇情`', '不得劇透'],
 		gmNewPlanSnippets: ['取代', '`# 下一場景劇情`', '忽略上方已作廢的計劃', '未觸發', '不得揭露'],
 		plannerExceptionSnippets: [
-			'`# 階段推進`',
+			'`# {{phaseEventPhaseTransitionHeader}}`',
 			'不保留已作廢階段的事件',
 			'改為新階段規劃全新事件',
 			'相關未解線索',
-			'`# 場景` 與 `## 編輯輸出`',
+			'`# {{scenesHeader}}` 與 `## {{editorOutputHeader}}`',
 		],
 	},
 };
@@ -214,6 +215,16 @@ for (const locale of LOCALES) {
 			]) {
 				expect(combined, header).toContain(header);
 			}
+		});
+
+		it('keeps the phase-event summary description section headers as locale placeholders', () => {
+			const raw = ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary');
+			expect(raw).toContain('{{scenesHeader}}');
+			expect(raw).toContain('{{actSummaryHeader}}');
+
+			const description = upcomingScenePlotPhaseEventSummaryDescription();
+			expect(description).toContain(`# ${scenesHeader()}`);
+			expect(description).toContain(`# ${actSummaryHeader()}`);
 		});
 	});
 }

@@ -1,7 +1,7 @@
 import { ls } from '#lib/localization/index.ts';
 import type { PhasePacing, PhasePacingStatus } from '#lib/ai/act-phase-pacing.ts';
 import { getNextActPhase, type ActPhase } from '#lib/ai/narrative-types.ts';
-import { actPlotHeader, upcomingScenePlotHeader } from './common-headers.ts';
+import { lsWithHeaderPlaceholders } from './common-headers.ts';
 import { getLocalizedActPhase, sceneCountLabel } from './pipeline-prompts.ts';
 
 export type PhasePacingRole = 'writer' | 'gameMaster' | 'plotPlanner';
@@ -61,14 +61,12 @@ export function formatPhasePacingGuidance(pacing: PhasePacing, role?: PhasePacin
 	}
 	const params = {
 		nextTarget: resolveNextTarget(pacing.phase),
-		actPlotHeader: actPlotHeader(),
-		upcomingScenePlotHeader: upcomingScenePlotHeader(),
 	};
 	const isClimax = pacing.phase === 'climax';
 	const climaxException =
 		isClimax && pacing.status === 'review' ? `\n\n${ls('pipeline.phasePacing.guidance.reviewClimaxException').trim()}` : '';
 
-	const blocks = [ls(GUIDANCE_KEYS[pacing.status], { ...params, climaxException }).trim()];
+	const blocks = [lsWithHeaderPlaceholders(GUIDANCE_KEYS[pacing.status], { ...params, climaxException }).trim()];
 
 	if (isClimax && pacing.status === 'over') {
 		blocks.push(ls('pipeline.phasePacing.guidance.overClimaxException').trim());
@@ -77,12 +75,12 @@ export function formatPhasePacingGuidance(pacing: PhasePacing, role?: PhasePacin
 	if (role) {
 		const roleKey = ROLE_GUIDANCE_KEYS[role]?.[pacing.status];
 		if (roleKey) {
-			blocks.push(ls(roleKey, params).trim());
+			blocks.push(lsWithHeaderPlaceholders(roleKey, params).trim());
 		}
 		if (isClimax && pacing.status === 'review') {
 			const climaxRoleKey = ROLE_CLIMAX_REVIEW_KEYS[role];
 			if (climaxRoleKey) {
-				blocks.push(ls(climaxRoleKey, params).trim());
+				blocks.push(lsWithHeaderPlaceholders(climaxRoleKey, params).trim());
 			}
 		}
 	}

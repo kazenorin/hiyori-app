@@ -34,18 +34,7 @@ import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.
 import { formatEndingAlignmentSection } from '#lib/definitions/ending-alignment-section.ts';
 import { scoreEndingAlignment, type EndingAlignmentEntry, type EndingAlignmentResult } from '../ending-alignment-scoring';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, shouldRefreshPlanForReview, type PhasePacing } from '../act-phase-pacing';
-import {
-	actPlotHeader,
-	actSummaryHeader,
-	characterProfilesHeader,
-	playerResponseHeader,
-	scenesHeader,
-	sectionFormat,
-	storySoFarHeader,
-	summaryHeader,
-	upcomingScenePlotHeader,
-	worldContentHeader,
-} from '#lib/definitions/common-headers.ts';
+import { resolveCommonHeaderPlaceholders, sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
 import {
 	writerOpeningSceneNote,
 	writerProvidedScenes,
@@ -62,6 +51,10 @@ import {
 	writerActEndPhaseEvent,
 	writerActEndGuidance,
 	phaseEventActiveReferenceHeader,
+	phaseEventFullPlanHeader,
+	phaseEventNewPhasePlanHeader,
+	phaseEventPhaseTransitionHeader,
+	phaseEventTurnUpdatesHeader,
 } from '#lib/definitions/pipeline-prompts.ts';
 import {
 	acceptAsIsLabel,
@@ -137,6 +130,12 @@ function substituteToolsLine(source: string, name: string, value: string, availa
 	const pattern = new RegExp(`^([ \t]*){{${name}}}[ \t]*\r?\n`, 'gm');
 	if (!available) return source.replace(pattern, '');
 	return source.replace(pattern, (_match: string, indent: string) => indentLines(value.trimEnd(), indent) + '\n');
+}
+
+function resolvePromptHeaderPlaceholders(text: string): string {
+	return resolveCommonHeaderPlaceholders(text)
+		.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
+		.replaceAll('{{phaseEventFullPlanHeader}}', phaseEventFullPlanHeader());
 }
 
 /** Act Phase Boundaries section text for phaseEvent extraction prompts (empty in guidance mode). */
@@ -232,15 +231,21 @@ function resolveGmExtractionPromptForContext(
 	const effective = resolveEffectivePhaseContext(ctx, advancedToPhase);
 	const endingAlignment = resolveEffectiveEndingAlignment(ctx, transitions);
 	const hasInventoryTools = gmTools !== undefined && 'query-inventory' in gmTools && 'update-inventory' in gmTools;
-	return resolveGmExtractionPrompt(base, {
-		currentScene: ctx.currentScene,
-		currentActPhase: effective.currentActPhase ? getLocalizedActPhase(effective.currentActPhase) : '',
-		inventoryToolsInstruction: gameMasterInventoryToolsInstruction(),
-		inventoryAvailable: isInventoryAvailable() && hasInventoryTools,
-	})
-		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'gameMaster'))
-		.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase));
+	const nextPhaseLabel = getLocalizedActPhase(advancedToPhase ?? effective.currentActPhase ?? 'introduction');
+	return resolvePromptHeaderPlaceholders(
+		resolveGmExtractionPrompt(base, {
+			currentScene: ctx.currentScene,
+			currentActPhase: effective.currentActPhase ? getLocalizedActPhase(effective.currentActPhase) : '',
+			inventoryToolsInstruction: gameMasterInventoryToolsInstruction(),
+			inventoryAvailable: isInventoryAvailable() && hasInventoryTools,
+		})
+			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
+			.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'gameMaster'))
+			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase))
+	)
+		.replaceAll('{{phaseEventTurnUpdatesHeader}}', phaseEventTurnUpdatesHeader(ctx.currentScene))
+		.replaceAll('{{phaseEventPhaseTransitionHeader}}', phaseEventPhaseTransitionHeader(ctx.currentScene))
+		.replaceAll('{{phaseEventNewPhasePlanHeader}}', phaseEventNewPhasePlanHeader(nextPhaseLabel));
 }
 
 function resolveSummarizedScenes(summarizedScenes: number) {
@@ -453,28 +458,21 @@ export async function runWriterPhase(
 	const legacyLate = pacing?.referenceScenes != null ? String(Math.max(2, Math.floor(pacing.referenceScenes * 0.7))) : unavailableLabel;
 
 	const applyWriterSubstitutions = (template: string) =>
-		template
-			.replaceAll('{{previousScene}}', String(previousSceneNumber))
-			.replaceAll('{{currentScene}}', ctx.currentScene)
-			.replaceAll('{{providedSummary}}', resolveSummarizedScenes(summarizedScenes))
-			.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
-			.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
-			.replaceAll('{{worldContentHeader}}', worldContentHeader())
-			.replaceAll('{{storySoFarHeader}}', storySoFarHeader())
-			.replaceAll('{{actPlotHeader}}', actPlotHeader())
-			.replaceAll('{{actSummaryHeader}}', actSummaryHeader())
-			.replaceAll('{{characterProfilesHeader}}', characterProfilesHeader())
-			.replaceAll('{{playerResponseHeader}}', playerResponseHeader())
-			.replaceAll('{{scenesHeader}}', scenesHeader())
-			.replaceAll('{{upcomingScenePlotHeader}}', upcomingScenePlotHeader())
-			.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
-			.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
-			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing, 'writer'))
-			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase))
-			.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
-			.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
-			.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
-			.replaceAll('{{latePhaseThreshold}}', legacyLate);
+		resolvePromptHeaderPlaceholders(
+			template
+				.replaceAll('{{previousScene}}', String(previousSceneNumber))
+				.replaceAll('{{currentScene}}', ctx.currentScene)
+				.replaceAll('{{providedSummary}}', resolveSummarizedScenes(summarizedScenes))
+				.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
+				.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
+				.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
+				.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing, 'writer'))
+				.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase))
+				.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
+				.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
+				.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
+				.replaceAll('{{latePhaseThreshold}}', legacyLate)
+		);
 
 	const writerTaskPrompt = epilogueEndingType
 		? ctx.prompts.epilogueWriterExtractionPrompt
@@ -599,13 +597,15 @@ export async function runReviewerEditorPhases(
 	}
 
 	if (state.reviewerOutput === undefined) {
-		let reviewerExtraction = (isQuickReview() ? ctx.prompts.quickReviewerExtractionPrompt : ctx.prompts.reviewerExtractionPrompt)
-			.replaceAll('{{currentScene}}', ctx.currentScene)
-			.replaceAll('{{acceptAsIs}}', acceptAsIsLabel())
-			.replaceAll('{{summary}}', summaryHeader())
-			.replaceAll('{{totalViolations}}', totalViolationsLabel())
-			.replaceAll('{{recommendation}}', recommendationLabel())
-			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries));
+		let reviewerExtraction = resolvePromptHeaderPlaceholders(
+			(isQuickReview() ? ctx.prompts.quickReviewerExtractionPrompt : ctx.prompts.reviewerExtractionPrompt)
+				.replaceAll('{{currentScene}}', ctx.currentScene)
+				.replaceAll('{{acceptAsIs}}', acceptAsIsLabel())
+				.replaceAll('{{summary}}', summaryHeader())
+				.replaceAll('{{totalViolations}}', totalViolationsLabel())
+				.replaceAll('{{recommendation}}', recommendationLabel())
+				.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries))
+		);
 		reviewerExtraction = substituteToolsLine(
 			reviewerExtraction,
 			'memoryToolsInstruction',
@@ -644,11 +644,13 @@ export async function runReviewerEditorPhases(
 		ctx.sharedParams.callbacks.onPhaseStart('EDITOR');
 		ctx.sharedParams.callbacks.onPhaseComplete('EDITOR', state);
 	} else if (state.editorOutput === undefined) {
-		const editorExtraction = ctx.prompts.editorExtractionPrompt
-			.replaceAll('{{currentScene}}', ctx.currentScene)
-			.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
-			.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
-			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries));
+		const editorExtraction = resolvePromptHeaderPlaceholders(
+			ctx.prompts.editorExtractionPrompt
+				.replaceAll('{{currentScene}}', ctx.currentScene)
+				.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
+				.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
+				.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries))
+		);
 		const editorResult = await executeStreamingPhase(
 			{
 				phaseName: 'EDITOR',
@@ -734,11 +736,15 @@ function resolvePlotPlannerExtractionPromptForContext(
 				getLocalizedActPhase(effective.currentActPhase ?? 'introduction')
 			)
 		: ctx.prompts.guidancePlotPlannerExtractionPrompt.replaceAll('{{currentScene}}', ctx.currentScene);
-	let resolved = base
-		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
-		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'plotPlanner'))
-		.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase));
+	let resolved = resolvePromptHeaderPlaceholders(
+		base
+			.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
+			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
+			.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'plotPlanner'))
+			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase))
+	)
+		.replaceAll('{{phaseEventTurnUpdatesHeader}}', phaseEventTurnUpdatesHeader(ctx.currentScene))
+		.replaceAll('{{phaseEventPhaseTransitionHeader}}', phaseEventPhaseTransitionHeader(ctx.currentScene));
 	resolved = substituteToolsLine(resolved, 'memoryToolsInstruction', plotPlannerMemoryToolsInstruction(), isMemoryAvailable());
 	resolved = substituteToolsLine(resolved, 'inventoryToolsInstruction', plotPlannerInventoryToolsInstruction(), isInventoryAvailable());
 	return resolved;

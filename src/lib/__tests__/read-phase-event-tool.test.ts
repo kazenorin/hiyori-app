@@ -92,6 +92,7 @@ import { createNarrativeOverrides, formatPhaseName, type ActPhase } from '#lib/a
 import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { ls, loadLocaleStrings } from '#lib/localization/index.ts';
 import { log as logger } from '#lib/logging/logger.ts';
+import { upcomingScenePlotHeader } from '#lib/definitions/common-headers.ts';
 
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
 type Locale = (typeof LOCALES)[number];
@@ -520,7 +521,9 @@ describe('read-phase-event tool wiring', () => {
 			createPhaseEventRunTracker()
 		);
 		expect(Object.keys(withRedactedPlan ?? {})).toContain('read-phase-event');
-		expect(withRedactedPlan?.['read-phase-event'].description).toBe(ls('tools.readPhaseEvent.description'));
+		expect(withRedactedPlan?.['read-phase-event'].description).toBe(
+			ls('tools.readPhaseEvent.description', { upcomingScenePlotHeader: upcomingScenePlotHeader() })
+		);
 
 		const withEstimateFooter = await buildTools(
 			's1',

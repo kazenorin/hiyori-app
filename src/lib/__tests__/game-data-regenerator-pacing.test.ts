@@ -114,6 +114,7 @@ import {
 	phaseEventNewPhasePlanHeader,
 	phaseEventOutcomeLabel,
 	phaseEventPhaseTransitionHeader,
+	upcomingScenePlotPhaseEventSummaryDescription,
 } from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { PipelineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
@@ -297,7 +298,7 @@ describe('game-data regeneration phase pacing', () => {
 		expect(prompt).toContain('**Event:** The Vault');
 		expect(prompt).toContain('**Trigger:** Open the vault door');
 		expect(prompt).toContain('The missing ledger');
-		expect(prompt).toContain(ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary'));
+		expect(prompt).toContain(upcomingScenePlotPhaseEventSummaryDescription());
 		expect(prompt).not.toContain('**Outcome:**');
 		expect(prompt).not.toContain('**Ending Alignment:**');
 		expect(prompt).not.toContain(outcome);

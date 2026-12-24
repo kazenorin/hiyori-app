@@ -14,6 +14,7 @@ import {
 } from '#lib/definitions/pipeline-prompts.ts';
 import type { PlotMode } from '#lib/ai/narrative-types.ts';
 import { log } from './utils';
+import { lsWithHeaderPlaceholders } from '#lib/definitions/common-headers.ts';
 
 function formatHiddenFields(event: PhaseEventEntry): string[] {
 	const lines: string[] = [];
@@ -40,9 +41,9 @@ export function allowReadPhaseEventTools(plotMode: PlotMode | undefined, parsed:
 
 export function createReadPhaseEventTool(parsed: ParsedPhaseEvents) {
 	return tool({
-		description: ls('tools.readPhaseEvent.description'),
+		description: lsWithHeaderPlaceholders('tools.readPhaseEvent.description'),
 		inputSchema: z.object({
-			eventName: z.string().min(1).describe(ls('tools.readPhaseEvent.parameters.eventName')),
+			eventName: z.string().min(1).describe(lsWithHeaderPlaceholders('tools.readPhaseEvent.parameters.eventName')),
 		}),
 		execute: async ({ eventName }): Promise<string> => {
 			if (parsed.events.length === 0) {

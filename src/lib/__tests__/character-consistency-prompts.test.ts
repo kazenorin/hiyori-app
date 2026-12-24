@@ -26,7 +26,7 @@ describe('character consistency prompt contracts', () => {
 					? [
 							'`character-details`',
 							'`Other Characters`',
-							'`## Character Profiles`',
+							'`## {{characterProfilesHeader}}`',
 							'`Logline`',
 							'`Traits`',
 							'`Voice`',
@@ -42,7 +42,7 @@ describe('character consistency prompt contracts', () => {
 					: [
 							'`character-details`',
 							'`其他角色`',
-							'`## 角色檔案`',
+							'`## {{characterProfilesHeader}}`',
 							'`概述`',
 							'`特質`',
 							'`語氣`',
@@ -68,13 +68,20 @@ describe('character consistency prompt contracts', () => {
 			locale === 'en'
 				? [
 						'glaring violations',
-						'`## Character Profiles`',
+						'`## {{characterProfilesHeader}}`',
 						'unmotivated personality flips',
 						'plot-device NPCs',
 						'excluding earned in-scene development',
 						'Director’s Notes (Rule 1)',
 					]
-				: ['明顯違反世界規則', '`## 角色檔案`', '缺乏鋪陳的性格突變', '順從劇情工具的 NPC', '源自場景發展的合理轉變', '導演備註 (規則 1)'];
+				: [
+						'明顯違反世界規則',
+						'`## {{characterProfilesHeader}}`',
+						'缺乏鋪陳的性格突變',
+						'順從劇情工具的 NPC',
+						'源自場景發展的合理轉變',
+						'導演備註 (規則 1)',
+					];
 
 		for (const snippet of required) {
 			expect(quickReviewer, snippet).toContain(snippet);
@@ -93,7 +100,7 @@ describe('character consistency prompt contracts', () => {
 						'`character-details`',
 						'`Other Characters`',
 						'**Character-grounded reactions:**',
-						'`## Character Profiles`',
+						'`## {{characterProfilesHeader}}`',
 						'`Traits`',
 						'`Goal`',
 						'`Relationships`',
@@ -105,7 +112,7 @@ describe('character consistency prompt contracts', () => {
 						'`character-details`',
 						'`其他角色`',
 						'**立足於角色性格的反應:**',
-						'`## 角色檔案`',
+						'`## {{characterProfilesHeader}}`',
 						'`特質`',
 						'`目標`',
 						'`關係`',
@@ -125,13 +132,20 @@ describe('character consistency prompt contracts', () => {
 			locale === 'en'
 				? [
 						'**Ground NPC dynamics in profiles:**',
-						'`## Character Profiles`',
+						'`## {{characterProfilesHeader}}`',
 						'`character-details`',
 						'`Other Characters`',
 						'develop characters organically',
 						'Desired NPC Dynamics reflect',
 					]
-				: ['**將 NPC 動態立足於角色檔案:**', '`## 角色檔案`', '`character-details`', '`其他角色`', '自然成長', '期望的 NPC 動態反映'];
+				: [
+						'**將 NPC 動態立足於角色檔案:**',
+						'`## {{characterProfilesHeader}}`',
+						'`character-details`',
+						'`其他角色`',
+						'自然成長',
+						'期望的 NPC 動態反映',
+					];
 
 		for (const snippet of required) {
 			expect(planner, snippet).toContain(snippet);

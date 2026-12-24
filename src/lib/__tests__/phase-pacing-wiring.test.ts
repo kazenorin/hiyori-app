@@ -34,7 +34,7 @@ import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGamePhases, runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
 import { formatPhasePacingGuidance, formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
-import { getLocalizedActPhase, sceneCountLabel } from '#lib/definitions/pipeline-prompts.ts';
+import { getLocalizedActPhase, sceneCountLabel, upcomingScenePlotPhaseEventSummaryDescription } from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, type PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamState } from '#lib/ai/chat-callbacks.ts';
@@ -445,6 +445,9 @@ describe('phase pacing runtime wiring', () => {
 			expect(writer).toBeDefined();
 			expect(gm).toBeDefined();
 			expect(planner).toBeDefined();
+			for (const phase of [writer, gm, planner]) {
+				expect(phase.prompt, 'unresolved placeholder').not.toMatch(/\{\{\w+\}\}/);
+			}
 
 			const sharedPrefix = (phase: CapturedPhase) => {
 				const profileIndex = phase.messages.findIndex((m) => m.startsWith(profileHeader));
@@ -461,7 +464,7 @@ describe('phase pacing runtime wiring', () => {
 			const plotMessage = writerPrefix.find((m) => m.startsWith(plotHeader));
 			expect(plotMessage).toBeDefined();
 			const prefixText = writerPrefix.join('\n');
-			expect(prefixText).toContain(ls('pipeline.extraction.upcomingScenePlotDescription.phaseEventSummary'));
+			expect(prefixText).toContain(upcomingScenePlotPhaseEventSummaryDescription());
 			expect(prefixText).not.toContain(ls('pipeline.extraction.upcomingScenePlotDescription.phaseEvent'));
 			const plotBody = plotMessage!.split('---\n\n').at(-1) ?? '';
 			expect(plotBody).toContain(fixture.event);
