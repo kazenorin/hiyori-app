@@ -72,7 +72,7 @@ describe('character consistency prompt contracts', () => {
 						'unmotivated personality flips',
 						'plot-device NPCs',
 						'excluding earned in-scene development',
-						'Director’s Notes (Rule 1)',
+						"Director's Notes (Rule 1)",
 					]
 				: [
 						'明顯違反世界規則',
