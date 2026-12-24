@@ -374,7 +374,7 @@ describe('writer prompt assembly', () => {
 
 			await loadLocaleStrings(locale);
 			const loopGuard = locale === 'en' ? 'Keep every beat in character:' : '每個節拍都須符合角色性格:';
-			expect(ls('pipeline.phasePacing.guidance.review')).toContain(loopGuard);
+			expect(ls('pipeline.phasePacing.guidance.roles.writer.review')).toContain(loopGuard);
 
 			const loglineToken = locale === 'en' ? '`Logline`' : '`概述`';
 			for (const key of ['guidanceWriterExtractionPrompt', 'phaseEventWriterExtractionPrompt', 'epilogueWriterExtractionPrompt'] as const) {

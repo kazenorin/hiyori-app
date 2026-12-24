@@ -104,7 +104,7 @@ vi.mock('#lib/localization/index.ts', async (importOriginal) => {
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGameMasterRegeneration, type GameMasterRegenerationInput } from '#lib/ai/game-data-regenerator.ts';
-import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { formatPhasePacingGuidance, formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
 import { formatEndingAlignmentSection } from '#lib/definitions/ending-alignment-section.ts';
 import { scoreEndingAlignment } from '#lib/ai/ending-alignment-scoring.ts';
 import { formatActPhaseBoundariesSection, gmPhaseTransitionSection } from '#lib/definitions/pipeline-sections.ts';
@@ -252,18 +252,19 @@ describe('game-data regeneration phase pacing', () => {
 
 	it('passes the same formatted pacing facts to the regenerated GM prompt', async () => {
 		const prompt = await regenerateGm('phaseEvent');
-		const formatted = formatPhasePacingSection(reviewPacing());
+		const formatted = formatPhasePacingSection(reviewPacing(), 'gameMaster');
 
 		expect(loadLocaleStringsSpy).toHaveBeenCalledWith('en', 'story-1', 'Story');
 		expect(prompt).toContain('PHASE EVENT GM');
 		expect(prompt).toContain(formatted);
-		expect(prompt).toContain(ls('pipeline.phasePacing.guidance.review').trim());
+		expect(prompt).toContain(formatPhasePacingGuidance(reviewPacing(), 'gameMaster'));
 		expect(prompt).not.toContain('{{phasePacing}}');
+		expect(prompt).not.toMatch(/\{\{\w+\}\}/);
 	});
 
 	it('does not attach pacing facts in guidance mode', async () => {
 		const prompt = await regenerateGm('guidance');
-		const formatted = formatPhasePacingSection(reviewPacing());
+		const formatted = formatPhasePacingSection(reviewPacing(), 'gameMaster');
 
 		expect(prompt).toContain('GUIDANCE GM');
 		expect(prompt).not.toContain(formatted);
@@ -442,7 +443,7 @@ describe('game-data regeneration phase pacing', () => {
 		const boundaries = [...BOUNDARIES, { phase: 'climax' as const, sceneNumber: 21, isSeeded: false }];
 		const expectedPacing = resolvePhasePacing(parseActPlotPhaseBudgets(budgetedActPlot()), 'climax', boundaries, 21);
 		expect(expectedPacing).toMatchObject({ phase: 'climax', scenesInPhase: 0 });
-		const formattedPacing = formatPhasePacingSection(expectedPacing);
+		const formattedPacing = formatPhasePacingSection(expectedPacing, 'gameMaster');
 		const formattedBoundaries = formatActPhaseBoundariesSection(boundaries).join('\n');
 
 		expect(prompt).toContain(`PHASE EVENT GM\n\n21\n${nextPhaseLabel}\n${formattedPacing}\n${formattedBoundaries}`);

@@ -140,25 +140,41 @@ pipeline:
       referenceAllocation: 'Reference allocation from the Act Plot: {{scenes}}'
       scenesInPhase: 'Scenes in this phase: {{scenes}}'
       overBy: 'Beyond reference: {{scenes}}'
-      grace: 'Review threshold (overrun that triggers check): {{scenes}}'
+      grace: 'Review threshold: +{{scenes}}'
       unavailable: unavailable
+    targets:
+      nextPhase: 'the {{phase}} phase'
+      fallingActionNext: 'the {{phase}} phase (or act conclusion)'
+      actConclusion: "the act's conclusion"
+      fallback: 'the next phase'
     statuses:
       unavailable: unavailable
       within: within reference
       over: beyond reference (within grace)
       review: review
     guidance:
-      shared: 'The phase allocation is a soft pacing heuristic, not a quota or deadline. Exceeding it is allowed and expected.'
-      within: "Follow the player's direction. No pressure to resolve or wrap up the phase."
-      over: 'The phase is slightly beyond its reference allocation (still within grace). Do not force the player back if the current path is engaging, but keep momentum—avoid dragging out exhausted exchanges or padding minor detours, and let active beats move toward concrete outcomes.'
+      shared: "The phase allocation is a pacing reference rather than a hard cutoff, preserving player agency and creative flexibility. Follow the status guidance below through your role's output to keep the act's progression on track."
+      within: "Within the reference allocation. No need to rush—give the player's direction room to breathe while steadily developing this phase's current purpose (`## Phase Focus` in `# {{upcomingScenePlotHeader}}` when present, otherwise `# {{actPlotHeader}}`), developing fitting Phase Events, and laying natural groundwork for {{nextTarget}} rather than drifting reactively."
+      over: "Beyond the reference allocation (within grace). Begin steering naturally toward completing this phase's current purpose (`## Phase Focus` when present, otherwise `# {{actPlotHeader}}`) and reaching {{nextTarget}} wherever openings appear—without forcing choices or overriding player agency. Keep beats focused: close exhausted exchanges toward concrete outcomes, avoid unrelated detours, and tie active threads back to the phase's goal."
+      overClimaxException: '**Climax exception:** If this Climax confrontation is still actively raising stakes, shifting leverage, or moving toward an irreversible turning point, let it build rather than cutting it short.'
       review: |
-        Overrunning is expected; treat this strictly as a repetition check, not a quota violation.
-        Before judging, identify the last scene that materially changed the stakes, relationships, or situation.
-        Then judge the recent scenes:
-        - If they still add meaningful development, new stakes, or lasting change, continue the current direction without rushing the phase.
-        - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, gently steer back toward the planned direction using your role's output.
-        Preserve player agency: do not force choices, invalidate player actions, or reveal hidden plan details.
-        When steering back, stay in-fiction: let an NPC close an exhausted exchange, add an interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path. Keep every beat in character: established traits, goals, and voice shape *how* characters act, rather than turning them into plot devices.
+        Past the review threshold. Pressure is now on to break stagnation and converge on {{nextTarget}}—earned in-fiction by completing or resolving this phase's current purpose (`## Phase Focus` when present, otherwise `# {{actPlotHeader}}`) to reach a natural transition or closing point, not by skipping beats arbitrarily.
+        Check silently whether recent scenes have materially changed the stakes, relationships, or situation:
+        - **Looping** (repeating known information, circling a decision or negotiation, or elaborating detail without changing the situation): break the loop immediately and steer back toward this phase's current purpose and that next stage.
+        - **Still developing:** channel that momentum into closing this phase's current purpose rather than opening or extending side tangents.{{climaxException}}
+
+        Preserve player agency: never force choices.
+      reviewClimaxException: '**Climax exception:** Only if recent scenes are still raising stakes, shifting leverage, or moving toward an irreversible turning point, let the central confrontation play out without cutting it short (still break loops if trading exchanges or blows in place).'
+      roles:
+        writer:
+          review: "Steer strictly in-fiction without invalidating player actions or revealing hidden plan details: let an NPC close an exhausted exchange, surface a grounded consequence, deadline, or NPC move from established stakes or active threads, or bring an eligible Phase Event's `Trigger` naturally into the protagonist's path. Keep every beat in character: established traits, goals, and voice shape *how* characters act, rather than turning them into plot devices."
+        gameMaster:
+          review: "Prioritize offering 2–3 concrete, appealing choices grounded in what the player can perceive or attempt that break any stalemate, decisively resolve active beats, or open a path toward a fitting target event and this phase's current purpose — while keeping at least 1 genuine alternative and never forcing a choice."
+          reviewClimax: 'Under the Climax exception above, do not force premature resolution options for an escalating on-plan confrontation, and if off-plan Climax momentum is actively raising stakes, 0–1 planned options suffice so genuine alternatives stay open alongside any planned option.'
+        plotPlanner:
+          over: 'Channel productive off-plan momentum back into advancing or closing `Current Purpose` rather than opening new detours.'
+          review: 'Plan a tight in-fiction route (1–2 focused events, omitting new long chains) that breaks any loop and converges on closing `Current Purpose` for the upcoming transition or act conclusion. Channel productive off-plan momentum back into `Current Purpose` rather than opening new detours, and do not prescribe a phase advance or force an abrupt transition solely to escape the count.'
+          reviewClimax: 'Under the Climax exception above, you may keep room for escalating confrontation beats while still breaking any stagnation.'
       unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow the rest of the phase instructions.'
   endingAlignment:
     heading: Ending Alignment

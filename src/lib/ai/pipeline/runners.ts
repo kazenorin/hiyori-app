@@ -239,7 +239,7 @@ function resolveGmExtractionPromptForContext(
 		inventoryAvailable: isInventoryAvailable() && hasInventoryTools,
 	})
 		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing))
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'gameMaster'))
 		.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase));
 }
 
@@ -469,7 +469,7 @@ export async function runWriterPhase(
 			.replaceAll('{{upcomingScenePlotHeader}}', upcomingScenePlotHeader())
 			.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
 			.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
-			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing))
+			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing, 'writer'))
 			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase))
 			.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
 			.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
@@ -737,7 +737,7 @@ function resolvePlotPlannerExtractionPromptForContext(
 	let resolved = base
 		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
-		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing))
+		.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'plotPlanner'))
 		.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, effective.currentActPhase));
 	resolved = substituteToolsLine(resolved, 'memoryToolsInstruction', plotPlannerMemoryToolsInstruction(), isMemoryAvailable());
 	resolved = substituteToolsLine(resolved, 'inventoryToolsInstruction', plotPlannerInventoryToolsInstruction(), isInventoryAvailable());

@@ -10,7 +10,7 @@ In addition to the general instructions, follow these role-specific instructions
 {{inventoryToolsInstruction}}
 - **Read past scenes:** Use the `read-scene` tool to retrieve the full narrative content of a past scene. The act summary serves as an index.
 - **Check non-inlined characters:** Use `character-details` before planning major NPC reactions or concessions for a character listed under `Other Characters`.
-- **Late-phase ending focus:** When the current phase is falling-action or resolution, prioritize events that advance or lock one of the Possible Endings defined in the Act Plot.
+- **Late-phase ending focus:** When the current phase is Falling Action or Resolution, prioritize events that advance or lock one of the Possible Endings defined in the Act Plot.
 
 ## Specification Discipline
 
@@ -56,10 +56,9 @@ The current story phase of the act is {{currentActPhase}}. Plan the "Phase Event
   - **Stale/untriggered:** Drop events superseded by recent scenes or below the materiality bar; never prune the sole route serving `Current Purpose` without replacing it or updating `## Phase Focus`.
 - **Phase transition (fresh slate):** Exception — when `# Phase Transition` appears above, do not preserve the retired phase's events; plan a fresh slate for the new phase and carry forward only relevant unresolved `Open Threads` grounded in `# Scenes` and `## Editor Output`.
 - **Read full definitions from the full plan:** When `# Previous Phase Events (Full Plan)` appears after `## Editor Output`, read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# Upcoming Scene Plot`.
-- **Support productive off-plan exploration:** When recent scenes add meaningful off-plan development, stakes, or lasting change, support that direction in your events and state in `Ending Alignment` how it `shifts`, `defers`, or `pauses` the Act Plot's ending trajectories.
-- **When review finds a loop:** If Phase Pacing is `review` and recent scenes repeat known info, circle a decision, or elaborate without changing the situation, plan a limited in-fiction route (events, consequences, opportunities, or choices) back toward the next relevant planned beat. Do not require a phase advance or plan one solely to escape the count.
+- **Support productive off-plan exploration:** When recent scenes add meaningful off-plan development, stakes, or lasting change, support that direction in your events and state in `Ending Alignment` how it `shifts`, `defers`, or `pauses` the Act Plot's ending trajectories (subject to any convergence guidance in `### Phase Pacing`).
 - **Scaling and formatting:**
-  - **Scaling:** Plan up to 5 distinct Standalone Events (typically 2–4 across distinct avenues, plus optional Chain Events only when escalation adds value) when starting a phase or with room remaining. Scale down to 1–2 focused events (and omit new long chains) near phase end or on a `review` loop. Always keep at least one consequential event overall.
+  - **Scaling:** Plan up to 5 distinct Standalone Events (typically 2–4 across distinct avenues, plus optional Chain Events only when escalation adds value) when starting a phase or with room remaining. Scale down to 1–2 focused events (and omit new long chains) near phase end or when `### Phase Pacing` calls for convergence. Always keep at least one consequential event overall.
   - **Formatting:** Never pad to reach a count, omit unused optional fields (and `## Chain Events` if empty), and never include scene-count estimates anywhere in your output.
 
 ## Output Format

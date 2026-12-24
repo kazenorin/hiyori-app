@@ -33,7 +33,7 @@ vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGamePhases, runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
-import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { formatPhasePacingGuidance, formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
 import { getLocalizedActPhase, sceneCountLabel } from '#lib/definitions/pipeline-prompts.ts';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, type PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
@@ -317,13 +317,18 @@ describe('phase pacing runtime wiring', () => {
 		executeStreamingPhaseMock.mockReset();
 	});
 
-	it.each(LOCALES)('%s: Writer, GM, and Planner all receive the same formatted review facts', async (locale) => {
+	it.each(LOCALES)('%s: Writer, GM, and Planner each receive their role-scoped review pacing block', async (locale) => {
 		await loadLocaleStrings(locale);
 		const pacing = reviewPacing();
-		const formatted = formatPhasePacingSection(pacing);
 		const captured = await capturePhasePrompts(locale, 'phaseEvent', pacing, 'rising-action');
 
+		const roleByPhase = {
+			WRITER: 'writer',
+			GAME_MASTER: 'gameMaster',
+			PLOT_PLANNER: 'plotPlanner',
+		} as const;
 		for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
+			const formatted = formatPhasePacingSection(pacing, roleByPhase[phase]);
 			const prompt = captured[phase]?.prompt;
 			expect(prompt, phase).toBeDefined();
 			expect(prompt, phase).toContain(formatted);
@@ -389,20 +394,31 @@ describe('phase pacing runtime wiring', () => {
 		});
 
 		const captured = await capturePhasePrompts(locale, 'phaseEvent', pacing, 'rising-action');
+		const roleByPhase = {
+			WRITER: 'writer',
+			GAME_MASTER: 'gameMaster',
+			PLOT_PLANNER: 'plotPlanner',
+		} as const;
 		for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
 			const prompt = captured[phase]?.prompt;
 			expect(prompt, phase).toBeDefined();
-			expect(prompt, phase).toContain(ls('pipeline.phasePacing.guidance.review').trim());
+			expect(prompt, phase).toContain(formatPhasePacingGuidance(pacing, roleByPhase[phase]));
+			expect(prompt, phase).not.toMatch(/\{\{\w+\}\}/);
 		}
 	});
 
 	it.each(LOCALES)('%s: guidance-mode prompts are unchanged even when a pacing snapshot exists', async (locale) => {
 		await loadLocaleStrings(locale);
 		const pacing = reviewPacing();
-		const formatted = formatPhasePacingSection(pacing);
 		const captured = await capturePhasePrompts(locale, 'guidance', pacing, 'rising-action');
+		const roleByPhase = {
+			WRITER: 'writer',
+			GAME_MASTER: 'gameMaster',
+			PLOT_PLANNER: 'plotPlanner',
+		} as const;
 
 		for (const phase of ['WRITER', 'GAME_MASTER', 'PLOT_PLANNER'] as const) {
+			const formatted = formatPhasePacingSection(pacing, roleByPhase[phase]);
 			const prompt = captured[phase]?.prompt;
 			expect(prompt, phase).toBeDefined();
 			expect(prompt, phase).not.toContain(formatted);

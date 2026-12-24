@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeAll } from 'vitest';
-import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
+import { formatPhasePacingGuidance, formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
 import { getLocalizedActPhase, sceneCountLabel, writerPhaseAdvancement } from '#lib/definitions/pipeline-prompts.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import type { PhasePacing, PhasePacingStatus } from '#lib/ai/act-phase-pacing.ts';
@@ -30,47 +30,45 @@ const ACT_PLOT_TEMPLATE = 'phase-event-act-plot-template';
 /** Locale-specific evidence that each guidance branch says what the shared policy requires. */
 const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', string[]>> = {
 	en: {
-		shared: ['not a quota or deadline', 'Exceeding it is allowed and expected'],
-		within: ["Follow the player's direction", 'No pressure to resolve or wrap up the phase'],
+		shared: [
+			'pacing reference rather than a hard cutoff',
+			'preserving player agency and creative flexibility',
+			"Follow the status guidance below through your role's output",
+		],
+		within: [
+			'No need to rush',
+			'current purpose (`## Phase Focus` in `# Upcoming Scene Plot` when present, otherwise `# Act Plot`)',
+			'developing fitting Phase Events',
+			'laying natural groundwork for',
+		],
 		over: [
-			'Do not force the player back if the current path is engaging',
-			'keep momentum',
-			'avoid dragging out exhausted exchanges',
-			'let active beats move toward concrete outcomes',
+			"Begin steering naturally toward completing this phase's current purpose",
+			'without forcing choices or overriding player agency',
+			'close exhausted exchanges toward concrete outcomes',
+			'avoid unrelated detours',
 		],
 		review: [
-			'strictly as a repetition check, not a quota violation',
-			'identify the last scene that materially changed the stakes, relationships, or situation',
-			'meaningful development, new stakes, or lasting change',
-			'without rushing the phase',
-			'circle a decision or negotiation',
-			"gently steer back toward the planned direction using your role's output",
-			'do not force choices',
-			'invalidate player actions',
-			'reveal hidden plan details',
-			'When steering back, stay in-fiction:',
-			'close an exhausted exchange',
-			'Keep every beat in character:',
+			'Pressure is now on to break stagnation and converge on',
+			"earned in-fiction by completing or resolving this phase's current purpose",
+			'natural transition or closing point',
+			'Check silently whether recent scenes have materially changed the stakes, relationships, or situation',
+			'**Looping**',
+			'**Still developing:**',
+			'Preserve player agency: never force choices.',
 		],
 		unavailable: ['Do not invent a value or use a default', 'follow the rest of the phase instructions'],
 	},
 	'zh-Hant-HK': {
-		shared: ['不是配額或期限', '超出分配是允許的, 也在預期之內'],
-		within: ['請依循玩家的方向發展', '無需急於解決或收束階段'],
-		over: ['若目前路線仍引人入勝, 請勿強行拉回玩家', '維持敘事節奏', '避免拖長已無進展的對話', '讓進行中的節拍朝具體結果推進'],
+		shared: ['參考基準，而非硬性截斷點', '保留玩家主動性與創作彈性', '確實遵循下方狀態指引'],
+		within: ['無須急於收束', '`# 下一場景劇情` 中的 `## 階段焦點`', '鋪陳契合的階段事件', '自然鋪路'],
+		over: ['開始順勢引導局勢完成本階段的目前目的', '切勿強迫選擇或奪走玩家主動性', '收束已無進展的對話至具體結果', '避免另開無關支線'],
 		review: [
-			'嚴格視為重複停滯檢查, 而非配額違規',
-			'請先找出最後一個實質改變利害關係、人物關係或局勢的場景',
-			'有意義的發展、新的利害關係或持久的改變',
-			'不必急於收束階段',
-			'反覆圍繞同一個決定或談判',
-			'請透過你所在角色的職責與輸出, 溫和地引回預定方向',
-			'不要強迫選擇',
-			'否定玩家行動',
-			'揭露隱藏的計劃細節',
-			'引回方向時請維持在故事之內:',
-			'結束已無進展的對話',
-			'每個節拍都須符合角色性格:',
+			'現在面臨明確的推進壓力，必須打破停滯並收斂邁向',
+			'抵達自然的過渡或收尾點來順理成章地達成',
+			'請先於內心檢視近期場景是否實質改變了利害關係、人物關係或局勢',
+			'**原地打轉**',
+			'**仍有實質發展:**',
+			'請保留玩家主動性: 絕不強迫選擇。',
 		],
 		unavailable: ['請勿自行編造數值或套用預設值', '請依循其餘階段指引'],
 	},
@@ -195,33 +193,17 @@ for (const locale of LOCALES) {
 			expect(endActDescription).not.toContain('在推理期間');
 		});
 
-		it('GM review rule distinguishes productive off-plan exploration from looping while keeping real alternatives', () => {
+		it('GM Event Steering defers review and Climax steering to Phase Pacing without static duplication', () => {
 			const gm = prompt(locale, 'game-master', PHASE_EVENT_GM);
-			const precedence =
+			const snippets =
 				locale === 'en'
-					? [
-							'When the Phase Pacing status is `review`:',
-							'if recent scenes are adding meaningful off-plan development',
-							'overrides the 2-decision target-event minimum',
-							'genuine off-plan alternatives stay open alongside any planned option',
-							'If recent scenes are looping without changing the situation',
-							'prioritize offering 2–3 concrete, appealing choices',
-							'never forcing a choice',
-							'Event Steering',
-						]
-					: [
-							'當階段節奏狀態為「需檢視」時:',
-							'若近期場景正在計劃外帶來有意義的發展',
-							'此原則優先於上方「至少 2 個選項切入目標事件」的要求',
-							'連同預定方向的選項一併保留真正可行的替代方案',
-							'若近期場景正在原地打轉而未改變局勢',
-							'優先提供 2–3 個立足於玩家目前能察覺或嘗試範圍的具體且具吸引力的選項',
-							'絕不強迫玩家選擇',
-							'事件引導',
-						];
-			for (const snippet of precedence) expect(gm, snippet).toContain(snippet);
+					? ['Event Steering', 'When `### Phase Pacing` specifies `review` steering or a Climax exception', 'never forcing a choice']
+					: ['事件引導', '若 `### 階段節奏` 提供「需檢視」引導或高潮例外', '絕不強迫玩家選擇'];
+			for (const snippet of snippets) expect(gm, snippet).toContain(snippet);
 			expect(gm).not.toContain('Do not force a phase transition prematurely');
 			expect(gm).not.toContain('不可過早強迫轉換故事階段');
+			expect(gm).not.toContain('overrides the 2-decision target-event minimum');
+			expect(gm).not.toContain('此原則優先於上方「至少 2 個選項切入目標事件」的要求');
 		});
 
 		it('advance-phase description is content-led and explicitly rejects the scene count as a trigger', () => {
@@ -314,9 +296,9 @@ for (const locale of LOCALES) {
 							"read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# Upcoming Scene Plot`",
 							'support that direction in your events and state in `Ending Alignment`',
 							"`shifts`, `defers`, or `pauses` the Act Plot's ending trajectories",
-							'When review finds a loop',
-							'plan a limited in-fiction route (events, consequences, opportunities, or choices) back toward the next relevant planned beat',
-							'Do not require a phase advance',
+							'subject to any convergence guidance in `### Phase Pacing`',
+							'when `### Phase Pacing` calls for convergence',
+							'Falling Action or Resolution',
 							"Reframe `# Act Plot`'s `Core Conflict` around how story events, revelations, or changed stakes have shaped it so far",
 							'rather than restating the static Act Plot',
 							'Formulate a broad, phase-level `Current Purpose` for {{currentActPhase}}',
@@ -362,9 +344,8 @@ for (const locale of LOCALES) {
 							'從中讀取保留事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`',
 							'並在 `結局傾向` 中說明其如何',
 							'`轉移`、`延後` 或 `暫緩` 章節劇情的結局軌跡',
-							'當「需檢視」發現原地打轉時',
-							'請以故事內的事件、後果、機會或選擇規劃有限路線，引回下一個相關預定節拍',
-							'不要要求推進階段',
+							'同時遵循 `### 階段節奏` 中的任何收斂指引',
+							'`### 階段節奏` 要求收斂時',
 							'根據目前為止的故事發展、揭露的資訊或已改變的利害關係，重新詮釋 `# 章節劇情` 中的 `核心衝突`',
 							'而非照搬靜態的章節劇情',
 							'為 {{currentActPhase}} 擬定一個宏觀、階段層面的 `目前目的`',
@@ -604,7 +585,7 @@ for (const locale of LOCALES) {
 			expect(formatPhasePacingSection(null)).toBe('');
 		});
 
-		it('renders the shared heuristic and every fact for within/over/review', () => {
+		it('renders the shared heuristic and appropriate numeric facts for within/over/review', () => {
 			for (const pacing of NUMERIC_CASES) {
 				const output = formatPhasePacingSection(pacing);
 				expect(output).toContain(`### ${ls('pipeline.phasePacing.heading')}`);
@@ -629,18 +610,28 @@ for (const locale of LOCALES) {
 						scenes: sceneCountLabel(pacing.scenesInPhase!),
 					})
 				);
-				expect(output, pacing.status).toContain(
-					ls('pipeline.phasePacing.labels.overBy', {
-						scenes: sceneCountLabel(pacing.overBy!),
-					})
-				);
-				expect(output, pacing.status).toContain(
-					ls('pipeline.phasePacing.labels.grace', {
-						scenes: sceneCountLabel(pacing.graceScenes!),
-					})
-				);
-				expect(output, pacing.status).toContain(ls(`pipeline.phasePacing.guidance.${pacing.status}`).trim());
+				if (pacing.status === 'within') {
+					expect(output, pacing.status).not.toContain(
+						ls('pipeline.phasePacing.labels.overBy', { scenes: sceneCountLabel(pacing.overBy!) })
+					);
+					expect(output, pacing.status).not.toContain(
+						ls('pipeline.phasePacing.labels.grace', { scenes: sceneCountLabel(pacing.graceScenes!) })
+					);
+				} else {
+					expect(output, pacing.status).toContain(
+						ls('pipeline.phasePacing.labels.overBy', {
+							scenes: sceneCountLabel(pacing.overBy!),
+						})
+					);
+					expect(output, pacing.status).toContain(
+						ls('pipeline.phasePacing.labels.grace', {
+							scenes: sceneCountLabel(pacing.graceScenes!),
+						})
+					);
+				}
+				expect(output, pacing.status).toContain(formatPhasePacingGuidance(pacing));
 				expect(output, pacing.status).not.toMatch(/\bnull\b/i);
+				expect(output, pacing.status).not.toMatch(/\{\{\w+\}\}/);
 			}
 		});
 
@@ -695,18 +686,144 @@ for (const locale of LOCALES) {
 			}
 		});
 
-		it('each status guidance states its policy in this locale', () => {
+		it('each status guidance states its policy in this locale without permissive overrun framing', () => {
+			const samples: Record<PhasePacingStatus, PhasePacing> = {
+				within: NUMERIC_CASES[0],
+				over: NUMERIC_CASES[1],
+				review: { phase: 'rising-action', referenceScenes: 12, scenesInPhase: 16, overBy: 4, graceScenes: 3, status: 'review' },
+				unavailable: UNAVAILABLE_CASES[0],
+			};
 			for (const status of ['within', 'over', 'review', 'unavailable'] as const) {
-				const guidance = ls(`pipeline.phasePacing.guidance.${status}`);
+				const guidance = formatPhasePacingGuidance(samples[status]);
 				expect(guidance, status).not.toBe(`pipeline.phasePacing.guidance.${status}`);
 				expect(guidance.length, status).toBeGreaterThan(0);
+				expect(guidance, status).not.toMatch(/\{\{\w+\}\}/);
 				for (const snippet of POLICY_SNIPPETS[locale][status]) {
 					expect(guidance, `${status}: ${snippet}`).toContain(snippet);
 				}
 			}
+			const shared = ls('pipeline.phasePacing.guidance.shared');
 			for (const snippet of POLICY_SNIPPETS[locale].shared) {
-				expect(ls('pipeline.phasePacing.guidance.shared')).toContain(snippet);
+				expect(shared).toContain(snippet);
 			}
+			const retiredShared = locale === 'en' ? 'Exceeding it is allowed and expected' : '超出分配是允許的, 也在預期之內';
+			expect(shared).not.toContain(retiredShared);
+
+			const retiredReview =
+				locale === 'en'
+					? ['Overrunning is expected', 'without rushing the phase', 'strictly as a repetition check']
+					: ['超出參考分配在預期之內', '不必急於收束階段', '嚴格視為重複停滯檢查'];
+			const reviewText = formatPhasePacingGuidance(samples.review);
+			for (const snippet of retiredReview) {
+				expect(reviewText, snippet).not.toContain(snippet);
+			}
+		});
+
+		it('resolves phase-aware next targets across all five phases and gates Climax exceptions to Climax over/review only', () => {
+			const expectedTargets =
+				locale === 'en'
+					? ([
+							['introduction', 'the Rising Action phase'],
+							['rising-action', 'the Climax phase'],
+							['climax', 'the Falling Action phase'],
+							['falling-action', 'the Resolution phase (or act conclusion)'],
+							['resolution', "the act's conclusion"],
+						] as const)
+					: ([
+							['introduction', '「發展」階段'],
+							['rising-action', '「高潮」階段'],
+							['climax', '「收束」階段'],
+							['falling-action', '「結局」階段 (或章節收尾)'],
+							['resolution', '章節收尾'],
+						] as const);
+
+			const overClimax = ls('pipeline.phasePacing.guidance.overClimaxException').trim();
+			const reviewClimax = ls('pipeline.phasePacing.guidance.reviewClimaxException').trim();
+			const climaxMarker = locale === 'en' ? 'Climax exception' : '高潮例外';
+
+			for (const [phase, expectedTarget] of expectedTargets) {
+				for (const status of ['within', 'over', 'review'] as const) {
+					const pacing: PhasePacing = {
+						phase,
+						referenceScenes: 6,
+						scenesInPhase: status === 'within' ? 3 : status === 'over' ? 7 : 9,
+						overBy: status === 'within' ? 0 : status === 'over' ? 1 : 3,
+						graceScenes: 2,
+						status,
+					};
+					const output = formatPhasePacingSection(pacing);
+					expect(output, `${phase}/${status}`).toContain(expectedTarget);
+					expect(output, `${phase}/${status}`).not.toMatch(/\{\{\w+\}\}/);
+
+					if (status === 'over' && phase === 'climax') {
+						expect(output, `${phase}/${status}`).toContain(overClimax);
+					} else if (status === 'review' && phase === 'climax') {
+						expect(output, `${phase}/${status}`).toContain(reviewClimax);
+					} else {
+						expect(output, `${phase}/${status}`).not.toContain(climaxMarker);
+					}
+				}
+			}
+		});
+
+		it('isolates role-specific execution tactics across Writer, GM, and Plot Planner', () => {
+			const nonClimaxReview: PhasePacing = {
+				phase: 'rising-action',
+				referenceScenes: 12,
+				scenesInPhase: 16,
+				overBy: 4,
+				graceScenes: 3,
+				status: 'review',
+			};
+			const climaxReview = NUMERIC_CASES.find((pacing) => pacing.status === 'review')!;
+			const overCase = NUMERIC_CASES.find((pacing) => pacing.status === 'over')!;
+
+			const writerTactic = locale === 'en' ? 'Keep every beat in character:' : '每個節拍都須符合角色性格:';
+			const writerGrounded = locale === 'en' ? 'surface a grounded consequence' : '浮現有根據的後果';
+			const gmReviewTactic =
+				locale === 'en'
+					? 'Prioritize offering 2–3 concrete, appealing choices'
+					: '優先提供 2–3 個立足於玩家目前能察覺或嘗試範圍的具體且具吸引力的選項';
+			const gmClimaxTactic = locale === 'en' ? '0–1 planned options suffice' : '0–1 個預定方向選項即可';
+			const plannerOverTactic =
+				locale === 'en'
+					? 'Channel productive off-plan momentum back into advancing or closing `Current Purpose`'
+					: '請將有意義的計劃外動能導回推進或收束 `目前目的`';
+			const plannerReviewTactic =
+				locale === 'en' ? 'Plan a tight in-fiction route (1–2 focused events' : '規劃緊湊的故事內路線 (1–2 個聚焦事件';
+			const plannerClimaxTactic = locale === 'en' ? 'keep room for escalating confrontation beats' : '為持續升溫的對決節拍保留發展空間';
+
+			const writerReview = formatPhasePacingGuidance(nonClimaxReview, 'writer');
+			expect(writerReview).toContain(writerTactic);
+			expect(writerReview).toContain(writerGrounded);
+			expect(writerReview).not.toContain(gmReviewTactic);
+			expect(writerReview).not.toContain(plannerReviewTactic);
+
+			const gmReview = formatPhasePacingGuidance(nonClimaxReview, 'gameMaster');
+			expect(gmReview).toContain(gmReviewTactic);
+			expect(gmReview).not.toContain(gmClimaxTactic);
+			expect(gmReview).not.toContain(writerTactic);
+			expect(gmReview).not.toContain(plannerReviewTactic);
+
+			const gmClimaxReview = formatPhasePacingGuidance(climaxReview, 'gameMaster');
+			expect(gmClimaxReview).toContain(gmReviewTactic);
+			expect(gmClimaxReview).toContain(gmClimaxTactic);
+			expect(gmClimaxReview).not.toContain(writerTactic);
+
+			const plannerOver = formatPhasePacingGuidance(overCase, 'plotPlanner');
+			expect(plannerOver).toContain(plannerOverTactic);
+			expect(formatPhasePacingGuidance(overCase, 'writer')).not.toContain(plannerOverTactic);
+			expect(formatPhasePacingGuidance(overCase, 'gameMaster')).not.toContain(plannerOverTactic);
+
+			const plannerReview = formatPhasePacingGuidance(nonClimaxReview, 'plotPlanner');
+			expect(plannerReview).toContain(plannerReviewTactic);
+			expect(plannerReview).not.toContain(plannerClimaxTactic);
+			expect(plannerReview).not.toContain(writerTactic);
+
+			const plannerClimaxReview = formatPhasePacingGuidance(climaxReview, 'plotPlanner');
+			expect(plannerClimaxReview).toContain(plannerReviewTactic);
+			expect(plannerClimaxReview).toContain(plannerClimaxTactic);
+			expect(plannerClimaxReview).not.toContain(writerTactic);
 		});
 
 		it('the formatted review block carries the full shared review policy', () => {
@@ -715,13 +832,14 @@ for (const locale of LOCALES) {
 			for (const snippet of [...POLICY_SNIPPETS[locale].shared, ...POLICY_SNIPPETS[locale].review]) {
 				expect(output, snippet).toContain(snippet);
 			}
+			expect(output).toContain(ls('pipeline.phasePacing.guidance.reviewClimaxException').trim());
 		});
 
 		it('labels the status guidance with a level-four heading directly after the facts', () => {
 			for (const pacing of [...NUMERIC_CASES, ...UNAVAILABLE_CASES]) {
 				const output = formatPhasePacingSection(pacing);
 				const heading = `#### ${ls('pipeline.phasePacing.guidanceHeading')}`;
-				const guidance = ls(`pipeline.phasePacing.guidance.${pacing.status}`).trim();
+				const guidance = formatPhasePacingGuidance(pacing);
 				expect(countOccurrences(output, heading), pacing.status).toBe(1);
 				expect(output, pacing.status).toContain(`\n\n${heading}\n\n${guidance}`);
 			}
