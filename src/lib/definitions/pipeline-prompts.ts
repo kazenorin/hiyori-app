@@ -190,6 +190,13 @@ export const writerTurnOfEventsReinforcementPhrase = () => ls('pipeline.extracti
 export const writerProvidedDirectorNotes = () => ls('pipeline.extraction.writer.providedDirectorNotes');
 export const writerDirectorNotesReinforcementPhrase = () => ls('pipeline.extraction.writer.directorNotesReinforcementPhrase');
 export const writerScenePrioritiesHeader = () => ls('pipeline.extraction.writer.scenePrioritiesHeader');
+export const writerPhaseAdvancement = (currentActPhase: string, canConcludeAct: boolean) =>
+	ls('pipeline.extraction.writer.phaseAdvancement', {
+		currentActPhase,
+		lead: ls(
+			canConcludeAct ? 'pipeline.extraction.writer.phaseAdvancementLeadFallingAction' : 'pipeline.extraction.writer.phaseAdvancementLead'
+		),
+	});
 export const writerClosingSceneRules = () => ls('pipeline.extraction.writer.closingSceneRules');
 export const writerActEndPhaseEvent = (params: { closingSceneRules: string; endingTypeInstructions: string }) =>
 	ls('pipeline.extraction.writer.actEndPhaseEvent', params);

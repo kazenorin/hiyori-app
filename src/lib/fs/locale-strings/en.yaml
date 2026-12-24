@@ -236,27 +236,33 @@ pipeline:
       providedDirectorNotes: "\n- the Director's Notes"
       directorNotesReinforcementPhrase: '**Important**: The Director has given directions for the upcoming scene. You **MUST** consider it when writing, and follow the directions or instructions given.'
       scenePrioritiesHeader: Priorities for this scene
-      actEndPhaseEvent: >
-        When the story reaches a natural conclusion that aligns with one of the Act Plot's Possible Endings,
-        call the `end-act` tool **exactly once** during your reasoning, before writing the closing scene.
-        {{endingTypeInstructions}}
+      phaseAdvancementLead: 'Consider calling `advance-phase` at a natural resting point when **either**:'
+      phaseAdvancementLeadFallingAction: 'If you do not choose to conclude the act, consider calling `advance-phase` at a natural resting point when **either**:'
+      phaseAdvancement: |
+        ### Phase Advancement
 
-        After calling `end-act`, write the closing scene as your narrative output.
-        {{closingSceneRules}}
-      actEndGuidance: >
-        When the narrative reaches one of the Act Plot's Possible Endings — where the central conflict is
-        resolved and the story arrives at a natural stopping point — call the `end-act` tool **exactly once**
-        during your reasoning, before writing the closing scene.
-        {{endingTypeInstructions}}
+        {{lead}}
 
-        After calling `end-act`, write the closing scene as your narrative output.
-        {{closingSceneRules}}
-      closingSceneRules: >
+        - The core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved (under `review` pacing, substantial realization across prior scenes is enough—do not stall just to clear every secondary beat).
+        - Player choices bypass or resolve the current phase's milestone.
+
+        Scene count and off-plan exploration alone are not triggers; see the `advance-phase` tool description for full gating.
+      actEndPhaseEvent: |
+        ### Act Conclusion
+
+        When the story reaches a natural conclusion that aligns with one of the Act Plot's Possible Endings, call the `end-act` tool **exactly once**, **before writing any scene text**. {{endingTypeInstructions}}
+
+        After calling `end-act`, write the closing scene as your narrative output. {{closingSceneRules}}
+      actEndGuidance: |
+        When the narrative reaches one of the Act Plot's Possible Endings — where the central conflict is resolved and the story arrives at a natural stopping point — call the `end-act` tool **exactly once**, **before writing any scene text**. {{endingTypeInstructions}}
+
+        After calling `end-act`, write the closing scene as your narrative output. {{closingSceneRules}}
+      closingSceneRules: |
         When writing the closing scene, ensure it:
-          - Brings the narrative to a satisfying, emotionally resonant conclusion matching the chosen ending
-          - Resolves the central conflict of the act
-          - Reflects the consequences of the player's key choices throughout the act
-          - Provides emotional closure without introducing new plot threads or cliffhangers
+        - Brings the narrative to a satisfying, emotionally resonant conclusion matching the chosen ending
+        - Resolves the central conflict of the act
+        - Reflects the consequences of the player's key choices throughout the act
+        - Provides emotional closure without introducing new plot threads or cliffhangers
     summarizerTranscriptStart: 'The following messages will contain the transcript of the story act:'
     summarizerTranscriptEnd: 'The previous message was the end of the transcript of the story act.'
     summarizerFull: 'Generate a complete Act Summary covering all scenes in the transcript.'
@@ -890,7 +896,7 @@ tools:
       Writer only. End the current act. Call this when the narrative has reached a natural conclusion aligned with
       one of the Possible Endings defined in the Act Plot. Specify which ending the story has reached:
       {{good}}, {{bad}}, {{bittersweet}}, or {{alternative}}.
-      This tool must be called during reasoning, before any narrative output is written. If any output has already been written, do not call this tool.
+      This tool must be called before writing any scene text. If any scene text has already been written, do not call this tool.
     alreadyEnded: 'The current act has already ended.'
     tooEarly: >
       The story has not reached a point where ending the act is appropriate.

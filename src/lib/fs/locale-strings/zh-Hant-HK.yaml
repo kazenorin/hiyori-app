@@ -235,24 +235,33 @@ pipeline:
       providedDirectorNotes: "\n- 導演備註"
       directorNotesReinforcementPhrase: '**重要**: 導演已為即將到來的場景給出指示。你**必須**在撰寫時考慮，並遵循所給的方向或指示。'
       scenePrioritiesHeader: 本場景優先事項
-      actEndPhaseEvent: >
-        當故事達到與章節劇情中可能結局之一相符的自然結論時，請在推理期間呼叫 `end-act` 工具**精確一次**，且必須在撰寫收尾場景之前。
-        {{endingTypeInstructions}}
+      phaseAdvancementLead: '可在達到自然的暫停點並符合以下**任一**條件時考慮呼叫 `advance-phase`:'
+      phaseAdvancementLeadFallingAction: '若你未決定結束本章節，可在達到自然的暫停點並符合以下**任一**條件時考慮呼叫 `advance-phase`:'
+      phaseAdvancement: |
+        ### 階段推進
 
-        呼叫 `end-act` 之後，再將收尾場景作為你的敘事輸出撰寫。
-        {{closingSceneRules}}
-      actEndGuidance: >
-        當敘事達到章節劇情中描述的可能結局之一——即核心衝突已解決且故事到達自然的停止點——請在推理期間呼叫 `end-act` 工具**精確一次**，且必須在撰寫收尾場景之前。
-        {{endingTypeInstructions}}
+        {{lead}}
 
-        呼叫 `end-act` 之後，再將收尾場景作為你的敘事輸出撰寫。
-        {{closingSceneRules}}
-      closingSceneRules: >
+        - `# 章節劇情` 中定義的 {{currentActPhase}} 核心目的已確立或解決 (在「需檢視」節奏下，先前場景已實質達成該核心目的即已足夠——切勿只為了走完每一個次要節拍而停滯不前)。
+        - 玩家的選擇繞過或解決目前階段的里程碑。
+
+        僅憑場景數或計劃外探索本身不構成觸發條件；完整門檻請參閱 `advance-phase` 工具說明。
+      actEndPhaseEvent: |
+        ### 章節收尾
+
+        當故事達到與章節劇情中可能結局之一相符的自然結論時，請在撰寫任何場景文字之前呼叫 `end-act` 工具**精確一次**。{{endingTypeInstructions}}
+
+        呼叫 `end-act` 之後，再將收尾場景作為你的敘事輸出撰寫。{{closingSceneRules}}
+      actEndGuidance: |
+        當敘事達到章節劇情中描述的可能結局之一——即核心衝突已解決且故事到達自然的停止點——請在撰寫任何場景文字之前呼叫 `end-act` 工具**精確一次**。{{endingTypeInstructions}}
+
+        呼叫 `end-act` 之後，再將收尾場景作為你的敘事輸出撰寫。{{closingSceneRules}}
+      closingSceneRules: |
         撰寫收尾場景時，請確保:
-          - 使敘事達到與所選結局相符的令人滿意且情感共鳴的結論
-          - 解決章節的核心衝突
-          - 反映玩家在整個章節中關鍵選擇的後果
-          - 提供情感上的收束，不引入新的劇情線索或懸念
+        - 使敘事達到與所選結局相符的令人滿意且情感共鳴的結論
+        - 解決章節的核心衝突
+        - 反映玩家在整個章節中關鍵選擇的後果
+        - 提供情感上的收束，不引入新的劇情線索或懸念
     summarizerTranscriptStart: '以下訊息將包含故事章節的文本記錄: '
     summarizerTranscriptEnd: '上一則訊息是故事章節文本記錄的結束。'
     summarizerFull: '根據文本記錄中的所有場景，生成完整的章節摘要。'
@@ -883,7 +892,7 @@ tools:
     description: >
       僅供寫手使用。結束目前章節。當敘事已達到與章節劇情中定義的可能結局之一相符的自然結論時，呼叫此工具。
       指定故事已達到的結局: {{good}}、{{bad}}、{{bittersweet}} 或 {{alternative}}。
-      此工具必須在推理期間呼叫，且必須在任何敘事輸出撰寫之前。若已撰寫任何輸出，請勿呼叫此工具。
+      此工具必須在撰寫任何場景文字之前呼叫。若已撰寫任何場景文字，請勿呼叫此工具。
     alreadyEnded: '目前章節已經結束。'
     tooEarly: >
       故事尚未到達適合結束章節的階段。

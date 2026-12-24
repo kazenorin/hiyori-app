@@ -47,6 +47,7 @@ import {
 	writerDirectorNotesReinforcementPhrase,
 	writerClosingSceneRules,
 	writerSkipPreviousSceneRead,
+	writerPhaseAdvancement,
 	writerActEndPhaseEvent,
 	writerActEndGuidance,
 } from '#lib/definitions/pipeline-prompts.ts';
@@ -94,7 +95,7 @@ import {
 	SECTION,
 } from '#lib/definitions/pipeline-sections.ts';
 import { getPhaseEventTransitionKind, type PhaseEventRunTracker, type PhaseEventTransition } from '../phase-event-status';
-import type { PhaseAdvanceTracker } from '#lib/ai/tools/advance-phase.ts';
+import { allowAdvancePhaseTools, type PhaseAdvanceTracker } from '#lib/ai/tools/advance-phase.ts';
 import { parsePhaseEvents } from '../phase-event-parser';
 import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
 import type { ActPhaseBoundary } from '#lib/db/act-lines.ts';
@@ -260,17 +261,20 @@ function resolveCurrentActPhase(ctx: PipelineRunContext) {
 	return ctx.story.actLine.currentActPhase ? getLocalizedActPhase(ctx.story.actLine.currentActPhase) : '';
 }
 
-function resolveActEndInstruction(plotMode: PlotMode, actPhase: ActPhase | null): string {
+function resolveActEndInstruction(plotMode: PlotMode): string {
+	if (plotMode === 'phaseEvent') return '';
 	const params = {
 		closingSceneRules: writerClosingSceneRules().trim(),
 		endingTypeInstructions: ls('tools.endAct.endingTypeInstructions').trim(),
 	};
-	if (plotMode === 'phaseEvent') {
-		if (isActEndPhase(actPhase)) return '\n' + writerActEndPhaseEvent(params).trim();
-		return '';
-	} else {
-		return '\n' + writerActEndGuidance(params).trim();
-	}
+	return '\n' + writerActEndGuidance(params).trim();
+}
+
+function resolvePhaseEventActConclusion(): string {
+	return writerActEndPhaseEvent({
+		closingSceneRules: writerClosingSceneRules().trim(),
+		endingTypeInstructions: ls('tools.endAct.endingTypeInstructions').trim(),
+	}).trim();
 }
 
 function isActEndPhase(actPhase: ActPhase | null): boolean {
@@ -494,11 +498,24 @@ export async function runWriterPhase(
 		writerSkipPreviousSceneRead(previousSceneNumber),
 		!isOpeningScene
 	);
-	const scenePriorities = resolveScenePriorities(
-		resolveActEndInstruction(ctx.story.actLine.plotMode, ctx.story.actLine.currentActPhase ?? null),
-		previousTurnOfEvents,
-		directorNotes
+	const currentActPhase = ctx.story.actLine.currentActPhase ?? null;
+	const isAdvancePhaseAvailable =
+		ctx.tools !== undefined ? 'advance-phase' in ctx.tools : allowAdvancePhaseTools(ctx.story.actLine.plotMode, currentActPhase, pacing);
+	const isEndActAvailable = ctx.tools !== undefined ? 'end-act' in ctx.tools : true;
+	const showActConclusion = isPhaseEvent && isActEndPhase(currentActPhase) && isEndActAvailable;
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'phaseAdvancement',
+		writerPhaseAdvancement(currentActPhaseLabel, showActConclusion).trim(),
+		isPhaseEvent && isAdvancePhaseAvailable
 	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'actConclusion',
+		resolvePhaseEventActConclusion(),
+		showActConclusion
+	);
+	const scenePriorities = resolveScenePriorities(resolveActEndInstruction(ctx.story.actLine.plotMode), previousTurnOfEvents, directorNotes);
 	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'scenePriorities', scenePriorities, scenePriorities.length > 0);
 	writerExtractionPrompt = writerExtractionPrompt.replace(/(?:\r?\n){3,}/g, '\n\n');
 

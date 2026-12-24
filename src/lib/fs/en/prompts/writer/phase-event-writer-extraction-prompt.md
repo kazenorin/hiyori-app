@@ -29,14 +29,9 @@ Write vivid, engaging prose by grounding the scene in `### Player Response` (whe
 
 {{phasePacing}}
 
-### Phase Advancement
+{{phaseAdvancement}}
 
-When the `advance-phase` tool is available and you do not choose to conclude the act, consider calling it at a natural resting point when **either**:
-
-- The core purpose of {{currentActPhase}} in `# Act Plot` is established or resolved (under `review` pacing, substantial realization across prior scenes is enough—do not stall just to clear every secondary beat).
-- Player choices bypass or resolve the current phase's milestone.
-
-Scene count and off-plan exploration alone are not triggers; see the `advance-phase` tool description for full gating.
+{{actConclusion}}
 
 {{endingAlignment}}
 

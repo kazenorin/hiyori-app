@@ -1,6 +1,6 @@
 import { describe, expect, it, beforeAll } from 'vitest';
 import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.ts';
-import { getLocalizedActPhase, sceneCountLabel } from '#lib/definitions/pipeline-prompts.ts';
+import { getLocalizedActPhase, sceneCountLabel, writerPhaseAdvancement } from '#lib/definitions/pipeline-prompts.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import type { PhasePacing, PhasePacingStatus } from '#lib/ai/act-phase-pacing.ts';
 
@@ -104,13 +104,15 @@ for (const locale of LOCALES) {
 			}
 		});
 
-		it('places phasePacing inside Act Phases before Phase Advancement and keeps grounding in its own section before Output Format', () => {
+		it('places phasePacing, phaseAdvancement, actConclusion, and endingAlignment inside Act Phases before Grounding Check and Output Format', () => {
 			const writer = prompt(locale, 'writer', PHASE_EVENT_WRITER);
+			expect(countOccurrences(writer, '{{phaseAdvancement}}')).toBe(1);
+			expect(countOccurrences(writer, '{{actConclusion}}')).toBe(1);
 			const skipReadIndex = writer.indexOf('{{skipPreviousSceneRead}}');
 			const boundariesIndex = writer.indexOf('{{actPhaseBoundaries}}');
 			const pacingIndex = writer.indexOf('{{phasePacing}}');
-			const advancementHeading = locale === 'en' ? '### Phase Advancement' : '### 階段推進';
-			const advancementIndex = writer.indexOf(advancementHeading);
+			const advancementIndex = writer.indexOf('{{phaseAdvancement}}');
+			const conclusionIndex = writer.indexOf('{{actConclusion}}');
 			const endingAlignmentIndex = writer.indexOf('{{endingAlignment}}');
 			const groundingHeading = locale === 'en' ? '## Grounding Check' : '## 根據檢查';
 			const groundingIndex = writer.indexOf(groundingHeading);
@@ -120,7 +122,8 @@ for (const locale of LOCALES) {
 			expect(boundariesIndex).toBeGreaterThan(skipReadIndex);
 			expect(pacingIndex).toBeGreaterThan(boundariesIndex);
 			expect(advancementIndex).toBeGreaterThan(pacingIndex);
-			expect(endingAlignmentIndex).toBeGreaterThan(advancementIndex);
+			expect(conclusionIndex).toBeGreaterThan(advancementIndex);
+			expect(endingAlignmentIndex).toBeGreaterThan(conclusionIndex);
 			expect(groundingIndex).toBeGreaterThan(endingAlignmentIndex);
 			expect(outputIndex).toBeGreaterThan(groundingIndex);
 		});
@@ -149,10 +152,12 @@ for (const locale of LOCALES) {
 					: ['階段進度與節奏', '彈性目標', '階段前期', '階段後期', '節奏指引', '優先考慮推進階段'];
 			for (const wording of removedWording) expect(writer, wording).not.toContain(wording);
 
+			const earlyFragment = writerPhaseAdvancement(getLocalizedActPhase('rising-action'), false);
+			const fallingActionFragment = writerPhaseAdvancement(getLocalizedActPhase('falling-action'), true);
 			const contentLed =
 				locale === 'en'
 					? [
-							'When the `advance-phase` tool is available',
+							'### Phase Advancement',
 							'when **either**:',
 							'natural resting point',
 							"bypass or resolve the current phase's milestone",
@@ -160,14 +165,34 @@ for (const locale of LOCALES) {
 							'do not stall just to clear every secondary beat',
 						]
 					: [
-							'當 `advance-phase` 工具可用',
+							'### 階段推進',
 							'符合以下**任一**條件',
 							'自然的暫停點',
 							'繞過或解決目前階段的里程碑',
 							'僅憑場景數或計劃外探索本身不構成觸發條件',
 							'切勿只為了走完每一個次要節拍而停滯不前',
 						];
-			for (const snippet of contentLed) expect(writer, snippet).toContain(snippet);
+			for (const fragment of [earlyFragment, fallingActionFragment]) {
+				for (const snippet of contentLed) expect(fragment, snippet).toContain(snippet);
+				expect(fragment).not.toContain('When the `advance-phase` tool is available');
+				expect(fragment).not.toContain('當 `advance-phase` 工具可用');
+				for (const line of fragment.split('\n')) {
+					expect(line, `no 4+ space code-block indent: ${JSON.stringify(line)}`).not.toMatch(/^ {4}/);
+				}
+			}
+			const concludeClause = locale === 'en' ? 'choose to conclude the act' : '決定結束本章節';
+			expect(earlyFragment).not.toContain(concludeClause);
+			expect(fallingActionFragment).toContain(concludeClause);
+
+			const endActDescription = ls('tools.endAct.description', {
+				good: ls('common.descriptions.endings.good'),
+				bad: ls('common.descriptions.endings.bad'),
+				bittersweet: ls('common.descriptions.endings.bittersweet'),
+				alternative: ls('common.descriptions.endings.alternative'),
+			});
+			expect(endActDescription).toContain(locale === 'en' ? 'before writing any scene text' : '在撰寫任何場景文字之前');
+			expect(endActDescription).not.toContain('during reasoning');
+			expect(endActDescription).not.toContain('在推理期間');
 		});
 
 		it('GM review rule distinguishes productive off-plan exploration from looping while keeping real alternatives', () => {

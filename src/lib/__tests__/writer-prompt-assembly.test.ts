@@ -46,6 +46,9 @@ import {
 	writerSkipPreviousSceneRead,
 	writerTurnOfEventsReinforcementPhrase,
 } from '#lib/definitions/pipeline-prompts.ts';
+import type { ToolSet } from 'ai';
+import type { PhasePacing } from '#lib/ai/act-phase-pacing.ts';
+import type { EndingAlignmentEntry } from '#lib/ai/ending-alignment-scoring.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
 import { createNarrativeOverrides, type ActPhase } from '#lib/ai/narrative-types.ts';
@@ -124,6 +127,9 @@ interface RenderOptions {
 	locale: Locale;
 	plotMode: 'guidance' | 'phaseEvent';
 	currentActPhase?: ActPhase | null;
+	phasePacing?: PhasePacing | null;
+	endingAlignmentEntries?: EndingAlignmentEntry[] | null;
+	tools?: ToolSet;
 	epilogueEndingType?: string;
 	summarizationPoint?: number;
 	previousTurnOfEvents?: string;
@@ -179,7 +185,7 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 		directorNotes: opts.directorNotes ?? '',
 		previousTurnOfEvents: opts.previousTurnOfEvents,
 		previousScenePlot: 'previous plot',
-		tools: undefined,
+		tools: opts.tools,
 		story: {
 			storyId: 'story-1',
 			storyName: 'Story',
@@ -194,7 +200,8 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 				actPhaseBoundaries: [],
 				lastPlotGeneration: null,
 				actNumber,
-				phasePacing: null,
+				phasePacing: opts.phasePacing ?? null,
+				endingAlignmentEntries: opts.endingAlignmentEntries,
 				currentScene: Number(currentScene),
 			} as ActLineContext,
 		},
@@ -599,44 +606,145 @@ describe('writer prompt assembly', () => {
 	/**
 	 * Phase-event writer scenes must connect the player's chosen response back to the planner's
 	 * event contract (`Trigger` / `Prerequisite` / `Outcome`), fall back cleanly when no plan
-	 * exists, and defer phase advancement only when the Writer chooses to conclude the act.
+	 * exists, and gate phase advancement vs. act conclusion according to phase and tool binding.
 	 */
 	it.each(LOCALES)('%s: phase-event prompt handles event contract, no-plan fallback, and act-closing choice', async (locale) => {
-		const tail = await renderTail({ locale, plotMode: 'phaseEvent', currentActPhase: 'rising-action' });
-		const requiredSnippets =
-			locale === 'en'
-				? [
-						'### Player Response',
-						'`Trigger`',
-						'`Prerequisite`',
-						'`Outcome`',
-						'`Ending Alignment`',
-						'`read-phase-event`',
-						'`update-phase-event-status`',
-						'Reading does **not** trigger the event',
-						'# Active Phase Events (Planned Reference)',
-						'**before writing any scene text**',
-						'No plan or fitting event:',
-						'choose to conclude the act',
-					]
-				: [
-						'### 玩家回應',
-						'`觸發條件`',
-						'`前置條件`',
-						'`結果`',
-						'`結局傾向`',
-						'`read-phase-event`',
-						'`update-phase-event-status`',
-						'查閱**不會**觸發事件',
-						'# 進行中階段事件 (預定參考)',
-						'在撰寫任何場景文字之前',
-						'無規劃或無契合事件:',
-						'決定結束本章節',
-					];
+		await withLocale(locale, async () => {
+			const risingTail = await renderTail({ locale, plotMode: 'phaseEvent', currentActPhase: 'rising-action' });
+			const requiredSnippets =
+				locale === 'en'
+					? [
+							'### Player Response',
+							'`Trigger`',
+							'`Prerequisite`',
+							'`Outcome`',
+							'`Ending Alignment`',
+							'`read-phase-event`',
+							'`update-phase-event-status`',
+							'Reading does **not** trigger the event',
+							'# Active Phase Events (Planned Reference)',
+							'**before writing any scene text**',
+							'No plan or fitting event:',
+							'### Phase Advancement',
+						]
+					: [
+							'### 玩家回應',
+							'`觸發條件`',
+							'`前置條件`',
+							'`結果`',
+							'`結局傾向`',
+							'`read-phase-event`',
+							'`update-phase-event-status`',
+							'查閱**不會**觸發事件',
+							'# 進行中階段事件 (預定參考)',
+							'在撰寫任何場景文字之前',
+							'無規劃或無契合事件:',
+							'### 階段推進',
+						];
 
-		for (const snippet of requiredSnippets) {
-			expect(tail, snippet).toContain(snippet);
-		}
+			for (const snippet of requiredSnippets) {
+				expect(risingTail, snippet).toContain(snippet);
+			}
+			const concludeClause = locale === 'en' ? 'choose to conclude the act' : '決定結束本章節';
+			const conclusionHeading = locale === 'en' ? '### Act Conclusion' : '### 章節收尾';
+			expect(risingTail).not.toContain(concludeClause);
+			expect(risingTail).not.toContain(conclusionHeading);
+
+			const fallingTail = await renderTail({ locale, plotMode: 'phaseEvent', currentActPhase: 'falling-action' });
+			expect(fallingTail).toContain(locale === 'en' ? '### Phase Advancement' : '### 階段推進');
+			expect(fallingTail).toContain(concludeClause);
+			expect(fallingTail).toContain(conclusionHeading);
+			expect(fallingTail).toContain(locale === 'en' ? '**before writing any scene text**' : '在撰寫任何場景文字之前');
+			expect(fallingTail).not.toContain(`## ${writerScenePrioritiesHeader()}`);
+		});
+	});
+
+	it.each(LOCALES)('%s: phase advancement is omitted when unavailable and replaced by Act Conclusion in resolution', async (locale) => {
+		await withLocale(locale, async () => {
+			const advancementHeading = locale === 'en' ? '### Phase Advancement' : '### 階段推進';
+			const conclusionHeading = locale === 'en' ? '### Act Conclusion' : '### 章節收尾';
+			const pacingHeading = `### ${ls('pipeline.phasePacing.heading')}`;
+			const alignmentHeading = `### ${ls('pipeline.endingAlignment.heading')}`;
+			const stubTool = {} as ToolSet[string];
+
+			// Resolution: omits Phase Advancement and replaces it with Act Conclusion between Phase Pacing and Ending Alignment.
+			const resolutionTail = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				currentActPhase: 'resolution',
+				phasePacing: { phase: 'resolution', referenceScenes: 4, scenesInPhase: 2, overBy: 0, graceScenes: 2, status: 'within' },
+				endingAlignmentEntries: [{ alignment: 'good', points: 2, actPhase: 'climax', transitionKind: 'resolving' }],
+			});
+			expect(resolutionTail).not.toContain(advancementHeading);
+			expect(resolutionTail).not.toContain('`advance-phase`');
+			expect(resolutionTail).toContain(conclusionHeading);
+			expect(resolutionTail).toContain('`end-act`');
+			expect(resolutionTail).not.toContain(`## ${writerScenePrioritiesHeader()}`);
+			expect(resolutionTail).not.toMatch(/\n{3,}/);
+			expect(resolutionTail.indexOf(conclusionHeading)).toBeGreaterThan(resolutionTail.indexOf(pacingHeading));
+			expect(resolutionTail.indexOf(alignmentHeading)).toBeGreaterThan(resolutionTail.indexOf(conclusionHeading));
+
+			// Early phase below 0.5x threshold: omits both Phase Advancement and Act Conclusion.
+			const earlyBlockedTail = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				currentActPhase: 'rising-action',
+				phasePacing: { phase: 'rising-action', referenceScenes: 12, scenesInPhase: 2, overBy: 0, graceScenes: 3, status: 'within' },
+			});
+			expect(earlyBlockedTail).not.toContain(advancementHeading);
+			expect(earlyBlockedTail).not.toContain(conclusionHeading);
+			expect(earlyBlockedTail).not.toMatch(/\n{3,}/);
+
+			// Eligible turn (scenesInPhase >= threshold): includes Phase Advancement with localized currentActPhase.
+			const eligibleTail = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				currentActPhase: 'rising-action',
+				phasePacing: { phase: 'rising-action', referenceScenes: 12, scenesInPhase: 6, overBy: 0, graceScenes: 3, status: 'within' },
+				endingAlignmentEntries: [{ alignment: 'good', points: 1, actPhase: 'rising-action', transitionKind: 'resolving' }],
+			});
+			expect(eligibleTail).toContain(advancementHeading);
+			expect(eligibleTail).toContain(getLocalizedActPhase('rising-action'));
+			expect(eligibleTail.indexOf(advancementHeading)).toBeGreaterThan(eligibleTail.indexOf(pacingHeading));
+			expect(eligibleTail.indexOf(alignmentHeading)).toBeGreaterThan(eligibleTail.indexOf(advancementHeading));
+
+			// Explicit ctx.tools gates both sections.
+			const withoutAdvanceTool = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				currentActPhase: 'rising-action',
+				tools: { 'end-act': stubTool },
+			});
+			expect(withoutAdvanceTool).not.toContain(advancementHeading);
+
+			const withAdvanceTool = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				currentActPhase: 'rising-action',
+				phasePacing: { phase: 'rising-action', referenceScenes: 12, scenesInPhase: 1, overBy: 0, graceScenes: 3, status: 'within' },
+				tools: { 'advance-phase': stubTool },
+			});
+			expect(withAdvanceTool).toContain(advancementHeading);
+
+			const withoutEndActTool = await renderTail({
+				locale,
+				plotMode: 'phaseEvent',
+				currentActPhase: 'resolution',
+				tools: {},
+			});
+			expect(withoutEndActTool).not.toContain(conclusionHeading);
+			expect(withoutEndActTool).not.toContain('`end-act`');
+
+			// Guidance and epilogue never emit Phase Advancement or Act Conclusion headings.
+			const guidanceTail = await renderTail({ locale, plotMode: 'guidance' });
+			expect(guidanceTail).not.toContain(advancementHeading);
+			expect(guidanceTail).not.toContain(conclusionHeading);
+			expect(guidanceTail).toContain(`## ${writerScenePrioritiesHeader()}`);
+
+			const epilogueTail = await renderTail({ locale, plotMode: 'guidance', epilogueEndingType: 'good' });
+			expect(epilogueTail).not.toContain(advancementHeading);
+			expect(epilogueTail).not.toContain(conclusionHeading);
+		});
 	});
 
 	it.each(LOCALES)('%s: opening scene omits prior-scene context and resolves every placeholder', async (locale) => {
