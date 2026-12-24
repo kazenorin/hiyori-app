@@ -202,8 +202,12 @@ for (const locale of LOCALES) {
 			const gm = prompt(locale, 'game-master', PHASE_EVENT_GM);
 			const snippets =
 				locale === 'en'
-					? ['Event Steering', 'When `### Phase Pacing` specifies `review` steering or a Climax exception', 'never forcing a choice']
-					: ['事件引導', '若 `### 階段節奏` 提供「需檢視」引導或高潮例外', '絕不強迫玩家選擇'];
+					? [
+							'Event Steering',
+							'When `### {{phasePacingHeader}}` specifies `review` steering or a Climax exception',
+							'never forcing a choice',
+						]
+					: ['事件引導', '若 `### {{phasePacingHeader}}` 提供「需檢視」引導或高潮例外', '絕不強迫玩家選擇'];
 			for (const snippet of snippets) expect(gm, snippet).toContain(snippet);
 			expect(gm).not.toContain('Do not force a phase transition prematurely');
 			expect(gm).not.toContain('不可過早強迫轉換故事階段');
@@ -301,8 +305,8 @@ for (const locale of LOCALES) {
 							"read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# {{upcomingScenePlotHeader}}`",
 							'support that direction in your events and state in `Ending Alignment`',
 							"`shifts`, `defers`, or `pauses` the Act Plot's ending trajectories",
-							'subject to any convergence guidance in `### Phase Pacing`',
-							'when `### Phase Pacing` calls for convergence',
+							'subject to any convergence guidance in `### {{phasePacingHeader}}`',
+							'when `### {{phasePacingHeader}}` calls for convergence',
 							'Falling Action or Resolution',
 							"Reframe `# {{actPlotHeader}}`'s `Core Conflict` around how story events, revelations, or changed stakes have shaped it so far",
 							'rather than restating the static Act Plot',
@@ -349,8 +353,8 @@ for (const locale of LOCALES) {
 							'從中讀取保留事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`',
 							'並在 `結局傾向` 中說明其如何',
 							'`轉移`、`延後` 或 `暫緩` 章節劇情的結局軌跡',
-							'同時遵循 `### 階段節奏` 中的任何收斂指引',
-							'`### 階段節奏` 要求收斂時',
+							'同時遵循 `### {{phasePacingHeader}}` 中的任何收斂指引',
+							'`### {{phasePacingHeader}}` 要求收斂時',
 							'根據目前為止的故事發展、揭露的資訊或已改變的利害關係，重新詮釋 `# {{actPlotHeader}}` 中的 `核心衝突`',
 							'而非照搬靜態的章節劇情',
 							'為 {{currentActPhase}} 擬定一個宏觀、階段層面的 `目前目的`',

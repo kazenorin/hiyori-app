@@ -2,7 +2,7 @@ import { ls } from '#lib/localization/index.ts';
 import type { PhasePacing, PhasePacingStatus } from '#lib/ai/act-phase-pacing.ts';
 import { getNextActPhase, type ActPhase } from '#lib/ai/narrative-types.ts';
 import { lsWithHeaderPlaceholders } from './common-headers.ts';
-import { getLocalizedActPhase, sceneCountLabel } from './pipeline-prompts.ts';
+import { getLocalizedActPhase, phasePacingHeader, sceneCountLabel } from './pipeline-prompts.ts';
 
 export type PhasePacingRole = 'writer' | 'gameMaster' | 'plotPlanner';
 
@@ -119,7 +119,7 @@ export function formatPhasePacingSection(pacing: PhasePacing | null, role?: Phas
 			.map(([key, value]) => `- ${ls(key, { scenes: pacingCount(value) })}`),
 	];
 
-	const lines = [`### ${ls('pipeline.phasePacing.heading')}`, ''];
+	const lines = [`### ${phasePacingHeader()}`, ''];
 	if (!isUnavailable) {
 		lines.push(ls('pipeline.phasePacing.guidance.shared'), '');
 	}

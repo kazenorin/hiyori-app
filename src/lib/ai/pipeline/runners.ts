@@ -55,6 +55,7 @@ import {
 	phaseEventNewPhasePlanHeader,
 	phaseEventPhaseTransitionHeader,
 	phaseEventTurnUpdatesHeader,
+	phasePacingHeader,
 } from '#lib/definitions/pipeline-prompts.ts';
 import {
 	acceptAsIsLabel,
@@ -135,7 +136,8 @@ function substituteToolsLine(source: string, name: string, value: string, availa
 function resolvePromptHeaderPlaceholders(text: string): string {
 	return resolveCommonHeaderPlaceholders(text)
 		.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
-		.replaceAll('{{phaseEventFullPlanHeader}}', phaseEventFullPlanHeader());
+		.replaceAll('{{phaseEventFullPlanHeader}}', phaseEventFullPlanHeader())
+		.replaceAll('{{phasePacingHeader}}', phasePacingHeader());
 }
 
 /** Act Phase Boundaries section text for phaseEvent extraction prompts (empty in guidance mode). */

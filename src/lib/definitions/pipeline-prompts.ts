@@ -11,6 +11,7 @@ export const characterProfilesHeader = () => ls('pipeline.headers.characterProfi
 export const characterProfileUpdatesHeader = () => ls('pipeline.headers.characterProfileUpdates');
 export const clearFieldsHeader = () => ls('pipeline.headers.clearFields');
 export const phaseBudgetsHeader = () => ls('pipeline.headers.phaseBudgets');
+export const phasePacingHeader = () => ls('pipeline.phasePacing.heading');
 
 // Labels
 export const upToLabel = () => ls('pipeline.labels.upTo');
