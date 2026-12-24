@@ -45,7 +45,18 @@ import {
 	writerScenePrioritiesHeader,
 	writerSkipPreviousSceneRead,
 	writerTurnOfEventsReinforcementPhrase,
+	phaseEventActiveReferenceHeader,
 } from '#lib/definitions/pipeline-prompts.ts';
+import {
+	actPlotHeader,
+	actSummaryHeader,
+	characterProfilesHeader,
+	playerResponseHeader,
+	scenesHeader,
+	storySoFarHeader,
+	upcomingScenePlotHeader,
+	worldContentHeader,
+} from '#lib/definitions/common-headers.ts';
 import type { ToolSet } from 'ai';
 import type { PhasePacing } from '#lib/ai/act-phase-pacing.ts';
 import type { EndingAlignmentEntry } from '#lib/ai/ending-alignment-scoring.ts';
@@ -373,6 +384,40 @@ describe('writer prompt assembly', () => {
 			expect(tail, plotMode).not.toMatch(/{{\w+}}/);
 			expect(countOccurrences(tail, ROLE_HEADING[locale]), plotMode).toBe(1);
 		}
+	});
+
+	it.each(LOCALES)('%s: phase-event prompt section headers come from locale strings', async (locale) => {
+		const text = writerPrompts(locale).phaseEventWriterExtractionPrompt;
+		for (const placeholder of [
+			'worldContentHeader',
+			'storySoFarHeader',
+			'actPlotHeader',
+			'actSummaryHeader',
+			'characterProfilesHeader',
+			'playerResponseHeader',
+			'upcomingScenePlotHeader',
+			'phaseEventActiveReferenceHeader',
+			'scenesHeader',
+		]) {
+			expect(text, placeholder).toContain(`{{${placeholder}}}`);
+		}
+
+		await withLocale(locale, async () => {
+			const tail = await renderTail({ locale, plotMode: 'phaseEvent' });
+			for (const header of [
+				`# ${worldContentHeader()}`,
+				`# ${storySoFarHeader()}`,
+				`# ${actPlotHeader()}`,
+				`# ${actSummaryHeader()}`,
+				`## ${characterProfilesHeader()}`,
+				`### ${playerResponseHeader()}`,
+				`# ${upcomingScenePlotHeader()}`,
+				`# ${phaseEventActiveReferenceHeader()}`,
+				`# ${scenesHeader()}`,
+			]) {
+				expect(tail, header).toContain(header);
+			}
+		});
 	});
 
 	/**

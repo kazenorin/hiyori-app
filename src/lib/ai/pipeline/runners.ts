@@ -34,7 +34,18 @@ import { formatPhasePacingSection } from '#lib/definitions/phase-pacing-section.
 import { formatEndingAlignmentSection } from '#lib/definitions/ending-alignment-section.ts';
 import { scoreEndingAlignment, type EndingAlignmentEntry, type EndingAlignmentResult } from '../ending-alignment-scoring';
 import { parseActPlotPhaseBudgets, resolvePhasePacing, shouldRefreshPlanForReview, type PhasePacing } from '../act-phase-pacing';
-import { sectionFormat, summaryHeader } from '#lib/definitions/common-headers.ts';
+import {
+	actPlotHeader,
+	actSummaryHeader,
+	characterProfilesHeader,
+	playerResponseHeader,
+	scenesHeader,
+	sectionFormat,
+	storySoFarHeader,
+	summaryHeader,
+	upcomingScenePlotHeader,
+	worldContentHeader,
+} from '#lib/definitions/common-headers.ts';
 import {
 	writerOpeningSceneNote,
 	writerProvidedScenes,
@@ -50,6 +61,7 @@ import {
 	writerPhaseAdvancement,
 	writerActEndPhaseEvent,
 	writerActEndGuidance,
+	phaseEventActiveReferenceHeader,
 } from '#lib/definitions/pipeline-prompts.ts';
 import {
 	acceptAsIsLabel,
@@ -447,6 +459,15 @@ export async function runWriterPhase(
 			.replaceAll('{{providedSummary}}', resolveSummarizedScenes(summarizedScenes))
 			.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
 			.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
+			.replaceAll('{{worldContentHeader}}', worldContentHeader())
+			.replaceAll('{{storySoFarHeader}}', storySoFarHeader())
+			.replaceAll('{{actPlotHeader}}', actPlotHeader())
+			.replaceAll('{{actSummaryHeader}}', actSummaryHeader())
+			.replaceAll('{{characterProfilesHeader}}', characterProfilesHeader())
+			.replaceAll('{{playerResponseHeader}}', playerResponseHeader())
+			.replaceAll('{{scenesHeader}}', scenesHeader())
+			.replaceAll('{{upcomingScenePlotHeader}}', upcomingScenePlotHeader())
+			.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
 			.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
 			.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing))
 			.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase))
