@@ -28,7 +28,7 @@ vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
 });
 
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
-import { loadLocaleStrings } from '#lib/localization/index.ts';
+import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { executeGmPhase, type PipelineRunContext } from '#lib/ai/pipeline/runners.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { StreamResultMetadata } from '#lib/ai/streaming.ts';
@@ -38,6 +38,9 @@ const executeStreamingPhaseMock = vi.mocked(executeStreamingPhase);
 
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
 type Locale = (typeof LOCALES)[number];
+const PLOT_MODES = ['guidance', 'phaseEvent'] as const;
+type PlotMode = (typeof PLOT_MODES)[number];
+const LOCALE_PLOT_MODES = LOCALES.flatMap((locale) => PLOT_MODES.map((plotMode) => [locale, plotMode] as const));
 
 const ROLE_HEADING: Record<Locale, string> = { en: '# Your Role', 'zh-Hant-HK': '# 你的角色' };
 let lastRequestTools: ToolSet | undefined;
@@ -193,12 +196,13 @@ describe('GM prompt assembly', () => {
 		}
 	});
 
-	it('en and zh GM prompt files have the same heading shape', () => {
+	it('en and zh GM prompts have positional heading parity for both phase-event and guidance', () => {
 		const en = gmPrompts('en');
 		const zh = gmPrompts('zh-Hant-HK');
 		for (const key of Object.keys(en) as (keyof typeof en)[]) {
 			const enLevels = headingsOutsideFences(en[key]).map((h) => h.match(/^#+/)![0]);
 			const zhLevels = headingsOutsideFences(zh[key]).map((h) => h.match(/^#+/)![0]);
+			expect(enLevels.length, key).toBeGreaterThan(0);
 			expect(zhLevels, key).toEqual(enLevels);
 		}
 	});
@@ -209,9 +213,10 @@ describe('GM prompt assembly', () => {
 				? ['# Game Data', '## Active Plot Threads', '## Decision Context', '## Decisions']
 				: ['# 遊戲資料', '## 現有劇情線索', '## 回應脈絡', '## 回應選項'];
 
-		for (const plotMode of ['guidance', 'phaseEvent'] as const) {
+		for (const plotMode of PLOT_MODES) {
 			const tail = await renderGmTail(locale, plotMode, plotMode === 'phaseEvent' ? 'rising-action' : null);
 			expect(tail, plotMode).not.toMatch(/{{\w+}}/);
+			expect(tail, plotMode).not.toMatch(/\n{3,}/);
 			for (const header of expectedHeaders) {
 				expect(tail, `${plotMode} ${header}`).toContain(header);
 			}
@@ -228,6 +233,7 @@ describe('GM prompt assembly', () => {
 					? [
 							'`Prerequisite`',
 							'`Trigger`',
+							'`Precondition`',
 							'`Open Threads`',
 							'# Phase Event Status Updates',
 							'Status tags are bookkeeping only',
@@ -241,6 +247,7 @@ describe('GM prompt assembly', () => {
 					: [
 							'前置條件',
 							'`觸發條件`',
+							'`先決條件`',
 							'`未解線索`',
 							'# 階段事件狀態更新',
 							'狀態標記僅供追蹤記錄',
@@ -254,6 +261,8 @@ describe('GM prompt assembly', () => {
 			for (const snippet of requiredSnippets) {
 				expect(tail, snippet).toContain(snippet);
 			}
+			const preconditionToken = locale === 'en' ? '`Precondition`' : '`先決條件`';
+			expect(tail.split(preconditionToken).length - 1, preconditionToken).toBeGreaterThanOrEqual(2);
 
 			// Steering must not be relegated to an optional 5th choice or leak internal plan labels into player-facing Decision Context.
 			const forbiddenSnippets =
@@ -275,42 +284,98 @@ describe('GM prompt assembly', () => {
 		}
 	);
 
-	it('keeps inventory tool instructions when the GM request binds tools', async () => {
+	it.each(LOCALES)(
+		'%s: guidance GM resolves act plot, upcoming scene plot, and editor output headers with a no-plan fallback',
+		async (locale) => {
+			const tail = await renderGmTail(locale, 'guidance', null);
+			await loadLocaleStrings(locale);
+
+			expect(tail).toContain(`# ${ls('common.headers.actPlot')}`);
+			expect(tail).toContain(`# ${ls('common.headers.upcomingScenePlot')}`);
+			expect(tail).toContain(`## ${ls('common.headers.editorOutput')}`);
+			expect(tail).toContain(locale === 'en' ? 'If `# Upcoming Scene Plot` is absent' : '若沒有 `# 下一場景劇情`');
+			expect(tail).not.toContain('劇情大綱');
+			expect(tail).not.toMatch(/{{\w+}}/);
+			expect(tail).not.toMatch(/\n{3,}/);
+		}
+	);
+
+	it.each(LOCALES)('%s: renders the read-only tool lookup note only when tools are bound', async (locale) => {
+		await loadLocaleStrings(locale);
+		const note = ls('pipeline.extraction.gameMaster.lookupToolsNote');
+		const trimmedNote = note.trim();
+		const reviewLabel = locale === 'en' ? 'Review Context' : '審閱脈絡';
+		const noteTools = { 'read-lore': {} } as unknown as ToolSet;
+
+		for (const plotMode of PLOT_MODES) {
+			const phase = plotMode === 'phaseEvent' ? 'rising-action' : null;
+			const withTools = await renderGmTail(locale, plotMode, phase, noteTools);
+			expect(withTools, plotMode).toContain(note);
+			expect(withTools, plotMode).not.toContain('{{gmLookupToolsNote}}');
+			const withToolsReview = withTools.split('\n').find((line) => line.includes(reviewLabel));
+			expect(withToolsReview, plotMode).toBeDefined();
+			expect(withToolsReview, plotMode).toBe(withToolsReview!.trimEnd());
+			expect(withToolsReview!.trimEnd().endsWith(note), plotMode).toBe(true);
+			expect(withToolsReview!, plotMode).not.toMatch(locale === 'en' ? /\. {2,}/ : /。 {2,}/);
+
+			const withoutTools = await renderGmTail(locale, plotMode, phase);
+			expect(withoutTools, plotMode).not.toContain(note);
+			expect(withoutTools, plotMode).not.toContain(trimmedNote);
+			expect(withoutTools, plotMode).not.toContain('{{gmLookupToolsNote}}');
+			const withoutToolsReview = withoutTools.split('\n').find((line) => line.includes(reviewLabel));
+			expect(withoutToolsReview, plotMode).toBeDefined();
+			expect(withoutToolsReview, plotMode).toBe(withoutToolsReview!.trimEnd());
+			expect(withoutToolsReview!, plotMode).not.toMatch(locale === 'en' ? /\. {2,}/ : /。 {2,}/);
+			expect(withoutToolsReview!.trimEnd(), plotMode).toMatch(locale === 'en' ? /\.$/ : /。$/);
+		}
+	});
+
+	it.each(LOCALE_PLOT_MODES)('%s %s: keeps inventory tool instructions when the GM request binds tools', async (locale, plotMode) => {
 		inventorySettings.inventoryAvailable = true;
 		try {
 			const tools = {
 				'query-inventory': {},
 				'update-inventory': {},
 			} as unknown as ToolSet;
-			const tail = await renderGmTail('en', 'guidance', null, tools);
+			const tail = await renderGmTail(locale, plotMode, plotMode === 'phaseEvent' ? 'rising-action' : null, tools);
 			expect(lastRequestTools).toBe(tools);
 			expect(tail).toContain('`query-inventory`');
 			expect(tail).toContain('`update-inventory`');
+			expect(tail).toContain(locale === 'en' ? 'Record Changes (Tools)' : '記錄變更');
+			expect(tail).not.toMatch(/\n{3,}/);
 		} finally {
 			inventorySettings.inventoryAvailable = false;
 		}
 	});
 
-	it('omits inventory tool instructions when inventory is disabled even if the GM request binds tools', async () => {
-		inventorySettings.inventoryAvailable = false;
-		const tail = await renderGmTail('en', 'guidance', null, {
-			'query-inventory': {},
-			'update-inventory': {},
-		} as unknown as ToolSet);
-		expect(tail).not.toContain('query-inventory');
-		expect(tail).not.toContain('update-inventory');
-	});
+	it.each(LOCALE_PLOT_MODES)(
+		'%s %s: omits inventory tool instructions and the record-changes step when inventory is disabled even if tools are bound',
+		async (locale, plotMode) => {
+			inventorySettings.inventoryAvailable = false;
+			const tail = await renderGmTail(locale, plotMode, plotMode === 'phaseEvent' ? 'rising-action' : null, {
+				'query-inventory': {},
+				'update-inventory': {},
+			} as unknown as ToolSet);
+			expect(tail).not.toContain('query-inventory');
+			expect(tail).not.toContain('update-inventory');
+			expect(tail).not.toContain(locale === 'en' ? 'Record Changes (Tools)' : '記錄變更');
+			expect(tail).not.toContain('{{gmRecordChangesStep}}');
+		}
+	);
 
-	it.each(['guidance', 'phaseEvent'] as const)(
-		'omits inventory tool instructions when the GM request binds no tools (%s)',
-		async (plotMode) => {
+	it.each(LOCALE_PLOT_MODES)(
+		'%s %s: omits inventory tool instructions and the record-changes step when the GM request binds no tools',
+		async (locale, plotMode) => {
 			inventorySettings.inventoryAvailable = true;
 			try {
-				const tail = await renderGmTail('en', plotMode, plotMode === 'phaseEvent' ? 'rising-action' : null);
+				const tail = await renderGmTail(locale, plotMode, plotMode === 'phaseEvent' ? 'rising-action' : null);
 				expect(lastRequestTools).toBeUndefined();
 				expect(tail).not.toContain('query-inventory');
 				expect(tail).not.toContain('update-inventory');
+				expect(tail).not.toContain(locale === 'en' ? 'Record Changes (Tools)' : '記錄變更');
 				expect(tail).not.toContain('{{inventoryToolsInstruction}}');
+				expect(tail).not.toContain('{{gmRecordChangesStep}}');
+				expect(tail).not.toContain('{{gmLookupToolsNote}}');
 			} finally {
 				inventorySettings.inventoryAvailable = false;
 			}
