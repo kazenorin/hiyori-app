@@ -308,13 +308,13 @@ src:
               updatedAt: "2026-09-19T06:25:47.891Z"
             guidance-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/guidance-writer-extraction-prompt.md
-              hash: 1e07110b179fe6be150c593e6f2a06ad775837ef60694a3b9e25868f44a6b474
+              hash: b6fca44a52309a1619b965a5b617e3bd74e244941dc68194ae6df0572d09eb6b
               oldHashes:
                 - 8a76d36cac91414820e3f238a2ab9871fd179b5119dc9cb6b34f7667ecdf14cb
                 - 40ab6b6145dea601a8745e75274d23e68ebd1a6813d58b657eda0b01463e4ac6
                 - 26cd221fe81de22e9fe9231f437ef68bd9b21ef6f050a13960dd5aa88873b98b
                 - 17deebcd5373c4a9eb433d43a499a4e2392444810efa04fa3879cf7503f621e9
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-24T11:46:14.871Z"
             phase-event-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/phase-event-writer-extraction-prompt.md
               hash: 07e6ae66b88bd8bc8093263fc6d35789e45f5712d0728760161fecdccce1507e
@@ -326,9 +326,10 @@ src:
               updatedAt: "2026-12-24T11:39:03.239Z"
             epilogue-writer-extraction-prompt.md:
               configPath: en/prompt-templates/writer/epilogue-writer-extraction-prompt.md
-              hash: a46df3b9cc5bac4bad858cfb7e04eef4ee3b5aafa226c7dfca27d35465400f65
-              oldHashes: []
-              updatedAt: "2026-09-20T13:50:09.732Z"
+              hash: a5eadbe79ede900947785752c82746ab92b94322c9470bde32d2b678327c8d9d
+              oldHashes:
+                - a46df3b9cc5bac4bad858cfb7e04eef4ee3b5aafa226c7dfca27d35465400f65
+              updatedAt: "2026-12-24T11:46:14.871Z"
             writer-role.md:
               configPath: en/prompt-templates/writer/writer-role.md
               hash: c0a19ea773d486046439c3c994ab01a3ddba70531eacdaae5f09e5bdfc41f4ef
@@ -737,13 +738,13 @@ src:
               updatedAt: "2026-09-19T06:25:47.891Z"
             guidance-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/guidance-writer-extraction-prompt.md
-              hash: 9f21d25e3c39ea420f1778a09ab07617990326f0dd080342a7badce1de633184
+              hash: 5424bdedffcf5fae17c4941e79b2b44d44c370163b2bb642543466a5d25f615c
               oldHashes:
                 - 66bf8a56b2116bbb6f78e20e75d3e8bfce6c9f9b3a8e84ed20f34011f4134459
                 - 87522ed3b26d72c4c4fc23b8c212093aadcad8753a7a0e03499bcdb09b8ea2e3
                 - b2ebc46117bf8cd32aa7471e3f08d60308a8bcd0cf64ab064cae2ffc8d116fcc
                 - 6d54b69c714365c03c96dd83bcdc4aaa908c82c3e8261b808865c735f5ad6a08
-              updatedAt: "2026-12-20T01:40:27.992Z"
+              updatedAt: "2026-12-24T11:46:14.871Z"
             phase-event-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/phase-event-writer-extraction-prompt.md
               hash: f809c0bf1458b6832f07ac07ac5a3b5f31f64ff65664ef05abed2769956f9332
@@ -755,9 +756,10 @@ src:
               updatedAt: "2026-12-24T11:39:03.239Z"
             epilogue-writer-extraction-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/writer/epilogue-writer-extraction-prompt.md
-              hash: d5d5cd2ab8cfb7a0b091f14369f5138a3241b3e5512e871c12783d5ea1359234
-              oldHashes: []
-              updatedAt: "2026-09-20T13:50:09.732Z"
+              hash: 12e79a7c68203322b0bfb7b1c13c930a0621efc2b0ce71d4506e43f914fa6454
+              oldHashes:
+                - d5d5cd2ab8cfb7a0b091f14369f5138a3241b3e5512e871c12783d5ea1359234
+              updatedAt: "2026-12-24T11:46:14.871Z"
             writer-role.md:
               configPath: zh-Hant-HK/prompt-templates/writer/writer-role.md
               hash: 1a82b507d4c3245d2951afcbaf1f415dffcf08e7aa07c847f2c68a9f0d5a6a41

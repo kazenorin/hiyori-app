@@ -386,36 +386,81 @@ describe('writer prompt assembly', () => {
 		}
 	});
 
-	it.each(LOCALES)('%s: phase-event prompt section headers come from locale strings', async (locale) => {
-		const text = writerPrompts(locale).phaseEventWriterExtractionPrompt;
-		for (const placeholder of [
-			'worldContentHeader',
-			'storySoFarHeader',
-			'actPlotHeader',
-			'actSummaryHeader',
-			'characterProfilesHeader',
-			'playerResponseHeader',
-			'upcomingScenePlotHeader',
-			'phaseEventActiveReferenceHeader',
-			'scenesHeader',
-		]) {
-			expect(text, placeholder).toContain(`{{${placeholder}}}`);
+	it.each(LOCALES)('%s: writer prompt section headers come from locale strings', async (locale) => {
+		const variants = [
+			{
+				key: 'guidanceWriterExtractionPrompt',
+				plotMode: 'guidance',
+				epilogueEndingType: undefined,
+				placeholders: [
+					'worldContentHeader',
+					'storySoFarHeader',
+					'actPlotHeader',
+					'actSummaryHeader',
+					'characterProfilesHeader',
+					'upcomingScenePlotHeader',
+				],
+			},
+			{
+				key: 'phaseEventWriterExtractionPrompt',
+				plotMode: 'phaseEvent',
+				epilogueEndingType: undefined,
+				placeholders: [
+					'worldContentHeader',
+					'storySoFarHeader',
+					'actPlotHeader',
+					'actSummaryHeader',
+					'characterProfilesHeader',
+					'playerResponseHeader',
+					'upcomingScenePlotHeader',
+					'phaseEventActiveReferenceHeader',
+					'scenesHeader',
+				],
+			},
+			{
+				key: 'epilogueWriterExtractionPrompt',
+				plotMode: 'guidance',
+				epilogueEndingType: 'good',
+				placeholders: [
+					'worldContentHeader',
+					'storySoFarHeader',
+					'actPlotHeader',
+					'actSummaryHeader',
+					'characterProfilesHeader',
+					'scenesHeader',
+				],
+			},
+		] as const;
+
+		for (const variant of variants) {
+			const text = writerPrompts(locale)[variant.key];
+			for (const placeholder of variant.placeholders) {
+				expect(text, `${variant.key} ${placeholder}`).toContain(`{{${placeholder}}}`);
+			}
 		}
 
 		await withLocale(locale, async () => {
-			const tail = await renderTail({ locale, plotMode: 'phaseEvent' });
-			for (const header of [
-				`# ${worldContentHeader()}`,
-				`# ${storySoFarHeader()}`,
-				`# ${actPlotHeader()}`,
-				`# ${actSummaryHeader()}`,
-				`## ${characterProfilesHeader()}`,
-				`### ${playerResponseHeader()}`,
-				`# ${upcomingScenePlotHeader()}`,
-				`# ${phaseEventActiveReferenceHeader()}`,
-				`# ${scenesHeader()}`,
-			]) {
-				expect(tail, header).toContain(header);
+			const renderedByPlaceholder: Record<string, string> = {
+				worldContentHeader: `# ${worldContentHeader()}`,
+				storySoFarHeader: `# ${storySoFarHeader()}`,
+				actPlotHeader: `# ${actPlotHeader()}`,
+				actSummaryHeader: `# ${actSummaryHeader()}`,
+				characterProfilesHeader: `## ${characterProfilesHeader()}`,
+				playerResponseHeader: `### ${playerResponseHeader()}`,
+				upcomingScenePlotHeader: `# ${upcomingScenePlotHeader()}`,
+				phaseEventActiveReferenceHeader: `# ${phaseEventActiveReferenceHeader()}`,
+				scenesHeader: `# ${scenesHeader()}`,
+			};
+			for (const variant of variants) {
+				const tail = await renderTail({
+					locale,
+					plotMode: variant.plotMode,
+					epilogueEndingType: variant.epilogueEndingType,
+					currentActPhase: variant.plotMode === 'phaseEvent' ? 'rising-action' : null,
+				});
+				for (const placeholder of variant.placeholders) {
+					expect(tail, `${variant.key} ${placeholder}`).toContain(renderedByPlaceholder[placeholder]);
+				}
 			}
 		});
 	});
@@ -439,10 +484,6 @@ describe('writer prompt assembly', () => {
 				.join('\n');
 			return [...map.matchAll(/`#{1,2} [^`]+`/g)].map((m) => m[0].slice(1, -1));
 		};
-
-		const staticNamed = extractNamed(writerPrompts(locale).guidanceWriterExtractionPrompt);
-		expect(staticNamed.length).toBeGreaterThan(0);
-		for (const name of staticNamed) expect(allowed, name).toContain(name);
 
 		await withLocale(locale, async () => {
 			const tail = await renderTail({ locale, plotMode: 'guidance' });
@@ -565,18 +606,17 @@ describe('writer prompt assembly', () => {
 	});
 
 	/**
-	 * The epilogue's own Grounding check already tells the writer to trace facts to
-	 * `## Character Profiles`, but its evidence sentence never named that section — and the role
-	 * bullet can only defer to a per-task enumeration if every task actually carries one.
+	 * The epilogue's evidence map must still name Character Profiles, since the role's grounding
+	 * bullet defers to each task's own section enumeration.
 	 */
-	it.each(LOCALES)('%s: epilogue evidence map covers Character Profiles', (locale) => {
-		const text = writerPrompts(locale).epilogueWriterExtractionPrompt;
-		const profiles = locale === 'en' ? '`## Character Profiles`' : '`## 角色檔案`';
-		const upcoming = locale === 'en' ? 'Upcoming Scene Plot' : '下一場景劇情';
-		expect(text).toContain(profiles);
-		// upcomingScenePlot is undefined for the epilogue, so the map must not claim it.
-		expect(text).not.toContain(upcoming);
-		expect(text.split('\n').filter((l) => l.startsWith('- `#')).length).toBeGreaterThanOrEqual(3);
+	it.each(LOCALES)('%s: epilogue evidence map covers Character Profiles', async (locale) => {
+		await withLocale(locale, async () => {
+			const tail = await renderTail({ locale, plotMode: 'guidance', epilogueEndingType: 'good' });
+			expect(tail).toContain(`- \`## ${characterProfilesHeader()}\``);
+			// upcomingScenePlot is undefined for the epilogue, so the map must not claim it.
+			expect(tail).not.toContain(upcomingScenePlotHeader());
+			expect(tail.split('\n').filter((l) => l.startsWith('- `#')).length).toBeGreaterThanOrEqual(3);
+		});
 	});
 
 	it.each(LOCALES)('%s: role grounding bullet defers to the task enumeration', (locale) => {

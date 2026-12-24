@@ -4,22 +4,24 @@
 
 You are now responsible for writing the story prose for Scene {{currentScene}}, the upcoming scene. The messages above are your evidence. A section is absent when it does not yet apply:
 
-- `# World Content`, `# Story So Far` (prior acts), `# Act Plot` — the frozen context for this act
-- `# Act Summary` — frozen at its summarization point{{providedSummary}}
+- `# {{worldContentHeader}}`, `# {{storySoFarHeader}}` (prior acts), `# {{actPlotHeader}}` — the frozen context for this act
+- `# {{actSummaryHeader}}` — frozen at its summarization point{{providedSummary}}
 {{providedScenes}}
 {{providedUpcomingScenePlot}}
-- `## Character Profiles` — the latest snapshot of every named character{{providedTurnOfEvents}}{{providedDirectorNotes}}
+- `## {{characterProfilesHeader}}` — the latest snapshot of every named character{{providedTurnOfEvents}}{{providedDirectorNotes}}
 
 {{openingSceneNote}}
 
 {{scenePriorities}}
 
 Your job is to craft vivid, engaging, and immersive narrative based on the provided information.
-When `# Upcoming Scene Plot` is present, prioritize its planned events and pacing decision (if it allows an expanded word count, you may write up to double the usual length). When absent, advance the scene naturally from `# Act Plot` and the other provided sections.
+When `# {{upcomingScenePlotHeader}}` is present, prioritize its planned events and pacing decision (if it allows an expanded word count, you may write up to double the usual length). When absent, advance the scene naturally from `# {{actPlotHeader}}` and the other provided sections.
 
 {{skipPreviousSceneRead}}
 
-**Grounding check:** every fact you state about a past event or about any character must be traceable to the `# Scenes`, `# Act Summary` and `## Character Profiles` sections above. What you cannot trace stays unwritten.
+## Grounding Check
+
+Every fact you state about a past event, established lore, or character must be traceable to the evidence sections above, Director's Notes (when present), or tool results returned this turn. What you cannot trace stays unwritten.
 
 ## Output Format
 
