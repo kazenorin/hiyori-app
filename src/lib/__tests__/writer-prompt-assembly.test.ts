@@ -31,7 +31,7 @@ vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
 });
 
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
-import { loadLocaleStrings } from '#lib/localization/index.ts';
+import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runWriterPhase, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
 import {
 	getLocalizedActPhase,
@@ -349,8 +349,9 @@ describe('writer prompt assembly', () => {
 			const epilogueTail = await renderTail({ locale, plotMode: 'guidance', epilogueEndingType: 'good' });
 			expect(countOccurrences(epilogueTail, roleHeading), 'epilogue').toBe(1);
 
-			const loopGuard = locale === 'en' ? 'Keep steering beats in character:' : '推進節拍時務必保持角色性格一致';
-			expect(prompts.phaseEventWriterExtractionPrompt).toContain(loopGuard);
+			await loadLocaleStrings(locale);
+			const loopGuard = locale === 'en' ? 'Keep every beat in character:' : '每個節拍都須符合角色性格:';
+			expect(ls('pipeline.phasePacing.guidance.review')).toContain(loopGuard);
 
 			const loglineToken = locale === 'en' ? '`Logline`' : '`概述`';
 			for (const key of ['guidanceWriterExtractionPrompt', 'phaseEventWriterExtractionPrompt', 'epilogueWriterExtractionPrompt'] as const) {

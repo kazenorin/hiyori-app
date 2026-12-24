@@ -48,6 +48,9 @@ const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', strin
 			'do not force choices',
 			'invalidate player actions',
 			'reveal hidden plan details',
+			'When steering back, stay in-fiction:',
+			'close an exhausted exchange',
+			'Keep every beat in character:',
 		],
 		unavailable: ['Do not invent a value or use a default', 'follow the rest of the phase instructions'],
 	},
@@ -65,6 +68,9 @@ const POLICY_SNIPPETS: Record<Locale, Record<PhasePacingStatus | 'shared', strin
 			'不要強迫選擇',
 			'否定玩家行動',
 			'揭露隱藏的計劃細節',
+			'引回方向時請維持在故事之內:',
+			'結束已無進展的對話',
+			'每個節拍都須符合角色性格:',
 		],
 		unavailable: ['請勿自行編造數值或套用預設值', '請依循其餘階段指引'],
 	},
@@ -98,6 +104,27 @@ for (const locale of LOCALES) {
 			}
 		});
 
+		it('places phasePacing inside Act Phases before Phase Advancement and keeps grounding in its own section before Output Format', () => {
+			const writer = prompt(locale, 'writer', PHASE_EVENT_WRITER);
+			const skipReadIndex = writer.indexOf('{{skipPreviousSceneRead}}');
+			const boundariesIndex = writer.indexOf('{{actPhaseBoundaries}}');
+			const pacingIndex = writer.indexOf('{{phasePacing}}');
+			const advancementHeading = locale === 'en' ? '### Phase Advancement' : '### 階段推進';
+			const advancementIndex = writer.indexOf(advancementHeading);
+			const endingAlignmentIndex = writer.indexOf('{{endingAlignment}}');
+			const groundingHeading = locale === 'en' ? '## Grounding Check' : '## 根據檢查';
+			const groundingIndex = writer.indexOf(groundingHeading);
+			const outputHeading = locale === 'en' ? '## Output Format' : '## 輸出格式';
+			const outputIndex = writer.indexOf(outputHeading);
+			expect(skipReadIndex).toBeGreaterThan(-1);
+			expect(boundariesIndex).toBeGreaterThan(skipReadIndex);
+			expect(pacingIndex).toBeGreaterThan(boundariesIndex);
+			expect(advancementIndex).toBeGreaterThan(pacingIndex);
+			expect(endingAlignmentIndex).toBeGreaterThan(advancementIndex);
+			expect(groundingIndex).toBeGreaterThan(endingAlignmentIndex);
+			expect(outputIndex).toBeGreaterThan(groundingIndex);
+		});
+
 		it('writer no longer carries the estimate/threshold pacing template and advances on content, not count', () => {
 			const writer = prompt(locale, 'writer', PHASE_EVENT_WRITER);
 			for (const placeholder of [
@@ -125,22 +152,20 @@ for (const locale of LOCALES) {
 			const contentLed =
 				locale === 'en'
 					? [
-							'When `review` finds a loop:',
-							'close an exhausted exchange',
-							'when the `advance-phase` tool is available',
+							'When the `advance-phase` tool is available',
+							'when **either**:',
 							'natural resting point',
-							"bypassed or resolved the current phase's milestone",
-							'The scene count alone is never a reason to advance',
-							'avoid stalling solely for checklist completeness',
+							"bypass or resolve the current phase's milestone",
+							'Scene count and off-plan exploration alone are not triggers',
+							'do not stall just to clear every secondary beat',
 						]
 					: [
-							'當「需檢視」發現原地打轉時:',
-							'結束已無進展的對話',
-							'當 `advance-phase` 工具可用時',
+							'當 `advance-phase` 工具可用',
+							'符合以下**任一**條件',
 							'自然的暫停點',
 							'繞過或解決目前階段的里程碑',
-							'僅憑場景數絕不是推進階段的理由',
-							'避免僅為了逐項打勾而停滯不前',
+							'僅憑場景數或計劃外探索本身不構成觸發條件',
+							'切勿只為了走完每一個次要節拍而停滯不前',
 						];
 			for (const snippet of contentLed) expect(writer, snippet).toContain(snippet);
 		});
@@ -198,21 +223,31 @@ for (const locale of LOCALES) {
 				locale === 'en'
 					? [
 							'at most once per scene',
-							'natural resting point',
-							'core narrative purpose of the current act phase has been established or resolved',
-							"materially diverged from or bypassed the current phase's milestone",
-							'scene count is **not** a trigger',
-							'count alone is never a reason to advance',
+							'before writing any scene text',
+							'Not concluding the act:',
+							'Natural resting point:',
+							'core narrative purpose of the current act phase has been established or resolved (or substantially realized across prior scenes under `review` pacing)',
+							"bypass or resolve the current phase's milestone",
+							'Not triggers on their own:',
+							"Reaching or exceeding the phase's reference allocation.",
 						]
 					: [
 							'最多只能使用一次',
-							'自然的暫停點',
-							'核心敘事目的已確立或解決',
-							'已實質偏離或繞過目前階段的里程碑',
-							'場景數**不是**觸發條件',
-							'僅憑場景數絕不是推進階段的理由',
+							'在撰寫任何場景文字之前呼叫',
+							'未結束本章節:',
+							'自然的暫停點:',
+							'核心敘事目的已確立或解決 (或在「需檢視」節奏下已於先前場景中實質達成)',
+							'繞過或解決目前階段的里程碑',
+							'以下本身不構成觸發條件:',
+							'達到或超過階段的參考場景分配。',
 						];
 			for (const snippet of contentLed) expect(description, snippet).toContain(snippet);
+			expect(description).not.toContain('during reasoning');
+			expect(description).not.toContain('在推理期間');
+			// Ensure YAML block scalar stripped outer indentation so paragraphs are not code blocks.
+			for (const line of description.split('\n')) {
+				expect(line, `no 4+ space code-block indent: ${JSON.stringify(line)}`).not.toMatch(/^ {4}/);
+			}
 		});
 
 		it('advance-phase justification asks for a content-led trigger rather than the retired milestone conditions', () => {
@@ -234,7 +269,7 @@ for (const locale of LOCALES) {
 			const divergenceScore = ls('tools.advancePhase.parameters.playerDivergenceScore');
 			expect(divergenceScore).not.toContain('permanently altered');
 			expect(divergenceScore).not.toContain('永久改變');
-			expect(divergenceScore).toContain(locale === 'en' ? 'materially diverged from or bypassed' : '實質偏離或繞過');
+			expect(divergenceScore).toContain(locale === 'en' ? 'bypassed or resolved' : '繞過或解決');
 		});
 
 		it('Planner preserves and prunes active events, enforces deterministic schema and materiality bar, reconciles off-plan alignment, and avoids duplicated rules', () => {
@@ -654,6 +689,16 @@ for (const locale of LOCALES) {
 			const output = formatPhasePacingSection(review);
 			for (const snippet of [...POLICY_SNIPPETS[locale].shared, ...POLICY_SNIPPETS[locale].review]) {
 				expect(output, snippet).toContain(snippet);
+			}
+		});
+
+		it('labels the status guidance with a level-four heading directly after the facts', () => {
+			for (const pacing of [...NUMERIC_CASES, ...UNAVAILABLE_CASES]) {
+				const output = formatPhasePacingSection(pacing);
+				const heading = `#### ${ls('pipeline.phasePacing.guidanceHeading')}`;
+				const guidance = ls(`pipeline.phasePacing.guidance.${pacing.status}`).trim();
+				expect(countOccurrences(output, heading), pacing.status).toBe(1);
+				expect(output, pacing.status).toContain(`\n\n${heading}\n\n${guidance}`);
 			}
 		});
 	});

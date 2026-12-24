@@ -133,6 +133,7 @@ pipeline:
       resolvedAt: 'Resolved (Scene {{sceneNumber}})'
   phasePacing:
     heading: Phase Pacing
+    guidanceHeading: Guidance
     labels:
       status: 'Status: {{status}}'
       currentPhase: 'Current phase: {{phase}}'
@@ -157,6 +158,7 @@ pipeline:
         - If they still add meaningful development, new stakes, or lasting change, continue the current direction without rushing the phase.
         - If they mostly repeat known information, circle a decision or negotiation, or elaborate detail without changing the situation, gently steer back toward the planned direction using your role's output.
         Preserve player agency: do not force choices, invalidate player actions, or reveal hidden plan details.
+        When steering back, stay in-fiction: let an NPC close an exhausted exchange, add an interruption, consequence, or deadline, or bring an eligible Phase Event's `Trigger` (or the phase's core purpose in `# Act Plot`) naturally into the protagonist's path. Keep every beat in character: established traits, goals, and voice shape *how* characters act, rather than turning them into plot devices.
       unavailable: 'The pacing signal is unavailable: the Act Plot allocation, the current phase position, or both cannot be read. Do not invent a value or use a default; follow the rest of the phase instructions.'
   endingAlignment:
     heading: Ending Alignment
@@ -832,7 +834,7 @@ tools:
       noCard: 'No character card found for this character in this act line.'
     cardLabel: Character Card
   advancePhase:
-    description: >
+    description: |
       Writer only. Call this tool to advance the story to the next narrative phase. Takes effect starting next turn.
 
       The phase order is as follows:
@@ -844,24 +846,25 @@ tools:
 
       You must specify both the current phase the story is in and the next phase to advance to. Both must match the actual story state — if they don't, the tool will return an error with the actual current phase and the phase will not change.
 
-      Can be used at most once per scene. Cannot be used once the story has reached the resolution phase. This tool must be called during reasoning, before any narrative output is written. If any output has already been written, do not call this tool.
+      Can be used at most once per scene. Cannot be used once the story has reached the resolution phase. This tool must be called before writing any scene text. If any scene text has already been written, do not call this tool.
 
-      Call this tool **ONLY** at a natural resting point (either the previous scene already concluded the active beat, or this scene will bring the immediate action to a natural resting point before the transition takes effect next turn), and only when one of the following conditions is met:
+      Call this tool **ONLY** when all of the following hold:
 
-      - **Core purpose established or resolved:** The core narrative purpose of the current act phase has been established or resolved.
-      - **Material divergence:** The player's choices have materially diverged from or bypassed the current phase's milestone.
+      - **Not concluding the act:** If you choose to conclude the act, end it there instead of advancing the phase.
+      - **Natural resting point:** Either the prior scene already wrapped the active beat, or this scene finishes it before next turn's transition—never call it mid-way through setting up or resolving an active Phase Event.
+      - **Valid trigger (at least one):**
+        - **Core purpose established or resolved:** The core narrative purpose of the current act phase has been established or resolved (or substantially realized across prior scenes under `review` pacing).
+        - **Milestone bypassed or resolved:** Player choices bypass or resolve the current phase's milestone, moving the overarching plot past the phase boundary.
 
-      The phase's scene count is **not** a trigger. Do not call this tool merely because the count is approaching or has exceeded the reference allocation; the count alone is never a reason to advance.
+      **Not triggers on their own:**
 
-      **Negative Constraints:**
-
-      - **Do NOT** call this tool simply because the player wandered off-topic—advance only if their actions push the overarching plot forward.
-      - **Do NOT** call this tool while still setting up or mid-way through elaborating on an active Phase Event; bring the immediate action to a natural resting point first.
+      - **Scene count:** Reaching or exceeding the phase's reference allocation.
+      - **Off-plan play:** Wandering off-topic or productive off-plan exploration that has not bypassed or resolved the current phase's milestone.
     parameters:
       currentPhase: 'The current narrative phase the story is in.'
       nextPhase: 'The next narrative phase to advance to.'
       justification: >
-        Before calling this tool, explain which content-led trigger you are invoking — the core purpose of the current phase of {{actWithNumber}} being established or resolved, or the player's choices materially diverging from or bypassing that phase's milestone — and why the scene is at (or will end at) a natural resting point.
+        Before calling this tool, explain which content-led trigger you are invoking — the core purpose of the current phase of {{actWithNumber}} being established or resolved (or substantially realized under `review` pacing), or player choices bypassing or resolving that phase's milestone — and why the scene is at (or will end at) a natural resting point.
         Reference the events of {{actWithNumber}} and the recent scenes.
         Explain how the trigger is met and briefly explain your reasoning.
         The phase's scene count is not a trigger; do not justify advancement by the count.
@@ -869,7 +872,7 @@ tools:
       narrativeCompletionScore: >
         Rate how clearly the narrative has achieved the core narrative purpose of the current phase on a scale of 0 to 10, where 0 means no progress at all and 10 means fully achieved.
       playerDivergenceScore: >
-        Rate the degree to which the player's choices have materially diverged from or bypassed the current phase's milestone on a scale of 0 to 10, where 0 means the player is following the planned milestone and 10 means their actions have clearly diverged from or bypassed it (e.g., forcing a premature confrontation, resolving the central conflict early, or steering the act onto a new trajectory).
+        Rate the degree to which player choices have bypassed or resolved the current phase's milestone on a scale of 0 to 10, where 0 means the player is following the planned milestone and 10 means their actions have clearly bypassed or resolved it (e.g., forcing a premature confrontation, resolving the central conflict early, or steering the act onto a new trajectory).
     messages:
       alreadyAdvanced: 'Phase has already been advanced this scene. It will take effect next turn.'
       success: 'Phase advanced from {{current}} to {{next}}. Takes effect next turn.'
@@ -928,7 +931,7 @@ tools:
       Writer only. Read-only lookup returning the withheld `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment`
       for a single Phase Event from `# Upcoming Scene Plot`. Reading does not change an event's status — call
       `update-phase-event-status` to activate or resolve it. Returned details are planned intent, not established canon.
-      Call during reasoning before writing narrative output (never after output has started), only when an untriggered
+      Call before writing any scene text (never after scene text has started), only when an untriggered
       event's Trigger is satisfied (with any Precondition or Prerequisite established) or an active event's planned
       reference is not already in context. Do not call speculatively or for multiple unrelated events in one scene.
     parameters:
@@ -942,8 +945,8 @@ tools:
   updatePhaseEventStatus:
     description: >
       Writer only. Record a Phase Event status transition (`untriggered` → `active`, `untriggered` → `resolved`, or
-      `active` → `resolved`). Calling `read-phase-event` does not change status — call this tool during reasoning
-      before writing narrative output (never after output has started) when this scene activates an untriggered event
+      `active` → `resolved`). Calling `read-phase-event` does not change status — call this tool before writing any scene text
+      (never after scene text has started) when this scene activates an untriggered event
       (`active` if it continues across scenes; `resolved` if it triggers and concludes in this scene) or resolves an
       active event. Optionally supply `endingAlignment` on either an activating (`untriggered` → `active`) or
       resolving (`→ resolved`) transition when this event meaningfully steers the narrative toward one of the Act

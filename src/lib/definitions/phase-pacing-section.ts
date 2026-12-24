@@ -51,7 +51,7 @@ export function formatPhasePacingSection(pacing: PhasePacing | null): string {
 	if (!isUnavailable) {
 		lines.push(ls('pipeline.phasePacing.guidance.shared'), '');
 	}
-	lines.push(...bullets, '', ls(GUIDANCE_KEYS[pacing.status]).trim());
+	lines.push(...bullets, '', `#### ${ls('pipeline.phasePacing.guidanceHeading')}`, '', ls(GUIDANCE_KEYS[pacing.status]).trim());
 
 	return lines.join('\n');
 }
