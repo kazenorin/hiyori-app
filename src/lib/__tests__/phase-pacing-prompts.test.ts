@@ -304,12 +304,11 @@ for (const locale of LOCALES) {
 							'carry forward only relevant unresolved `Open Threads`',
 							"read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# {{upcomingScenePlotHeader}}`",
 							'support that direction in your events and state in `Ending Alignment`',
-							"`shifts`, `defers`, or `pauses` the Act Plot's ending trajectories",
+							'`shifts`, `defers`, or `pauses` the ending trajectories in `# {{actPlotHeader}}`',
 							'subject to any convergence guidance in `### {{phasePacingHeader}}`',
 							'when `### {{phasePacingHeader}}` calls for convergence',
-							'Falling Action or Resolution',
 							"Reframe `# {{actPlotHeader}}`'s `Core Conflict` around how story events, revelations, or changed stakes have shaped it so far",
-							'rather than restating the static Act Plot',
+							'rather than merely restating `# {{actPlotHeader}}`',
 							'Formulate a broad, phase-level `Current Purpose` for {{currentActPhase}}',
 							'If story events have substantially diverged, establish a new purpose',
 							'if a mid-phase refresh finds the original goal already met, pivot to remaining phase work',
@@ -318,8 +317,8 @@ for (const locale of LOCALES) {
 							'`Ending Alignment` does not substitute',
 							'though individual events may still support off-plan exploration or alternatives',
 							'`## Phase Focus` adapts `Core Conflict` to live stakes',
-							'states a durable, phase-level `Current Purpose` (adapted from `# {{actPlotHeader}}`, redefined after major divergence, or pivoted to remaining phase work if the original goal is already met)',
-							"materially addressed by at least one event's `Outcome` and `State Delta`",
+							'states a durable `Current Purpose`',
+							"that at least one event's `Outcome` and `State Delta` materially advance, test, or resolve",
 							'only for substantive off-plan arcs with real stakes, never filler',
 							'omit uncovered threads rather than padding',
 							'All NPC reactions, refusals, and concessions align with established character profiles and stakes',
@@ -327,7 +326,7 @@ for (const locale of LOCALES) {
 							'adapt `# {{actPlotHeader}}` to live stakes, or frame how it manifests at act start',
 							'Broad, durable phase-level objective for {{currentActPhase}} (not a scene-by-scene checklist)',
 							'pivot to remaining phase work if the original goal is already met',
-							'Durable change to relationships, knowledge, leverage, inventory, world access, or closure',
+							'a durable change to relationships, knowledge, leverage, inventory, world access, or closure',
 							'no cosmetic/transient mood shifts',
 							'up to 5 distinct Standalone Events',
 							'typically 2–4 across distinct avenues',
@@ -340,7 +339,6 @@ for (const locale of LOCALES) {
 							'Scaling and formatting',
 						]
 					: [
-							'目前階段為收束或結局時',
 							'依據 `# {{upcomingScenePlotHeader}}` 中的 `狀態` 標記及上方任何 `# {{phaseEventTurnUpdatesHeader}}` 延續相關事件',
 							'保留時維持**確切的 `事件` 標題**以便系統持續追蹤',
 							'部分消耗的 `進行中`',
@@ -352,11 +350,11 @@ for (const locale of LOCALES) {
 							'僅延續立足於 `# {{scenesHeader}}` 與 `## {{editorOutputHeader}}` 的相關未解線索',
 							'從中讀取保留事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`',
 							'並在 `結局傾向` 中說明其如何',
-							'`轉移`、`延後` 或 `暫緩` 章節劇情的結局軌跡',
+							'`轉移`、`延後` 或 `暫緩` `# {{actPlotHeader}}` 中的結局軌跡',
 							'同時遵循 `### {{phasePacingHeader}}` 中的任何收斂指引',
 							'`### {{phasePacingHeader}}` 要求收斂時',
 							'根據目前為止的故事發展、揭露的資訊或已改變的利害關係，重新詮釋 `# {{actPlotHeader}}` 中的 `核心衝突`',
-							'而非照搬靜態的章節劇情',
+							'而非僅照搬 `# {{actPlotHeader}}`',
 							'為 {{currentActPhase}} 擬定一個宏觀、階段層面的 `目前目的`',
 							'若故事發展已大幅偏離，則確立新的目的',
 							'若於階段中段更新時原訂目標已達成，則轉向處理本階段其餘未完成的劇情推進',
@@ -442,6 +440,8 @@ for (const locale of LOCALES) {
 			} else {
 				expect(planner).not.toContain('產出你的場景劇情');
 			}
+			const removedPromptFragments = locale === 'en' ? ['Late-phase ending focus', 'Act Plot'] : ['後期結局聚焦', '章節劇情'];
+			for (const fragment of removedPromptFragments) expect(planner, fragment).not.toContain(fragment);
 
 			// No soft modal hedging example in conditional framing
 			expect(planner).not.toContain('may occur');
