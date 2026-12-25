@@ -46,6 +46,8 @@ import {
 	writerProvidedDirectorNotes,
 	writerDirectorNotesReinforcementPhrase,
 	writerClosingSceneRules,
+	writerReadSceneToolInstruction,
+	writerReadDistantSceneToolInstruction,
 	writerSkipPreviousSceneRead,
 	writerPhaseAdvancement,
 	writerActEndPhaseEvent,
@@ -500,6 +502,20 @@ export async function runWriterPhase(
 		.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
 		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries))
 		.replaceAll('{{endingType}}', epilogueEndingType ?? '');
+	const isReadSceneAvailable = !isOpeningScene && (ctx.tools === undefined || 'read-scene' in ctx.tools);
+	const isReadDistantSceneAvailable = ctx.tools !== undefined ? 'read-distant-scene' in ctx.tools : ctx.story.actLine.actNumber > 1;
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'readSceneToolInstruction',
+		writerReadSceneToolInstruction(),
+		isReadSceneAvailable
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'readDistantSceneToolInstruction',
+		writerReadDistantSceneToolInstruction(),
+		isReadDistantSceneAvailable
+	);
 	writerExtractionPrompt = substituteToolsLine(
 		writerExtractionPrompt,
 		'memoryToolsInstruction',

@@ -261,6 +261,8 @@ pipeline:
       providedScenes: '- `# {{scenesHeader}}` — 每個近期場景的 `### {{sceneTitleHeader}}`、`### {{backgroundHeader}}`、`### {{narrativeBodyHeader}}`、`### {{turnOfEventsHeader}}`、`### {{playerResponseHeader}}`；最後一個區塊是場景 {{previousScene}}，其中帶有你要延續的玩家回應'
       providedUpcomingScenePlotGuidance: '- `# {{upcomingScenePlotHeader}}` — 規劃場景 {{currentScene}} 的場景劇情'
       providedUpcomingScenePlotPhaseEvent: '- `# {{upcomingScenePlotHeader}}` — {{currentActPhase}} 階段的階段事件 (標題、前置條件、觸發條件與 `進行中` / `已解決` 狀態標記；未標註者為 `未觸發`) 及未解線索；進行中事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向` 會於上方列出，其餘於需要時透過 `read-phase-event` 取得'
+      readSceneTool: '- 使用 `read-scene` 擷取本章節中未列於 `# {{scenesHeader}}` 的過往場景完整內容'
+      readDistantSceneTool: '- 使用 `read-distant-scene` 擷取先前章節場景的完整敘事內容'
       skipPreviousSceneRead: '請勿對場景 {{previousScene}} 使用 `read-scene`，因為你已擁有其完整敘事正文。'
       providedTurnOfEvents: "\n- 劇情轉折指令"
       turnOfEventsReinforcementPhrase: "\n你也必須考慮可能使故事轉向不同方向的劇情轉折。"

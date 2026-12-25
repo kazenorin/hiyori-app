@@ -144,6 +144,8 @@ Prompts use `{{variable}}` placeholders resolved at runtime by `runners.ts` (via
 | `{{writerOutputTemplate}}`                                 | Writer, Editor                         | `LoadedPrompts.writerOutputTemplate`                                                                                                                                  |
 | `{{memoryToolsInstruction}}`                               | Writer, Reviewer, Plot Planner         | Emitted only when `isMemoryAvailable()` and not Act 1 Scene 1 (shared by all three phases); else deleted                                                              |
 | `{{inventoryToolsInstruction}}`                            | Writer, Reviewer, Plot Planner, GM     | Emitted only when `isInventoryAvailable()`; omitted on Act 1 Scene 1 for Writer, Reviewer, and Plot Planner (GM gates on bound inventory tools instead); else deleted |
+| `{{readSceneToolInstruction}}`                             | Writer                                 | Emitted on continuing scenes (`completedScenes > 0`) when `read-scene` is available (or `ctx.tools` is omitted); else deleted                                         |
+| `{{readDistantSceneToolInstruction}}`                      | Writer                                 | Emitted when `read-distant-scene` is bound (or `actNumber > 1` when `ctx.tools` is omitted); else deleted                                                             |
 | `{{acceptAsIs}}`                                           | Reviewer                               | Localized label                                                                                                                                                       |
 | `{{summary}}`, `{{totalViolations}}`, `{{recommendation}}` | Reviewer                               | Localized labels                                                                                                                                                      |
 | `{{additionalRules}}`                                      | Game Master extraction                 | Always stripped empty by the runner; retained for legacy/custom prompts                                                                                               |
@@ -345,7 +347,7 @@ The phase pane shows a per-character activity log (`processedContent`): each app
 - `generalInstructions` — shared general instructions substituted into the system prompt
 - `mainChatSystemPrompt` — the single shared system prompt (persona + general instructions + tools note)
 - `writerOutputTemplate` — Writer/Editor output template
-- `writerRole` — the shared "Your Role" preamble for all three Writer task prompts; carries the `targetWordCount`/`memoryToolsInstruction`/`inventoryToolsInstruction` scaffolding placeholders
+- `writerRole` — the shared "Your Role" preamble for all three Writer task prompts; carries the `targetWordCount`/`readSceneToolInstruction`/`readDistantSceneToolInstruction`/`memoryToolsInstruction`/`inventoryToolsInstruction` scaffolding placeholders
 - `guidanceWriterExtractionPrompt`, `phaseEventWriterExtractionPrompt`, `epilogueWriterExtractionPrompt` — Writer extraction task, holding only the "Task" section (`guidance`/`phaseEvent` by `plotMode`; the epilogue run selects the epilogue variant); concatenated after `writerRole` before substitution
 - `reviewerExtractionPrompt`, `quickReviewerExtractionPrompt` — Reviewer extraction task (selected by `isQuickReview()` in the runner)
 - `editorExtractionPrompt` — Editor extraction task

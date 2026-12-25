@@ -262,6 +262,8 @@ pipeline:
       providedScenes: "- `# {{scenesHeader}}` — for each recent scene: `### {{sceneTitleHeader}}`, `### {{backgroundHeader}}`, `### {{narrativeBodyHeader}}`, `### {{turnOfEventsHeader}}`, `### {{playerResponseHeader}}`; the last block is Scene {{previousScene}}, carrying the player's response you continue from"
       providedUpcomingScenePlotGuidance: '- `# {{upcomingScenePlotHeader}}` — the Scene Plot planning Scene {{currentScene}}'
       providedUpcomingScenePlotPhaseEvent: '- `# {{upcomingScenePlotHeader}}` — Phase Events (titles, prerequisites, triggers, and `Active` / `Resolved` status markers; unmarked events are `untriggered`) and open threads for the {{currentActPhase}} phase; `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` are recalled above when active or retrieved via `read-phase-event`'
+      readSceneTool: '- Use `read-scene` to retrieve a past scene in this Act not already in `# {{scenesHeader}}`'
+      readDistantSceneTool: '- Use `read-distant-scene` to retrieve the full narrative content of a scene from a past Act'
       skipPreviousSceneRead: 'Do not use `read-scene` on Scene {{previousScene}} — you already have its full narrative body.'
       providedTurnOfEvents: "\n- the Turn Of Events instructions"
       turnOfEventsReinforcementPhrase: "\nYou must also consider the Turn Of Events that may drive the story to a different direction."

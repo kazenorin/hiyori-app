@@ -188,6 +188,8 @@ export const writerProvidedUpcomingScenePlotGuidance = (currentScene: number | s
 	lsWithHeaderPlaceholders('pipeline.extraction.writer.providedUpcomingScenePlotGuidance', { currentScene });
 export const writerProvidedUpcomingScenePlotPhaseEvent = (currentActPhase: string) =>
 	lsWithHeaderPlaceholders('pipeline.extraction.writer.providedUpcomingScenePlotPhaseEvent', { currentActPhase });
+export const writerReadSceneToolInstruction = () => lsWithHeaderPlaceholders('pipeline.extraction.writer.readSceneTool');
+export const writerReadDistantSceneToolInstruction = () => ls('pipeline.extraction.writer.readDistantSceneTool');
 export const writerSkipPreviousSceneRead = (previousScene: number | string) =>
 	ls('pipeline.extraction.writer.skipPreviousSceneRead', { previousScene });
 export const writerProvidedTurnOfEvents = () => ls('pipeline.extraction.writer.providedTurnOfEvents');

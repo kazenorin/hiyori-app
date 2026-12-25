@@ -43,6 +43,8 @@ import {
 	writerProvidedUpcomingScenePlotGuidance,
 	writerProvidedUpcomingScenePlotPhaseEvent,
 	writerPhaseAdvancement,
+	writerReadDistantSceneToolInstruction,
+	writerReadSceneToolInstruction,
 	writerScenePrioritiesHeader,
 	writerSkipPreviousSceneRead,
 	writerTurnOfEventsReinforcementPhrase,
@@ -53,6 +55,7 @@ import {
 	actSummaryHeader,
 	backgroundHeader,
 	characterProfilesHeader,
+	directorNotesHeader,
 	narrativeBodyHeader,
 	playerResponseHeader,
 	sceneTitleHeader,
@@ -444,6 +447,18 @@ describe('writer prompt assembly', () => {
 			}
 		}
 
+		for (const placeholder of [
+			'directorNotesHeader',
+			'worldContentHeader',
+			'actPlotHeader',
+			'actSummaryHeader',
+			'characterProfilesHeader',
+			'scenesHeader',
+			'playerResponseHeader',
+		] as const) {
+			expect(writerPrompts(locale).writerRole, `writerRole ${placeholder}`).toContain(`{{${placeholder}}}`);
+		}
+
 		await withLocale(locale, async () => {
 			const renderedByPlaceholder: Record<string, string> = {
 				worldContentHeader: `# ${worldContentHeader()}`,
@@ -451,6 +466,7 @@ describe('writer prompt assembly', () => {
 				actPlotHeader: `# ${actPlotHeader()}`,
 				actSummaryHeader: `# ${actSummaryHeader()}`,
 				characterProfilesHeader: `## ${characterProfilesHeader()}`,
+				directorNotesHeader: `## ${directorNotesHeader()}`,
 				playerResponseHeader: `### ${playerResponseHeader()}`,
 				upcomingScenePlotHeader: `# ${upcomingScenePlotHeader()}`,
 				phaseEventActiveReferenceHeader: `# ${phaseEventActiveReferenceHeader()}`,
@@ -466,6 +482,7 @@ describe('writer prompt assembly', () => {
 				for (const placeholder of variant.placeholders) {
 					expect(tail, `${variant.key} ${placeholder}`).toContain(renderedByPlaceholder[placeholder]);
 				}
+				expect(tail, `${variant.key} directorNotesHeader`).toContain(renderedByPlaceholder.directorNotesHeader);
 			}
 		});
 	});
@@ -477,6 +494,7 @@ describe('writer prompt assembly', () => {
 				'providedScenes',
 				'providedUpcomingScenePlotGuidance',
 				'providedUpcomingScenePlotPhaseEvent',
+				'readSceneTool',
 				'phaseAdvancement',
 			]) {
 				expect(ls(`pipeline.extraction.writer.${key}`), key).toMatch(/\{\{\w+Header\}\}/);
@@ -497,6 +515,7 @@ describe('writer prompt assembly', () => {
 				],
 				[writerProvidedUpcomingScenePlotGuidance('8'), [`# ${upcomingScenePlotHeader()}`]],
 				[writerProvidedUpcomingScenePlotPhaseEvent(getLocalizedActPhase('rising-action')), [`# ${upcomingScenePlotHeader()}`]],
+				[writerReadSceneToolInstruction(), [`# ${scenesHeader()}`]],
 				[writerPhaseAdvancement(getLocalizedActPhase('rising-action'), false), [`# ${actPlotHeader()}`]],
 			];
 			for (const [text, expectedHeaders] of resolved) {
@@ -560,21 +579,86 @@ describe('writer prompt assembly', () => {
 			const tail = await renderTail({ locale, plotMode });
 			expect(countOccurrences(tail, heading), plotMode).toBe(1);
 			expect(countOccurrences(tail, 'suggest-character-name'), plotMode).toBe(1);
-			expect(countOccurrences(tail, 'introduce-character'), plotMode).toBe(2);
+			expect(countOccurrences(tail, 'introduce-character'), plotMode).toBe(1);
 			expect(tail, plotMode).toContain(placeholderLabel);
 			expect(tail, plotMode).toContain(bannedPlaceholder);
 		}
 	});
 
 	/**
-	 * Every retrieval tool belongs to the role's single tool list; the variants keep only the
-	 * conditional `{{skipPreviousSceneRead}}` caveat, which depends on the prior scene number.
+	 * Every retrieval tool belongs to the role's single tool list, gated by scene/act availability
+	 * and bound tools; the variants keep only the conditional `{{skipPreviousSceneRead}}` caveat.
 	 */
-	it.each(LOCALES)('%s: retrieval-tool guidance has one home in the assembled prompt', (locale) => {
-		expect(writerPrompts(locale).writerRole).toContain('read-distant-scene');
+	it.each(LOCALES)('%s: retrieval-tool guidance has one home and gates scene tools by act and opening scene', async (locale) => {
+		const role = writerPrompts(locale).writerRole;
+		expect(role).toContain('{{readSceneToolInstruction}}');
+		expect(role).toContain('{{readDistantSceneToolInstruction}}');
 		for (const variant of ['guidanceWriterExtractionPrompt', 'phaseEventWriterExtractionPrompt'] as const) {
 			expect(writerPrompts(locale)[variant]).not.toContain('read-distant-scene');
+			expect(writerPrompts(locale)[variant]).not.toContain('{{readSceneToolInstruction}}');
+			expect(writerPrompts(locale)[variant]).not.toContain('{{readDistantSceneToolInstruction}}');
 		}
+
+		await withLocale(locale, async () => {
+			const readSceneLine = writerReadSceneToolInstruction();
+			const readDistantLine = writerReadDistantSceneToolInstruction();
+			const stubTool = {} as ToolSet[string];
+
+			// Act 1 opening scene: no prior scenes in this act and no prior acts.
+			const act1Opening = await renderTail({ locale, plotMode: 'phaseEvent', actNumber: 1, completedScenes: 0, currentScene: '1' });
+			expect(act1Opening).not.toContain(readSceneLine);
+			expect(act1Opening).not.toContain(readDistantLine);
+
+			// Act 1 continuing scene: read-scene applies, read-distant-scene stays omitted.
+			const act1Continuing = await renderTail({ locale, plotMode: 'guidance', actNumber: 1, completedScenes: 7, currentScene: '8' });
+			expect(act1Continuing).toContain(readSceneLine);
+			expect(act1Continuing).not.toContain(readDistantLine);
+
+			// Act 2 opening scene: no prior scenes in this act yet, but prior acts exist.
+			const act2Opening = await renderTail({ locale, plotMode: 'phaseEvent', actNumber: 2, completedScenes: 0, currentScene: '1' });
+			expect(act2Opening).not.toContain(readSceneLine);
+			expect(act2Opening).toContain(readDistantLine);
+
+			// Act 2 continuing scene: both retrieval tools apply.
+			const act2Continuing = await renderTail({ locale, plotMode: 'guidance', actNumber: 2, completedScenes: 3, currentScene: '4' });
+			expect(act2Continuing).toContain(readSceneLine);
+			expect(act2Continuing).toContain(readDistantLine);
+
+			// Explicit ctx.tools gates both lines when bound tools are provided.
+			const noSceneTools = await renderTail({
+				locale,
+				plotMode: 'guidance',
+				actNumber: 2,
+				completedScenes: 3,
+				currentScene: '4',
+				tools: {},
+			});
+			expect(noSceneTools).not.toContain(readSceneLine);
+			expect(noSceneTools).not.toContain(readDistantLine);
+
+			const distantOnly = await renderTail({
+				locale,
+				plotMode: 'guidance',
+				actNumber: 1,
+				completedScenes: 3,
+				currentScene: '4',
+				tools: { 'read-distant-scene': stubTool },
+			});
+			expect(distantOnly).not.toContain(readSceneLine);
+			expect(distantOnly).toContain(readDistantLine);
+		});
+	});
+
+	it.each(LOCALES)('%s: writer-role deduplicates evaluate-risk and CG rules and stays accurate across plot modes', (locale) => {
+		const role = writerPrompts(locale).writerRole;
+		expect(countOccurrences(role, 'evaluate-risk')).toBe(1);
+		expect(role).toContain(locale === 'en' ? '**before writing any scene text**' : '**撰寫任何場景文字之前**');
+		expect(role).not.toContain(locale === 'en' ? 'pacing decisions' : '節奏決定');
+
+		const writingRulesHeading = locale === 'en' ? '## Writing Rules' : '## 寫作規則';
+		const writingRulesSection = role.slice(role.indexOf(writingRulesHeading));
+		expect(writingRulesSection).not.toContain('CG');
+		expect(writingRulesSection).not.toContain('evaluate-risk');
 	});
 
 	/**
