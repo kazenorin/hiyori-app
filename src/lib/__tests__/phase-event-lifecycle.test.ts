@@ -334,39 +334,6 @@ describe('phase-event status SQLite lifecycle', () => {
 		expect(scene5Tip).toEqual(scene5);
 	});
 
-	it('migrates v18 schema to v19 and preserves legacy rows with null alignment fields', async () => {
-		await testDb.execute('DELETE FROM schema_version WHERE version = 19');
-		await testDb.execute('ALTER TABLE phase_event_statuses DROP COLUMN alignment_points');
-		await testDb.execute('ALTER TABLE phase_event_statuses DROP COLUMN ending_alignment');
-		await testDb.execute('ALTER TABLE phase_event_statuses DROP COLUMN act_phase');
-		await testDb.execute(
-			`INSERT INTO phase_event_statuses (id, act_line_id, message_id, message_sequence, event_title, from_status, to_status, scene_number, created_at)
-			 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-			['legacy-row', lineId, 'm1', 1, 'The Vault', 'untriggered', 'active', 1, 1000]
-		);
-
-		await runMigrations();
-
-		const versions = await testDb.select<{ version: number }[]>('SELECT version FROM schema_version ORDER BY version DESC LIMIT 1');
-		expect(versions[0].version).toBe(19);
-		expect(await phaseEventStatuses.getPhaseEventStatusRowsForActLines([lineId])).toEqual([
-			{
-				id: 'legacy-row',
-				actLineId: lineId,
-				messageId: 'm1',
-				messageSequence: 1,
-				eventTitle: 'The Vault',
-				fromStatus: 'untriggered',
-				toStatus: 'active',
-				sceneNumber: 1,
-				createdAt: 1000,
-				actPhase: null,
-				endingAlignment: null,
-				alignmentPoints: null,
-			},
-		]);
-	});
-
 	it('accumulates alignment points across phases, supports sequence bounds, and filters malformed rows', async () => {
 		await seedScene(lineId, 'm1', 1, 1);
 		await phaseEventStatuses.recordPhaseEventStatuses(lineId, { messageId: 'm1', messageSequence: 1 }, [

@@ -18,13 +18,12 @@ import type { ActPhase, EndingType } from '#lib/ai/narrative-types.ts';
  *   7 — added optional `processedContent` to `messagePhases` entries (the compressor run log;
  *        `content` holds the raw phase output). Older archives without it still load; legacy
  *        compressor rows keep their run log in `content`.
- *   8 — added optional `phaseEventStatuses` field (optional; Phase Event lifecycle status rows
- *        mirroring the `phase_event_statuses` table). Older archives without it still load, but
- *        carry no Phase Event status rows.
- *   9 — added optional `actPhase`, `endingAlignment`, and `alignmentPoints` to `phaseEventStatuses`
- *        entries. Older archives omit them and import as `null`.
+ *   8 — added optional `phaseEventStatuses` field (Phase Event lifecycle status rows mirroring
+ *        the `phase_event_statuses` table, each with optional `actPhase`, `endingAlignment`, and
+ *        `alignmentPoints`). Older archives without it still load, but carry no Phase Event status
+ *        rows; entries omitting the alignment fields import as `null`.
  */
-export const CURRENT_ARCHIVE_VERSION = 9;
+export const CURRENT_ARCHIVE_VERSION = 8;
 
 export interface ArchivePhaseEventStatusEntry {
 	id: string;
@@ -36,11 +35,11 @@ export interface ArchivePhaseEventStatusEntry {
 	toStatus: PhaseEventStatus;
 	sceneNumber: number;
 	createdAt: number;
-	/** Archive v9+. Absent in v1–v8 archives, which import as `null`. */
+	/** Optional; omitted entries import as `null`. */
 	actPhase?: ActPhase | null;
-	/** Archive v9+. Absent in v1–v8 archives, which import as `null`. */
+	/** Optional; omitted entries import as `null`. */
 	endingAlignment?: EndingType | null;
-	/** Archive v9+. Absent in v1–v8 archives, which import as `null`. */
+	/** Optional; omitted entries import as `null`. */
 	alignmentPoints?: number | null;
 }
 

@@ -335,7 +335,7 @@ describe('story load round-trips messagePhases', () => {
 		expect(await getPhaseEventStatusRowsForActLines(['line-1'])).toHaveLength(0);
 	});
 
-	it('v9 overwrite round-trip preserves actPhase, endingAlignment, and alignmentPoints', async () => {
+	it('overwrite round-trip preserves actPhase, endingAlignment, and alignmentPoints', async () => {
 		const alignedRow: PhaseEventStatusRecord = {
 			...PHASE_EVENT_STATUS_ROW,
 			id: 'pes-aligned',
@@ -350,7 +350,7 @@ describe('story load round-trips messagePhases', () => {
 		};
 		await insertPhaseEventStatusRows([PHASE_EVENT_STATUS_ROW, alignedRow]);
 		const data = await buildStoryExportData('story-1');
-		expect(data.version).toBe(9);
+		expect(data.version).toBe(8);
 		expect(data.phaseEventStatuses).toContainEqual(alignedRow);
 
 		const result = await loadStoryOverwrite(data, ['line-1'], makeZip(data));
@@ -365,12 +365,11 @@ describe('story load round-trips messagePhases', () => {
 		});
 	});
 
-	it('legacy v8 archive rows without alignment fields import as null', async () => {
+	it('archive rows without alignment fields import as null', async () => {
 		const data = await buildStoryExportData('story-1');
-		data.version = 8;
 		data.phaseEventStatuses = [
 			{
-				id: 'pes-v8',
+				id: 'pes-legacy',
 				actLineId: 'line-1',
 				messageId: 'm1',
 				messageSequence: 1,
@@ -388,7 +387,7 @@ describe('story load round-trips messagePhases', () => {
 		expect(result.success).toBe(true);
 		expect(await getPhaseEventStatusRowsForActLines(['line-1'])).toEqual([
 			{
-				id: 'pes-v8',
+				id: 'pes-legacy',
 				actLineId: 'line-1',
 				messageId: 'm1',
 				messageSequence: 1,

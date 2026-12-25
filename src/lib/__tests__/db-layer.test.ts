@@ -54,8 +54,23 @@ describe('migrations', () => {
 			name: string;
 		}>;
 		expect(indexes.map((index) => index.name)).toContain('idx_phase_event_statuses_line_seq');
+		const columns = testDb._db.prepare('PRAGMA table_info(phase_event_statuses)').all() as Array<{ name: string }>;
+		expect(columns.map((column) => column.name)).toEqual([
+			'id',
+			'act_line_id',
+			'message_id',
+			'message_sequence',
+			'event_title',
+			'from_status',
+			'to_status',
+			'scene_number',
+			'created_at',
+			'act_phase',
+			'ending_alignment',
+			'alignment_points',
+		]);
 		const versions = testDb._db.prepare('SELECT MAX(version) as version FROM schema_version').get() as { version: number };
-		expect(versions.version).toBe(19);
+		expect(versions.version).toBe(18);
 	});
 
 	it('is idempotent - running twice does not error', async () => {

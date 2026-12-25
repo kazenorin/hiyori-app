@@ -487,7 +487,7 @@ describe('validateStoryData', () => {
 			}
 		});
 
-		it('accepts v8 entries without alignment fields and v9 entries with valid actPhase/endingAlignment pairs', () => {
+		it('accepts entries without alignment fields and entries with valid actPhase/endingAlignment pairs', () => {
 			const data = makeValidData();
 			data.version = 8;
 			data.phaseEventStatuses = [status];

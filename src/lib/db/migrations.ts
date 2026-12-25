@@ -188,14 +188,12 @@ const migrationStatements: string[][] = [
 			from_status TEXT NOT NULL,
 			to_status TEXT NOT NULL,
 			scene_number INTEGER NOT NULL,
-			created_at INTEGER NOT NULL
+			created_at INTEGER NOT NULL,
+			act_phase TEXT,
+			ending_alignment TEXT,
+			alignment_points INTEGER
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_phase_event_statuses_line_seq ON phase_event_statuses(act_line_id, message_sequence)`,
-	],
-	[
-		`ALTER TABLE phase_event_statuses ADD COLUMN act_phase TEXT`,
-		`ALTER TABLE phase_event_statuses ADD COLUMN ending_alignment TEXT`,
-		`ALTER TABLE phase_event_statuses ADD COLUMN alignment_points INTEGER`,
 	],
 ];
 
