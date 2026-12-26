@@ -113,7 +113,7 @@ Detailed guides live in the **[wiki](https://github.com/kazenorin/hiyori-app/wik
 ### Prerequisites
 
 - [Node.js](https://nodejs.org/) v24+
-- [Rust](https://www.rust-lang.org/tools/install) 1.77.2+
+- [Rust](https://www.rust-lang.org/tools/install) 1.97.0+
 
 Platform-specific setup — Linux system dependencies, the Windows `winget` walkthrough, and build troubleshooting — is covered in [Development Setup](https://github.com/kazenorin/hiyori-app/wiki/Development-Setup).
 
