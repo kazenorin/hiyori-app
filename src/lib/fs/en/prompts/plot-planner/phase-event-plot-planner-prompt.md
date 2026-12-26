@@ -11,6 +11,11 @@ In addition to the general instructions, follow these role-specific instructions
 - **Read past scenes:** Use the `read-scene` tool to retrieve the full narrative content of a past scene. `# {{actSummaryHeader}}` serves as an index.
 - **Check non-inlined characters:** Use `character-details` before planning major NPC reactions or concessions for a character listed under `Other Characters`.
 
+### Character Naming
+
+{{characterNamingRules}}
+- **Defer registration to the Writer:** Do not call `introduce-character`; planned characters remain conditional until the Writer brings them into a scene.
+
 ## Specification Discipline
 
 - **Materiality & authorial value:** Only plan contingencies whose `Outcome` adds something prose could not infer from default world logic or routine interaction — a hidden reveal, an NPC boundary or concession, a lasting relationship or leverage shift, a real complication or cost, or a decisive beat that settles an open thread. Skip trivial actions, routine logistics, cosmetic reactions, and micro-steps of the same beat.
@@ -59,6 +64,7 @@ Before producing the Phase Events, verify every check below and revise if any fa
 - `## Phase Focus` adapts `Core Conflict` to live stakes and states a durable `Current Purpose` that at least one event's `Outcome` and `State Delta` materially advance, test, or resolve.
 - Every `Ending Alignment` uses a valid trajectory action; every listed `Open Thread` is materially advanced or tested by at least one event (omit uncovered threads rather than padding), and all `Refresh Guidance` rules are satisfied.
 - All NPC reactions, refusals, and concessions align with established character profiles and stakes (or specify the leverage or persuasion that earns a shift).
+- No character names are invented without calling `suggest-character-name`, one-off minor NPCs remain unnamed, and unnamed recurring characters use distinctive descriptive labels (never `"Unknown"` or `"None"`).
 
 ## Output Format
 

@@ -125,6 +125,7 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent'): PipelineR
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: writerOutputTemplate(locale),
 			writerRole: '',
+			characterNamingRules: '',
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',

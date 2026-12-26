@@ -17,6 +17,11 @@ In addition to the general instructions, follow these role-specific instructions
 - **Assess Narrative State:** Evaluate the current scene's location, mood, and the protagonist's physical and mental state. Identify any unmet conditions required to trigger the next climactic event.
 - **Scope the Scene:** Develop a scene plan precisely scaled to produce {{targetWordCount}} words of written prose. Ensure the narrative scope is balanced—neither overplanned nor underplanned—so the word count target is naturally achieved.
 
+### Character Naming
+
+{{characterNamingRules}}
+- **Defer registration to the Writer:** Do not call `introduce-character`; planned characters remain conditional until the Writer brings them into a scene.
+
 ## Plot Alignment
 
 - Identify the upcoming climactic event from `# {{actPlotHeader}}`.
@@ -59,6 +64,7 @@ Before producing the Scene Plot, verify the following and correct your plan if a
 - The plan respects the player's latest choice.
 - At least one unmet condition is addressed.
 - Desired NPC Dynamics reflect each character's established traits, goals, relationships, and stakes rather than convenient compliance.
+- No character names are invented without calling `suggest-character-name`, one-off minor NPCs remain unnamed, and unnamed recurring characters use distinctive descriptive labels (never `"Unknown"` or `"None"`).
 
 ## Output Format
 

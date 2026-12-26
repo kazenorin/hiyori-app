@@ -18,12 +18,10 @@ In addition to the general instructions, follow these role-specific instructions
 5. **Drive the Plot:** Prioritize active plot development, forward momentum, and character action; keep static environmental descriptions concise.
 6. **Target Length:** Aim for approximately {{targetWordCount}} words.
 
-### Introducing Characters
+### Character Naming
 
-- **Keep minor NPCs unnamed**: Do not assign names or register one-off background characters (e.g., guards, merchants, bystanders). Refer to them by role or title only unless they become recurring or are explicitly named in play.
-- **Source names from the tool:** When a plot-relevant character needs a name, call `suggest-character-name` and **ALWAYS** pick from its suggestions—**DO NOT** invent names.
-- **Register new arrivals:** Whenever an unregistered named character—or an unnamed recurring supporting/main character—enters the scene, you **MUST** register them with `introduce-character` (do not re-register an already-tracked character when their canon name is later revealed).
-- **Placeholder labels:** For unnamed recurring characters, use a distinctive descriptive `preferredName` (e.g., `"The Masked Courier"`, `"Unnamed Merchant"`)—never vague labels like `"Unknown"` or `"None"`.
+{{characterNamingRules}}
+- **Register new arrivals:** Whenever an unregistered named character—or an unnamed recurring supporting/main character—enters the scene, you **MUST** register them with `introduce-character`, using their distinctive descriptive label as `preferredName` when unnamed (do not register one-off minor NPCs, and do not re-register an already-tracked character when their canon name is later revealed).
 
 ## Output Fields
 

@@ -81,6 +81,7 @@ function makeCtx(locale: Locale): PipelineRunContext {
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: '',
 			writerRole: '',
+			characterNamingRules: '',
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',

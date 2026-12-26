@@ -46,6 +46,7 @@ function preparePipelinePrompts(loadedPrompts: LoadedPrompts): PipelinePrompts {
 		mainChatSystemPrompt: loadedPrompts.mainChatSystemPrompt,
 		writerOutputTemplate: loadedPrompts.writerOutputTemplate,
 		writerRole: loadedPrompts.writerRole,
+		characterNamingRules: loadedPrompts.characterNamingRules,
 		guidanceWriterExtractionPrompt: loadedPrompts.guidanceWriterExtractionPrompt,
 		phaseEventWriterExtractionPrompt: loadedPrompts.phaseEventWriterExtractionPrompt,
 		epilogueWriterExtractionPrompt: loadedPrompts.epilogueWriterExtractionPrompt,
