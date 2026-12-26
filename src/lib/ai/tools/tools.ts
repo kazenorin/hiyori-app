@@ -40,7 +40,7 @@ export interface ToolContext {
 /** Maps each pipeline phase to the tool names it is allowed to use. */
 export const PHASE_TOOLS: Record<PhaseName, readonly string[]> = {
 	SUMMARIZER: [],
-	PLOT_PLANNER: ['read-scene', 'read-distant-scene', 'query-memories', 'query-inventory', 'character-details'],
+	PLOT_PLANNER: ['read-scene', 'read-distant-scene', 'query-memories', 'query-inventory', 'character-details', 'suggest-character-name'],
 	WRITER: [
 		'read-scene',
 		'read-distant-scene',

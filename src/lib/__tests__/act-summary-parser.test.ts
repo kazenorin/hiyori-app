@@ -4,6 +4,7 @@ const mockActSummaryHeader = vi.fn(() => 'Act Summary');
 const mockTurnOfEventsHeader = vi.fn(() => 'Turn Of Events');
 const mockSummaryHeader = vi.fn(() => 'Summary');
 const mockLocationLabel = vi.fn(() => 'Location');
+const mockTimeLabel = vi.fn(() => 'Time');
 const mockAliasesLabel = vi.fn(() => 'Aliases');
 const mockSceneWithNumberLabel = vi.fn((n: number | string) => `Scene ${n}`);
 const mockSceneSummariesHeader = vi.fn(() => 'Scene Summaries');
@@ -30,6 +31,7 @@ vi.mock('#lib/definitions/common-headers.ts', () => ({
 vi.mock('#lib/definitions/common-labels.ts', () => ({
 	sceneWithNumberLabel: (n: number | string) => mockSceneWithNumberLabel(n),
 	locationLabel: () => mockLocationLabel(),
+	timeLabel: () => mockTimeLabel(),
 	aliasesLabel: () => mockAliasesLabel(),
 	lastUpdateLabel: () => mockLastUpdateLabel(),
 }));
@@ -185,6 +187,131 @@ Summary: A thing happened.
 		expect(result.scenes[0].summary).toBe('A thing happened.');
 	});
 
+	it('parses Time, Location, and Summary labels in any order with or without bullets', () => {
+		const markdown = `## Scene Summaries
+### Scene 1: Dawn at the Docks
+- Time: Early morning
+- Location: The harbor
+- Summary: The hero inspects the ships.
+
+### Scene 2: The Long Road
+Summary: The hero travels inland.
+Time: Two days later
+Location: The inland road`;
+
+		const result = parseActSummary(markdown);
+		expect(result.scenes[0]).toEqual({
+			sceneNumber: 1,
+			title: 'Dawn at the Docks',
+			time: 'Early morning',
+			location: 'The harbor',
+			summary: 'The hero inspects the ships.',
+		});
+		expect(result.scenes[1]).toEqual({
+			sceneNumber: 2,
+			title: 'The Long Road',
+			time: 'Two days later',
+			location: 'The inland road',
+			summary: 'The hero travels inland.',
+		});
+	});
+
+	it('leaves time undefined on legacy summaries without a Time line', () => {
+		const result = parseActSummary(SAMPLE_ACT_SUMMARY);
+		for (const scene of result.scenes) {
+			expect(scene).not.toHaveProperty('time');
+		}
+	});
+
+	it('never leaks a Time line into summary or location fallback slots', () => {
+		const markdown = `## Scene Summaries
+### Scene 1: Midnight Watch
+Time: Midnight
+An unlabeled summary line.`;
+
+		const result = parseActSummary(markdown);
+		expect(result.scenes[0].time).toBe('Midnight');
+		expect(result.scenes[0].location).toBe('');
+		expect(result.scenes[0].summary).toBe('An unlabeled summary line.');
+	});
+
+	it('ignores empty or whitespace-only Time lines before and after Summary and Location', () => {
+		const markdown = `## Scene Summaries
+### Scene 1: Empty Leading Time
+Time:
+- Time:
+Time:   
+Summary: The hero waits.
+Location: Harbor
+
+### Scene 2: Empty Time Between Summary and Location
+Summary: The hero leaves.
+Time:
+- Time:
+Time:   
+Location: Road
+
+### Scene 3: Empty Trailing Time
+Summary: The hero arrives.
+Location: Gate
+Time:
+- Time:
+Time:   `;
+
+		const result = parseActSummary(markdown);
+		expect(result.scenes).toHaveLength(3);
+		for (const scene of result.scenes) {
+			expect(scene).not.toHaveProperty('time');
+		}
+		expect(result.scenes[0]).toMatchObject({
+			summary: 'The hero waits.',
+			location: 'Harbor',
+		});
+		expect(result.scenes[1]).toMatchObject({
+			summary: 'The hero leaves.',
+			location: 'Road',
+		});
+		expect(result.scenes[2]).toMatchObject({
+			summary: 'The hero arrives.',
+			location: 'Gate',
+		});
+	});
+
+	it('parses full-width Chinese colon labels and ignores empty full-width labels', () => {
+		mockTimeLabel.mockReturnValue('時間');
+		mockLocationLabel.mockReturnValue('地點');
+		mockSummaryHeader.mockReturnValue('摘要');
+		try {
+			const markdown = `## Scene Summaries
+### Scene 1: 清晨
+- 時間：翌日清晨
+- 地點：港口
+- 摘要：主角在渡口等待。
+
+### Scene 2: 空白
+時間：
+- 時間：
+地點：
+摘要：`;
+
+			const result = parseActSummary(markdown);
+			expect(result.scenes[0]).toEqual({
+				sceneNumber: 1,
+				title: '清晨',
+				time: '翌日清晨',
+				location: '港口',
+				summary: '主角在渡口等待。',
+			});
+			expect(result.scenes[1]).not.toHaveProperty('time');
+			expect(result.scenes[1].location).toBe('');
+			expect(result.scenes[1].summary).toBe('');
+		} finally {
+			mockTimeLabel.mockReturnValue('Time');
+			mockLocationLabel.mockReturnValue('Location');
+			mockSummaryHeader.mockReturnValue('Summary');
+		}
+	});
+
 	it('handles character aliases without brackets', () => {
 		const markdown = `## Character Summaries
 ### Bob
@@ -299,6 +426,67 @@ describe('serializeActSummary', () => {
 		expect(reparsed.characters).toHaveLength(original.characters.length);
 		expect(reparsed.characters[0].characterName).toBe(original.characters[0].characterName);
 	});
+
+	it('serializes Time immediately before Location only when present', () => {
+		const data: ActSummary = {
+			completedScenes: 2,
+			scenes: [
+				{ sceneNumber: 1, title: 'With Time', time: 'Dusk', location: 'Harbor', summary: 'S1.' },
+				{ sceneNumber: 2, title: 'Without Time', location: 'Town', summary: 'S2.' },
+			],
+			characters: [],
+			turnOfEvents: null,
+			turnOfEventsSceneNumber: null,
+			turnOfEventsSceneTitle: null,
+			characterProfiles: [],
+			characterProfileLastScene: null,
+		};
+
+		const result = serializeActSummary(data);
+		expect(result).toContain('### Scene 1: With Time\nTime: Dusk\nLocation: Harbor\nSummary: S1.');
+		expect(result).toContain('### Scene 2: Without Time\nLocation: Town\nSummary: S2.');
+		expect(result.match(/Time:/g)).toHaveLength(1);
+	});
+
+	it('omits whitespace-only time', () => {
+		const data: ActSummary = {
+			completedScenes: 1,
+			scenes: [{ sceneNumber: 1, title: 'Blank Time', time: '   ', location: 'Harbor', summary: 'S1.' }],
+			characters: [],
+			turnOfEvents: null,
+			turnOfEventsSceneNumber: null,
+			turnOfEventsSceneTitle: null,
+			characterProfiles: [],
+			characterProfileLastScene: null,
+		};
+
+		const result = serializeActSummary(data);
+		expect(result).not.toContain('Time:');
+		expect(result).toContain('### Scene 1: Blank Time\nLocation: Harbor\nSummary: S1.');
+	});
+
+	it('roundtrips time through parse → serialize → parse and omits it when absent', () => {
+		const markdown = `## Scene Summaries
+### Scene 1: Timed
+Time: Dawn
+Location: Harbor
+Summary: A timed scene.
+
+### Scene 2: Untimed
+Location: Road
+Summary: An untimed legacy scene.
+
+## Character Summaries`;
+
+		const parsed = parseActSummary(markdown);
+		const serialized = serializeActSummary(parsed);
+		const reparsed = parseActSummary(serialized);
+
+		expect(reparsed.scenes[0].time).toBe('Dawn');
+		expect(reparsed.scenes[1]).not.toHaveProperty('time');
+		expect(reparsed.scenes).toEqual(parsed.scenes);
+	});
+
 	it('serializes traits for character profiles when present', () => {
 		const data: ActSummary = {
 			completedScenes: 5,
@@ -723,6 +911,30 @@ Summary: The hero discovers a hidden path.
 		expect(reparsed.scenes).toHaveLength(3);
 		// Character Summaries section is serialized and re-parsed
 		expect(reparsed.characters).toHaveLength(3);
+	});
+
+	it('preserves time on existing and newly appended scenes through parseIncrementalOutput + mergeActSummary', () => {
+		const existing = parseActSummary(`## Scene Summaries
+### Scene 1: Start
+Time: Morning
+Location: Town
+Summary: Begin.
+
+### Scene 2: Middle
+Time: Noon
+Location: Market
+Summary: Midday.`);
+		const incremental = parseIncrementalOutput(`## Scene Summaries
+### Scene 3: End
+Time: Nightfall
+Location: Gate
+Summary: End.`);
+
+		expect(incremental.newScene?.time).toBe('Nightfall');
+		const merged = mergeActSummary(existing, incremental);
+		expect(merged.scenes[0].time).toBe('Morning');
+		expect(merged.scenes[1].time).toBe('Noon');
+		expect(merged.scenes[2].time).toBe('Nightfall');
 	});
 
 	it('preserves existing turnOfEvents during merge', () => {

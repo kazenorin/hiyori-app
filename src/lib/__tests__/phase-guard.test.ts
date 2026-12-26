@@ -108,4 +108,34 @@ describe('guardToolsForBackgroundPhase', () => {
 		const backgroundGuarded = guardToolsForBackgroundPhase(tools, 'SUMMARIZER')!;
 		expect(await backgroundGuarded['read-phase-event'].execute!({}, {} as never)).toBe('tools.guarded.notAllowed');
 	});
+
+	it('allows suggest-character-name for PLOT_PLANNER while blocking introduce-character', async () => {
+		const suggestExec = vi.fn(async () => 'suggested-names');
+		const introduceExec = vi.fn(async () => 'introduced');
+		const tools: ToolSet = {
+			'suggest-character-name': tool({
+				description: 'suggest',
+				inputSchema: z.object({}),
+				execute: suggestExec,
+			}),
+			'introduce-character': tool({
+				description: 'introduce',
+				inputSchema: z.object({}),
+				execute: introduceExec,
+			}),
+		};
+
+		expect(PHASE_TOOLS.PLOT_PLANNER).toContain('suggest-character-name');
+		expect(PHASE_TOOLS.PLOT_PLANNER).not.toContain('introduce-character');
+
+		const guarded = guardToolsForPhase(tools, 'PLOT_PLANNER')!;
+		expect(guarded['suggest-character-name']).toBe(tools['suggest-character-name']);
+		expect(await guarded['suggest-character-name'].execute!({}, {} as never)).toBe('suggested-names');
+		expect(suggestExec).toHaveBeenCalledTimes(1);
+
+		expect(guarded['introduce-character'].description).toBe(tools['introduce-character'].description);
+		expect(guarded['introduce-character'].inputSchema).toBe(tools['introduce-character'].inputSchema);
+		expect(await guarded['introduce-character'].execute!({}, {} as never)).toBe('tools.guarded.notAllowed');
+		expect(introduceExec).not.toHaveBeenCalled();
+	});
 });

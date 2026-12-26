@@ -12,6 +12,7 @@ vi.mock('#lib/definitions/common-labels.ts', async (importOriginal) => ({
 	...(await importOriginal<object>()),
 	sceneWithNumberLabel: (n: number | string) => `Scene ${n}`,
 	locationLabel: () => 'Location',
+	timeLabel: () => 'Time',
 	aliasesLabel: () => 'Aliases',
 	lastUpdateLabel: () => 'Last update',
 }));

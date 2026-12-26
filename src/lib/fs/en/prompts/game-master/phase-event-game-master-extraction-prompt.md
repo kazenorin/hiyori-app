@@ -39,6 +39,11 @@ Generate the game data for this scene using the chat history and `## {{editorOut
   - Escalating or confrontational option
   - Observational or cautious option
   - Optional contextual wild-card or side-thread option
+- **Time Progression & Transition Choices:**
+  - **When allowed:** Only when no `Active` event demands immediate in-scene action and the current beat in `## {{editorOutputHeader}}` has genuinely settled—for instance, right after an event transitions to `Resolved` in `# {{phaseEventTurnUpdatesHeader}}` when present, at a phase boundary when `# {{phaseEventNewPhasePlanHeader}}` or `# {{phaseEventPhaseTransitionHeader}}` appears above, or during a natural lull when an untriggered event's `Precondition` requires time to pass.
+  - **How to frame it:** Use one slot, typically the cautious or optional 5th side-thread slot, for a concrete player-initiated time-advance or scene-break action—for example, "Rest at the inn until morning" or "Spend the afternoon researching the archives". When `# {{actPlotHeader}}` specifies a `Time Horizon`, scale the jump to match it.
+  - **Live-tension lock:** Never offer a time-skip choice mid-confrontation, during urgent danger, or while an `Active` event is unfolding.
+  - **Slot priority & no spoilers:** If an immediate eligible target event exists, keep its 2 Event Steering slots intact. If no immediate eligible event exists, offer at most one grounded transition choice without spoiling any time-gated event.
 - **Succinct Constraints:** Keep each decision strictly under 15 words. State the action directly without justifications, projected outcomes, or mechanical explanations.
   {{additionalRules}}
 

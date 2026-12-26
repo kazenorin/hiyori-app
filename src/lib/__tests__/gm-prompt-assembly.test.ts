@@ -108,6 +108,7 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent', currentAct
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: '',
 			writerRole: '',
+			characterNamingRules: '',
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',

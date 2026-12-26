@@ -24,6 +24,7 @@ vi.mock('#lib/logging/logger.ts', () => ({
 vi.mock('#lib/definitions/common-labels.ts', () => ({
 	mainLineNameLabel: () => 'Main Line',
 	actWithNumberLabel: (n: number | string) => `Act ${n}`,
+	timeLabel: () => 'Time',
 }));
 
 vi.mock('#lib/localization/index.ts', () => ({

@@ -29,6 +29,7 @@ import { runGameMasterRegeneration } from './game-data-regenerator';
 import { reducePhaseEventTransitions, type ResolvedPhaseEventState } from './phase-event-status';
 import { buildScenesSections } from './pipeline/scenes-builder';
 import { sceneWithNumberLabel } from '#lib/definitions/common-labels.ts';
+import { backgroundHeader, narrativeBodyHeader, sectionFormat } from '#lib/definitions/common-headers.ts';
 import * as runManager from './chat/run-manager';
 import type { InterruptedRunInfo } from './chat/run-manager';
 import type { PipelineRunKind } from '#lib/db/pipeline-runs.ts';
@@ -538,7 +539,13 @@ function buildTranscriptFromMessages(msgs: UIMessage[]): { role: 'user' | 'assis
 	for (const msg of msgs) {
 		if (msg.role === 'assistant') {
 			const body = msg.variables?.narrativeBody?.trim();
-			const content = body && body.length > 0 ? body : msg.content;
+			const background = msg.variables?.background?.trim();
+			const content =
+				body && body.length > 0
+					? background
+						? `${sectionFormat(backgroundHeader())}${background}\n\n${sectionFormat(narrativeBodyHeader())}${body}`
+						: body
+					: msg.content;
 			const prefix = msg.sceneNumber ? sceneWithNumberLabel(msg.sceneNumber) + '\n' : '';
 			transcript.push({ role: 'assistant' as const, content: prefix + content });
 		} else if (msg.role === 'user') {

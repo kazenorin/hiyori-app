@@ -16,7 +16,7 @@ Produce a **complete, running Act Summary** from the provided story material. Wh
 ## Rules
 
 - **Strict Preservation:** Do not rewrite, condense, or remove entries already recorded in the Existing Act Summary. Only append missing scenes and new character developments.
-- **Length Limits:** Keep each scene summary to a maximum of 3 sentences. Keep each character's per-scene entry to a maximum of 2 sentences. Keep location descriptions brief.
+- **Length Limits:** Keep each scene summary to a maximum of 3 sentences. Keep each character's per-scene entry to a maximum of 2 sentences. Keep time and location descriptions brief.
 - **No Plot Invention:** Do not extrapolate or invent events, items, outcomes, or interactions that are not explicitly present in the provided story material.
 
 ## Output Format

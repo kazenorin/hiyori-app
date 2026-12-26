@@ -54,7 +54,7 @@ const PROMPT_FILES = import.meta.glob('../fs/*/prompts/*/*.md', {
 	import: 'default',
 }) as Record<string, string>;
 
-function promptFile(locale: Locale, category: 'writer' | 'game-master' | 'plot-planner', name: string): string {
+function promptFile(locale: Locale, category: 'writer' | 'game-master' | 'plot-planner' | 'character', name: string): string {
 	const key = `../fs/${locale}/prompts/${category}/${name}.md`;
 	const text = PROMPT_FILES[key];
 	if (text === undefined) throw new Error(`bundled prompt not found: ${key}`);
@@ -67,6 +67,7 @@ function phasePrompts(locale: Locale) {
 		mainChatSystemPrompt: '',
 		writerOutputTemplate: promptFile(locale, 'writer', 'writer-output-template'),
 		writerRole: promptFile(locale, 'writer', 'writer-role'),
+		characterNamingRules: promptFile(locale, 'character', 'character-naming-rules'),
 		guidanceWriterExtractionPrompt: promptFile(locale, 'writer', 'guidance-writer-extraction-prompt'),
 		phaseEventWriterExtractionPrompt: promptFile(locale, 'writer', 'phase-event-writer-extraction-prompt'),
 		epilogueWriterExtractionPrompt: promptFile(locale, 'writer', 'epilogue-writer-extraction-prompt'),

@@ -84,6 +84,7 @@ function makeCtx(summarizationPoint: number, opts: MakeCtxOptions = {}): Pipelin
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: '',
 			writerRole: '',
+			characterNamingRules: '',
 			guidanceWriterExtractionPrompt: 'TASK[{{providedSummary}}]\n{{memoryToolsInstruction}}\n{{inventoryToolsInstruction}}\n',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',

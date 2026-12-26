@@ -20,6 +20,7 @@ import {
 import {
 	actSummaryForScenesHeader,
 	actSummaryHeader,
+	backgroundHeader,
 	currentCharacterProfilesHeader,
 	playerResponseHeader,
 	scenesHeader,
@@ -27,7 +28,7 @@ import {
 	summaryHeader,
 } from '#lib/definitions/common-headers.ts';
 import type { CharacterProfileEntity } from '#lib/db/character-profiles.ts';
-import { aliasesLabel, locationLabel, sceneWithNumberLabel } from '#lib/definitions/common-labels.ts';
+import { aliasesLabel, locationLabel, sceneWithNumberLabel, timeLabel } from '#lib/definitions/common-labels.ts';
 import { hasTemplateMetadata, variablesToMarkdown } from '../template-renderer';
 import { type ActSummary, parseActSummary, pruneCharacterScenes, serializeActSummary } from '../act-summary-parser';
 import { canonicalNameLabel, upToLabel } from '#lib/definitions/character-profile-labels.ts';
@@ -108,7 +109,7 @@ export function toUserMessages(contents: string[]): MessageBase[] {
 /**
  * Apply label substitutions to an act-summary template LS-string.
  * Handles: {{actSummaryHeader}} {{sceneSummariesHeader}} {{characterSummariesHeader}}
- *          {{sceneWithNumber}} {{locationLabel}} {{summaryHeader}} {{aliasesLabel}}
+ *          {{sceneWithNumber}} {{timeLabel}} {{locationLabel}} {{summaryHeader}} {{aliasesLabel}}
  *          {{sceneNumber}} {{sceneTitle}}
  *
  * `{{sceneWithNumber}}` is expanded via `sceneWithNumberLabel('{{sceneNumber}}')` so that the
@@ -123,6 +124,7 @@ export function substituteActSummaryTemplate(
 		.replaceAll('{{sceneSummariesHeader}}', sceneSummariesHeader())
 		.replaceAll('{{characterSummariesHeader}}', characterSummariesHeader())
 		.replaceAll('{{sceneWithNumber}}', sceneWithNumberLabel(sceneNumber))
+		.replaceAll('{{timeLabel}}', timeLabel())
 		.replaceAll('{{locationLabel}}', locationLabel())
 		.replaceAll('{{summaryHeader}}', summaryHeader())
 		.replaceAll('{{aliasesLabel}}', aliasesLabel())
@@ -342,6 +344,9 @@ export function buildCompactSummarizerMessages(
 	if (previousNarrativeVariables && previousNarrativeVariables.narrativeBody) {
 		return toUserMessages([
 			...formatActSummaryForSummarizer(completedScenes, effectiveSummary),
+			...(hasContent(previousNarrativeVariables.background)
+				? [sectionFormat(backgroundHeader()) + previousNarrativeVariables.background]
+				: []),
 			...formatPreviousNarrativeBody(previousNarrativeVariables.narrativeBody, completedScenes),
 			...playerResponseSection(player),
 			...formatTurnOfEventsSection(previousNarrativeVariables.turnOfEvents),

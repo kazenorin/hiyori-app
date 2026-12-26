@@ -109,6 +109,7 @@ export const actCardTemplateLoader = createLoader('act/act-card-template.md');
 // === Character cards ===
 
 export const characterCardTemplateLoader = createLoader('character/character-card-template.md');
+export const characterNamingRulesLoader = createLoader('character/character-naming-rules.md');
 export const suggestCharacterNamePromptLoader = createLoader('character/suggest-character-name-prompt.md');
 export const seedProfilesFromCardsPromptLoader = createLoader('character/seed-profiles-from-cards.md');
 

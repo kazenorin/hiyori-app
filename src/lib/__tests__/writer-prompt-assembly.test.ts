@@ -101,6 +101,12 @@ const GENERAL_INSTRUCTIONS_FILES = import.meta.glob('../fs/*/prompts/general-ins
 	import: 'default',
 }) as Record<string, string>;
 
+const CHARACTER_NAMING_RULES_FILES = import.meta.glob('../fs/*/prompts/character/character-naming-rules.md', {
+	eager: true,
+	query: '?raw',
+	import: 'default',
+}) as Record<string, string>;
+
 function promptFile(locale: Locale, name: string): string {
 	const key = `../fs/${locale}/prompts/writer/${name}.md`;
 	const text = WRITER_PROMPT_FILES[key];
@@ -115,10 +121,18 @@ function generalInstructions(locale: Locale): string {
 	return text;
 }
 
+function characterNamingRules(locale: Locale): string {
+	const key = `../fs/${locale}/prompts/character/character-naming-rules.md`;
+	const text = CHARACTER_NAMING_RULES_FILES[key];
+	if (text === undefined) throw new Error(`bundled character naming rules not found: ${key}`);
+	return text;
+}
+
 /** Real bundled prompt text, with no AppData or filesystem dependency. */
 function writerPrompts(locale: Locale) {
 	return {
 		writerRole: promptFile(locale, 'writer-role'),
+		characterNamingRules: characterNamingRules(locale),
 		guidanceWriterExtractionPrompt: promptFile(locale, 'guidance-writer-extraction-prompt'),
 		phaseEventWriterExtractionPrompt: promptFile(locale, 'phase-event-writer-extraction-prompt'),
 		epilogueWriterExtractionPrompt: promptFile(locale, 'epilogue-writer-extraction-prompt'),
@@ -572,9 +586,11 @@ describe('writer prompt assembly', () => {
 	 * message, where recency favours them.
 	 */
 	it.each(LOCALES)('%s: character-introduction rules appear exactly once in the assembled prompt', async (locale) => {
-		const heading = locale === 'en' ? '### Introducing Characters' : '### 角色引入';
+		const heading = locale === 'en' ? '### Character Naming' : '### 角色命名';
 		const placeholderLabel = locale === 'en' ? 'The Masked Courier' : '蒙面信使';
 		const bannedPlaceholder = locale === 'en' ? '"Unknown"' : '「不明」';
+		expect(writerPrompts(locale).writerRole).toContain('{{characterNamingRules}}');
+		expect(characterNamingRules(locale)).not.toMatch(/^#/m);
 		for (const plotMode of ['guidance', 'phaseEvent'] as const) {
 			const tail = await renderTail({ locale, plotMode });
 			expect(countOccurrences(tail, heading), plotMode).toBe(1);
@@ -582,6 +598,7 @@ describe('writer prompt assembly', () => {
 			expect(countOccurrences(tail, 'introduce-character'), plotMode).toBe(1);
 			expect(tail, plotMode).toContain(placeholderLabel);
 			expect(tail, plotMode).toContain(bannedPlaceholder);
+			expect(tail, plotMode).not.toContain('{{characterNamingRules}}');
 		}
 	});
 

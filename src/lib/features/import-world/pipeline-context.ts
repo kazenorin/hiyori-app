@@ -66,6 +66,7 @@ export function buildImportRunContext(
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: '',
 			writerRole: '',
+			characterNamingRules: '',
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',

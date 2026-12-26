@@ -1,4 +1,5 @@
 import {
+	characterNamingRulesLoader,
 	characterProfileCompressorPromptLoader,
 	editorExtractionPromptLoader,
 	epilogueWriterExtractionPromptLoader,
@@ -24,6 +25,7 @@ const promptLoaderDefinitions = {
 	mainChatSystemPrompt: mainChatSystemPromptLoader,
 	writerOutputTemplate: writerOutputTemplateLoader,
 	writerRole: writerRoleLoader,
+	characterNamingRules: characterNamingRulesLoader,
 	guidanceWriterExtractionPrompt: guidanceWriterExtractionPromptLoader,
 	phaseEventWriterExtractionPrompt: phaseEventWriterExtractionPromptLoader,
 	epilogueWriterExtractionPrompt: epilogueWriterExtractionPromptLoader,

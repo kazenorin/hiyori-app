@@ -137,6 +137,11 @@ function substituteToolsLine(source: string, name: string, value: string, availa
 	return source.replace(pattern, (_match: string, indent: string) => indentLines(value.trimEnd(), indent) + '\n');
 }
 
+function substituteCharacterNamingRules(source: string, rules: string): string {
+	const trimmed = rules.trim();
+	return substituteToolsLine(source, 'characterNamingRules', trimmed, trimmed.length > 0).replaceAll('{{characterNamingRules}}', trimmed);
+}
+
 function resolvePromptHeaderPlaceholders(text: string): string {
 	return resolveCommonHeaderPlaceholders(text)
 		.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
@@ -391,6 +396,7 @@ export interface PipelinePrompts {
 	mainChatSystemPrompt: string;
 	writerOutputTemplate: string;
 	writerRole: string;
+	characterNamingRules: string;
 	guidanceWriterExtractionPrompt: string;
 	phaseEventWriterExtractionPrompt: string;
 	epilogueWriterExtractionPrompt: string;
@@ -495,7 +501,10 @@ export async function runWriterPhase(
 		: isPhaseEvent
 			? ctx.prompts.phaseEventWriterExtractionPrompt
 			: ctx.prompts.guidanceWriterExtractionPrompt;
-	const baseExtractionPrompt = `${ctx.prompts.writerRole.trimEnd()}\n\n${writerTaskPrompt.trimStart()}`;
+	const baseExtractionPrompt = substituteCharacterNamingRules(
+		`${ctx.prompts.writerRole.trimEnd()}\n\n${writerTaskPrompt.trimStart()}`,
+		ctx.prompts.characterNamingRules
+	);
 
 	let writerExtractionPrompt = applyWriterSubstitutions(baseExtractionPrompt)
 		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
@@ -770,7 +779,7 @@ function resolvePlotPlannerExtractionPromptForContext(
 			)
 		: ctx.prompts.guidancePlotPlannerExtractionPrompt.replaceAll('{{currentScene}}', ctx.currentScene);
 	let resolved = resolvePromptHeaderPlaceholders(
-		base
+		substituteCharacterNamingRules(base, ctx.prompts.characterNamingRules)
 			.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
 			.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(effective.actPhaseBoundaries))
 			.replaceAll('{{phasePacing}}', formatPhasePacingSection(effective.phasePacing, 'plotPlanner'))

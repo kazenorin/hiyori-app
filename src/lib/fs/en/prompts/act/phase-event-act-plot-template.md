@@ -5,6 +5,7 @@
 - **Target Scenes:** [35-50 scenes recommended]
 - **{{targetWordCountPerSceneLabel}}:** [400-500 words]
 - **Estimated Total Words:** [14,000-25,000 words]
+- **Time Horizon:** [Expected in-world timespan and cadence for this act — e.g., "One tense night, with minutes to hours between beats", "Roughly a week, with overnight breaks and occasional day skips", or "A full season, with days to weeks between key beats"]
 
 ### {{phaseBudgetsHeader}}
 

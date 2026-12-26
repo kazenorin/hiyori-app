@@ -142,6 +142,7 @@ Prompts use `{{variable}}` placeholders resolved at runtime by `runners.ts` (via
 | `{{generalInstructions}}`                                  | Writer, Reviewer, Editor, Plot Planner | `LoadedPrompts.generalInstructions`                                                                                                                                   |
 | `{{targetWordCount}}`                                      | Writer, Editor, Plot Planner           | `settings.targetWordCount ?? 400`                                                                                                                                     |
 | `{{writerOutputTemplate}}`                                 | Writer, Editor                         | `LoadedPrompts.writerOutputTemplate`                                                                                                                                  |
+| `{{characterNamingRules}}`                                 | Writer, Plot Planner                   | `LoadedPrompts.characterNamingRules` (`character/character-naming-rules.md`; substituted before section-header placeholder resolution)                                |
 | `{{memoryToolsInstruction}}`                               | Writer, Reviewer, Plot Planner         | Emitted only when `isMemoryAvailable()` and not Act 1 Scene 1 (shared by all three phases); else deleted                                                              |
 | `{{inventoryToolsInstruction}}`                            | Writer, Reviewer, Plot Planner, GM     | Emitted only when `isInventoryAvailable()`; omitted on Act 1 Scene 1 for Writer, Reviewer, and Plot Planner (GM gates on bound inventory tools instead); else deleted |
 | `{{readSceneToolInstruction}}`                             | Writer                                 | Emitted on continuing scenes (`completedScenes > 0`) when `read-scene` is available (or `ctx.tools` is omitted); else deleted                                         |
@@ -322,7 +323,7 @@ The phase pane shows a per-character activity log (`processedContent`): each app
 | REVIEWER                     | `read-scene`, `read-distant-scene`, `query-memories`, `query-inventory`, `character-details`                                                                                                                                                                   |
 | EDITOR                       | (none)                                                                                                                                                                                                                                                         |
 | GAME_MASTER                  | `read-scene`, `read-distant-scene`, `query-memories`, `query-inventory`, `update-inventory`, `character-details`                                                                                                                                               |
-| PLOT_PLANNER                 | `read-scene`, `read-distant-scene`, `query-memories`, `query-inventory`, `character-details`                                                                                                                                                                   |
+| PLOT_PLANNER                 | `read-scene`, `read-distant-scene`, `query-memories`, `query-inventory`, `character-details`, `suggest-character-name`                                                                                                                                         |
 | TEMPLATE_FITTER              | (none)                                                                                                                                                                                                                                                         |
 | SUMMARIZER                   | (none — strict guard: all tools no-op)                                                                                                                                                                                                                         |
 | CHARACTER_PROFILE_COMPRESSOR | `update-character-profile` (strict background guard: all other tools no-op)                                                                                                                                                                                    |
@@ -342,12 +343,13 @@ The phase pane shows a per-character activity log (`processedContent`): each app
 
 ## Prompt Loading
 
-`loadPrompts(storyId, storyName)` resolves all 17 prompt templates:
+`loadPrompts(storyId, storyName)` resolves all 18 prompt templates:
 
 - `generalInstructions` — shared general instructions substituted into the system prompt
 - `mainChatSystemPrompt` — the single shared system prompt (persona + general instructions + tools note)
 - `writerOutputTemplate` — Writer/Editor output template
-- `writerRole` — the shared "Your Role" preamble for all three Writer task prompts; carries the `targetWordCount`/`readSceneToolInstruction`/`readDistantSceneToolInstruction`/`memoryToolsInstruction`/`inventoryToolsInstruction` scaffolding placeholders
+- `writerRole` — the shared "Your Role" preamble for all three Writer task prompts; carries the `targetWordCount`/`characterNamingRules`/`readSceneToolInstruction`/`readDistantSceneToolInstruction`/`memoryToolsInstruction`/`inventoryToolsInstruction` scaffolding placeholders
+- `characterNamingRules` — shared character-naming rules (`character/character-naming-rules.md`) injected into `writerRole` and the Plot Planner prompts under each consumer's `### Character Naming` heading
 - `guidanceWriterExtractionPrompt`, `phaseEventWriterExtractionPrompt`, `epilogueWriterExtractionPrompt` — Writer extraction task, holding only the "Task" section (`guidance`/`phaseEvent` by `plotMode`; the epilogue run selects the epilogue variant); concatenated after `writerRole` before substitution
 - `reviewerExtractionPrompt`, `quickReviewerExtractionPrompt` — Reviewer extraction task (selected by `isQuickReview()` in the runner)
 - `editorExtractionPrompt` — Editor extraction task
@@ -356,7 +358,7 @@ The phase pane shows a per-character activity log (`processedContent`): each app
 - `summarizerPrompt`, `summarizerIncrementalPrompt` — Summarizer
 - `characterProfileCompressorPrompt` — Character Profile Compressor
 
-Each uses a `PromptLoader` instance that checks for a story-specific override file before falling back to the bundled default. `preparePipelinePrompts()` then narrows these into the `PipelinePrompts` struct used at runtime (the fourteen pipeline prompts above; the Summarizer prompts are consumed separately).
+Each uses a `PromptLoader` instance that checks for a story-specific override file before falling back to the bundled default. `preparePipelinePrompts()` then narrows these into the `PipelinePrompts` struct used at runtime (the fifteen pipeline prompts above; the Summarizer prompts are consumed separately).
 
 ## Adding a New Phase
 

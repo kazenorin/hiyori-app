@@ -34,7 +34,13 @@ vi.mock('#lib/ai/pipeline/phase-executor.ts', async (importOriginal) => {
 import { executeStreamingPhase } from '#lib/ai/pipeline/phase-executor.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { runGamePhases, type PipelineRunContext, type TrackPhase } from '#lib/ai/pipeline/runners.ts';
-import { actPlotHeader, actSummaryHeader, editorOutputHeader, scenesHeader } from '#lib/definitions/common-headers.ts';
+import {
+	actPlotHeader,
+	actSummaryHeader,
+	characterProfilesHeader,
+	editorOutputHeader,
+	scenesHeader,
+} from '#lib/definitions/common-headers.ts';
 import type { ActLineContext, PipelineState } from '#lib/ai/pipeline/types.ts';
 import type { ActPhase } from '#lib/ai/narrative-types.ts';
 import { createNarrativeOverrides } from '#lib/ai/narrative-types.ts';
@@ -56,6 +62,12 @@ const PROMPT_FILES = import.meta.glob('../fs/*/prompts/plot-planner/*.md', {
 	import: 'default',
 }) as Record<string, string>;
 
+const CHARACTER_NAMING_RULES_FILES = import.meta.glob('../fs/*/prompts/character/character-naming-rules.md', {
+	eager: true,
+	query: '?raw',
+	import: 'default',
+}) as Record<string, string>;
+
 const BOUNDARIES: ActPhaseBoundary[] = [
 	{ phase: 'introduction', sceneNumber: 1 },
 	{ phase: 'rising-action', sceneNumber: 6 },
@@ -65,6 +77,13 @@ function promptFile(locale: Locale, name: PlannerPromptName): string {
 	const key = `../fs/${locale}/prompts/plot-planner/${name}.md`;
 	const text = PROMPT_FILES[key];
 	if (text === undefined) throw new Error(`bundled plot planner prompt not found: ${key}`);
+	return text;
+}
+
+function characterNamingRules(locale: Locale): string {
+	const key = `../fs/${locale}/prompts/character/character-naming-rules.md`;
+	const text = CHARACTER_NAMING_RULES_FILES[key];
+	if (text === undefined) throw new Error(`bundled character naming rules not found: ${key}`);
 	return text;
 }
 
@@ -124,6 +143,7 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: '',
 			writerRole: '',
+			characterNamingRules: characterNamingRules(opts.locale),
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
@@ -323,6 +343,11 @@ describe('plot planner prompt assembly', () => {
 			expect(raw, 'actPlotHeader placeholder').toContain('{{actPlotHeader}}');
 			expect(raw, 'editorOutputHeader placeholder').toContain('{{editorOutputHeader}}');
 
+			expect(characterNamingRules(locale)).not.toMatch(/^#/m);
+			for (const name of PROMPT_NAMES) {
+				expect(promptFile(locale, name), name).toContain('{{characterNamingRules}}');
+			}
+
 			await withLocale(locale, async () => {
 				const rendered = await renderPlannerPrompt({ locale, plotMode: 'guidance' });
 				expect(rendered).toContain(`# ${actPlotHeader()}`);
@@ -333,5 +358,50 @@ describe('plot planner prompt assembly', () => {
 				expect(rendered).not.toContain('{{editorOutputHeader}}');
 			});
 		}
+	});
+
+	it.each(LOCALES)('%s: both plot planner prompts align with writer naming rules and defer registration', async (locale) => {
+		const expectedSnippets =
+			locale === 'en'
+				? [
+						'### Character Naming',
+						'**Keep minor NPCs unnamed:**',
+						'**Source names from the tool:**',
+						'`suggest-character-name`',
+						'**ALWAYS**',
+						'**DO NOT** invent names',
+						'**Placeholder labels:**',
+						'"The Masked Courier"',
+						'"Unknown"',
+						'**Defer registration to the Writer:**',
+						'Do not call `introduce-character`',
+						'No character names are invented without calling `suggest-character-name`',
+					]
+				: [
+						'### 角色命名',
+						'**次要 NPC 不具名:**',
+						'**從工具取得名字:**',
+						'`suggest-character-name`',
+						'**必須**',
+						'**絕不能**自行捏造名字',
+						'**佔位標籤:**',
+						'「蒙面信使」',
+						'「不明」',
+						'**將角色註冊留給寫手:**',
+						'切勿呼叫 `introduce-character`',
+						'未經呼叫 `suggest-character-name` 不得自行捏造角色名字',
+					];
+
+		await withLocale(locale, async () => {
+			for (const plotMode of ['phaseEvent', 'guidance'] as const) {
+				const rendered = await renderPlannerPrompt({ locale, plotMode });
+				for (const snippet of expectedSnippets) {
+					expect(rendered, `${plotMode}: ${snippet}`).toContain(snippet);
+				}
+				expect(rendered, `${plotMode}: characterProfilesHeader`).toContain(`## ${characterProfilesHeader()}`);
+				expect(rendered, `${plotMode}: actSummaryHeader`).toContain(`# ${actSummaryHeader()}`);
+				expect(rendered, `${plotMode}: unresolved placeholders`).not.toMatch(/\{\{\w+\}\}/);
+			}
+		});
 	});
 });

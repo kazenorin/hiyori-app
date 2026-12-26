@@ -5,6 +5,7 @@ common:
     sceneWithNumber: 'Scene {{sceneNumber}}'
     scenesRange: 'Scenes {{start}}–{{end}}'
     location: Location
+    time: Time
     name: Name
     aliases: Aliases
     lastUpdate: Last update
@@ -233,13 +234,13 @@ pipeline:
   layoutSlots:
     fullAnalyzeInputs:
       rich: 'Review the provided story material. If an Existing Act Summary is provided, treat it as authoritative over any earlier summary snapshot in the context. If an Upcoming Scene Plot section is present, ignore it — it describes events that have not happened yet.'
-      compact: 'Review the Existing Act Summary, the Previous Narrative Body, and the Player Response.'
+      compact: 'Review the Existing Act Summary, the Previous Narrative Body, the Player Response, and the Background when provided.'
     fullSceneSummaries:
-      rich: 'Copy all existing entries under Scene Summaries verbatim without rewriting or re-deriving them. Then, for each newly played scene not yet recorded, append a new entry using the scene number and title shown in the material, a concise location, and the core events. Where the material ends at a player decision whose outcome is unknown, stop at the decision point without inventing the outcome.'
-      compact: 'Copy all existing entries under Scene Summaries verbatim without rewriting or re-deriving them. Then, for the newly played scene not yet recorded, append a new entry using the scene number and title provided in the final instruction, a concise location, and the core events. Where the material ends at a player decision whose outcome is unknown, stop at the decision point without inventing the outcome.'
+      rich: 'Copy all existing entries under Scene Summaries verbatim without rewriting or re-deriving them. Then, for each newly played scene not yet recorded, append a new entry using the scene number and title shown in the material, a concise location, and the core events. Include a concise time when the scene establishes one, and omit it rather than inventing a timestamp. Where the material ends at a player decision whose outcome is unknown, stop at the decision point without inventing the outcome.'
+      compact: 'Copy all existing entries under Scene Summaries verbatim without rewriting or re-deriving them. Then, for the newly played scene not yet recorded, append a new entry using the scene number and title provided in the final instruction, a concise location, and the core events. Include a concise time when the scene establishes one, and omit it rather than inventing a timestamp. Where the material ends at a player decision whose outcome is unknown, stop at the decision point without inventing the outcome.'
     incrementalAnalyzeInputs:
       rich: 'The Existing Act Summary provided after the shared story context is the authoritative merge base; any earlier Act Summary snapshot appearing in the context is background only. Focus on the last scene block in the Scenes section and the Player Response folded into it — that is the scene you are summarizing.'
-      compact: 'Review the Existing Act Summary for context, then focus on the Previous Narrative Body and the Player Response — that is the scene you are summarizing.'
+      compact: 'Review the Existing Act Summary for context, then focus on the Previous Narrative Body, the Player Response, and the Background when provided — that is the scene you are summarizing.'
     incrementalScope:
       rich: "Summarize only that scene. Because the resolution of the player's choice is not yet known, your summary must end at the decision point without inventing the outcome. Ignore the Upcoming Scene Plot — it describes a scene that has not happened yet."
       compact: "Summarize only that scene. Because the resolution of the player's choice is not yet known, your summary must end at the decision point without inventing the outcome."
@@ -311,6 +312,7 @@ pipeline:
     actSummaryTemplate: |
       ## {{sceneSummariesHeader}}
       ### {{sceneWithNumber}}: {{sceneTitle}}
+      {{timeLabel}}: [brief time of day, day, or elapsed shift if established; omit if unspecified]
       {{locationLabel}}: [location of where the scene took place.]
       {{summaryHeader}}: [summary, max 3 sentences]
 
@@ -327,7 +329,7 @@ pipeline:
     actPlotTailoredExperienceGuidance: >-
       - **Tailored Experience:** A **Player Preferences** section is provided as a structured digest of the player's interview. You must ensure every preference listed there is reflected in the matching template section: themes & tone → Storytelling Style; protagonist archetype → Premise; conflict preferences → Premise/Major Events; incidents & events → Major Events; pacing & scope → Story Structure; ending preferences → Possible Endings; explicit constraints → the applicable sections they target. Do not silently drop a stated preference. If two preferences conflict, prioritize the more recently stated one and flag the conflict in the closest relevant section.
     actPlotTailoredExperiencePhaseEvent: >-
-      - **Tailored Experience:** A **Player Preferences** section is provided as a structured digest of the player's interview. You must ensure every preference listed there is reflected in the matching template section: themes & tone → Storytelling Style; protagonist archetype → Premise; conflict preferences → Premise/Act Phases; incidents & events → Premise (Story Hook), Act Phases, or Possible Endings (weave desired beats and encounters into the relevant phase descriptions, hook, or endings without adding sections outside the template); pacing & scope → Story Structure (including Phase Budgets and single-act or multi-act scope); ending preferences → Possible Endings; explicit constraints → the applicable sections they target. Do not silently drop a stated preference. If two preferences conflict, prioritize the more recently stated one and flag the conflict in the closest relevant section.
+      - **Tailored Experience:** A **Player Preferences** section is provided as a structured digest of the player's interview. You must ensure every preference listed there is reflected in the matching template section: themes & tone → Storytelling Style; protagonist archetype → Premise; conflict preferences → Premise/Act Phases; incidents & events → Premise (Story Hook), Act Phases, or Possible Endings (weave desired beats and encounters into the relevant phase descriptions, hook, or endings without adding sections outside the template); pacing & scope → Story Structure (including Time Horizon, Phase Budgets, and single-act or multi-act scope); ending preferences → Possible Endings; explicit constraints → the applicable sections they target. Do not silently drop a stated preference. If two preferences conflict, prioritize the more recently stated one and flag the conflict in the closest relevant section.
     actPlotDescription: 'This document is a guide for narration. The actual story will emerge through player choices and game master improvisation within this framework.'
     upcomingScenePlotDescription:
       guidance: 'This Scene Plot is a plan drafted by the plot planner for the upcoming scene. Treat it as directional guidance, not established events — the actual story will emerge through player choices within this framework.'

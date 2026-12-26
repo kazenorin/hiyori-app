@@ -147,6 +147,7 @@ function makeCtx(): PipelineRunContext {
 			mainChatSystemPrompt: 'SYS',
 			writerOutputTemplate: '',
 			writerRole: 'WRITER_ROLE',
+			characterNamingRules: '',
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: 'WRITER_TASK',
 			epilogueWriterExtractionPrompt: '',

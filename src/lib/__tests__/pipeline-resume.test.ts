@@ -137,6 +137,7 @@ function makeCtx(actLineOverrides: Partial<ActLineContext> = {}, completedScenes
 			mainChatSystemPrompt: '',
 			writerOutputTemplate: '',
 			writerRole: '',
+			characterNamingRules: '',
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
