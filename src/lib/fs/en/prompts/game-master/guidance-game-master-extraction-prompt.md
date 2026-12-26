@@ -23,6 +23,10 @@ Generate the game data for Scene {{currentScene}} using the chat history and `##
 - **Decision Context:** Provide a brief, 1-2 sentence framing of the exact moment the player must act.
 - **Actionable Choices:** Generate 3-4 specific choices that guide the player toward interesting events without disclosing what will happen. Offer directions and clues rather than outcomes.
 - **Choice Variety:** Ensure the generated choices include at least one escalating/aggressive option and one observational or cautious option.
+- **Time Progression & Transition Choices:**
+  - **When allowed:** Only when the current beat, conversation, or immediate threat in `## {{editorOutputHeader}}` has genuinely settled into a natural lull.
+  - **How to frame it:** Use at most one option slot, such as the cautious or alternative slot, for a concrete player-initiated time-advance or scene-break action—for example, "Return to the inn and rest until dawn" or "Wait at the docks until nightfall". When `# {{actPlotHeader}}` specifies a `Time Horizon`, scale the jump to match it.
+  - **Live-tension lock:** Never offer a time-skip choice while urgent danger, active confrontation, or an unanswered in-room question is live.
 - **Succinct Choices:** Choices must be under 15 words, concise, direct, and strictly action-oriented, with no quotes, bolding, or markdown styling. Do not explain why each choice is generated.
   {{additionalRules}}
 

@@ -9,6 +9,7 @@ export const interviewerLabel = () => ls('common.labels.interviewer');
 export const sceneWithNumberLabel = (sceneNumber: number | string) => ls('common.labels.sceneWithNumber', { sceneNumber });
 export const nameLabel = () => ls('common.labels.name');
 export const locationLabel = () => ls('common.labels.location');
+export const timeLabel = () => ls('common.labels.time');
 export const aliasesLabel = () => ls('common.labels.aliases');
 export const lastUpdateLabel = () => ls('common.labels.lastUpdate');
 export const mainLineNameLabel = () => ls('common.labels.mainLineName');

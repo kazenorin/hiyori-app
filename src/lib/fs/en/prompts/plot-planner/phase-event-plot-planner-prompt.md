@@ -25,7 +25,11 @@ In addition to the general instructions, follow these role-specific instructions
 - **Explicit branching:** Whenever an NPC or system can refuse, deflect, or partially engage, specify explicit conditional branches pairing each condition with its concrete reaction rather than leaving discretion ambiguous.
 - **Character-grounded reactions:** Ground planned NPC reactions, refusals, concessions, and branching conditions in their established `## {{characterProfilesHeader}}` (`Traits`, `Goal`, `Relationships`, `State`) and current stakes—do not script convenient compliance that contradicts who they are unless the event's `Trigger` or `Precondition` supplies credible leverage or persuasion.
 - **Structural shape for structured beats:** For reveal, verdict, or briefing beats, specify an explicit structural shape (such as a fixed beat sequence, bounded point count, or single verdict followed by an immediate reaction) in `Outcome` or `Constraints` so prose cannot substitute rambling taxonomies or repetitive phrasing.
-- **Strict field separation:** Keep inventory, location, or prior-state requirements in `Precondition` (or canon-anchored `Prerequisite` for Chain Events), keep only the immediate observable player catalyst in `Trigger`, and keep all consequences in `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment`. Never leak preconditions or consequences into `Event` or `Trigger`.
+- **Strict field separation:** Keep inventory, location, temporal/lull readiness, or prior-state requirements in `Precondition` (or canon-anchored `Prerequisite` for Chain Events), keep only the immediate observable player catalyst in `Trigger`, and keep all consequences in `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment`. Never leak preconditions or consequences into `Event` or `Trigger`.
+- **Temporal pacing & beat boundaries:** When `# {{actPlotHeader}}` specifies a `Time Horizon`, match event cadence to it rather than assuming every event unfolds in one continuous real-time stretch:
+  - **Keep `Active` events tight:** Hold `Active` events in continuous real time unless their own `Outcome` or `Constraints` explicitly span time.
+  - **Space follow-up beats at natural breaks:** Use settled lulls after `Resolved` events, phase-transition boundaries when `# {{phaseEventPhaseTransitionHeader}}` appears above, and post-climax decompression in `Falling Action` and `Resolution` to place follow-up beats via `Precondition`—such as after resting, at dawn, after travel, or after rumors spread.
+  - **Keep a non-skip route open:** Ensure at least one event remains reachable without forcing an arbitrary time skip over live tension.
 - **Durable state changes:** Every `State Delta` records a durable change to relationships, knowledge, leverage, inventory, world access, or closure — no cosmetic/transient mood shifts.
 - **Ending Alignment actions:** Every `Ending Alignment` names an affected ending from `# {{actPlotHeader}}` and a trajectory action (`advances`, `locks`, `shifts`, `defers`, or `pauses` — `defers`/`pauses` only for substantive off-plan arcs with real stakes, never filler).
 - **Verifiable canon anchors:** Ground every Chain Event `Prerequisite` in verifiable canon from `# {{scenesHeader}}` or `# {{actSummaryHeader}}` (prior scene identifiers, confirmed facts, or held items).
@@ -65,6 +69,7 @@ Before producing the Phase Events, verify every check below and revise if any fa
 - Every `Ending Alignment` uses a valid trajectory action; every listed `Open Thread` is materially advanced or tested by at least one event (omit uncovered threads rather than padding), and all `Refresh Guidance` rules are satisfied.
 - All NPC reactions, refusals, and concessions align with established character profiles and stakes (or specify the leverage or persuasion that earns a shift).
 - No character names are invented without calling `suggest-character-name`, one-off minor NPCs remain unnamed, and unnamed recurring characters use distinctive descriptive labels (never `"Unknown"` or `"None"`).
+- Temporal pacing fits `# {{actPlotHeader}}`'s timescale—allowing natural breaks after settled beats without gating all routes behind forced skips over live tension.
 
 ## Output Format
 
@@ -81,7 +86,7 @@ Produce your Phase Events using the compact template below, following `## Refres
 ## Standalone Events
 
 - **Event:** [Brief single-line descriptive title]
-  - **Precondition:** [Optional; omit if none. Required inventory, location, or prior state. Single sentence.]
+  - **Precondition:** [Optional; omit if none. Required inventory, location, timing/lull, or prior state. Single sentence.]
   - **Trigger:** [Immediate, observable player action, dialogue choice, or discovery. Max 2 sentences.]
   - **Outcome:** [Deterministic world/NPC reaction; paired branches or structural shape when applicable. Max 2 sentences.]
   - **State Delta:** [Durable change this event leaves behind. Single sentence.]

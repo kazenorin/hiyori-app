@@ -1,5 +1,5 @@
 import { actSummaryHeader, turnOfEventsHeader, summaryHeader, sectionFormat } from '#lib/definitions/common-headers.ts';
-import { sceneWithNumberLabel, locationLabel, aliasesLabel, lastUpdateLabel } from '#lib/definitions/common-labels.ts';
+import { sceneWithNumberLabel, locationLabel, timeLabel, aliasesLabel, lastUpdateLabel } from '#lib/definitions/common-labels.ts';
 import {
 	stateLabel,
 	loglineLabel,
@@ -27,6 +27,7 @@ export interface CharacterAliasEntry {
 export interface SceneSummary {
 	sceneNumber: number;
 	title: string;
+	time?: string;
 	location: string;
 	summary: string;
 }
@@ -92,9 +93,15 @@ function buildSceneHeaderRegex(): RegExp {
 }
 
 function extractLabeledValue(text: string, label: string): string | null {
-	const regex = new RegExp(`^${escapeRegex(label)}:\\s*(.+)$`, 'i');
+	const regex = new RegExp(`^${escapeRegex(label)}[:：]\\s*(.*)$`, 'i');
 	const match = text.match(regex);
-	return match ? match[1].trim() : null;
+	if (!match) return null;
+	const value = match[1].trim();
+	return value.length > 0 ? value : null;
+}
+
+function isLabeledLine(text: string, label: string): boolean {
+	return new RegExp(`^${escapeRegex(label)}[:：]`, 'i').test(text);
 }
 
 // === H2 Section Splitter ===
@@ -150,17 +157,26 @@ function parseScenesBody(body: string): SceneSummary[] {
 		const text = stripListMarker(trimmed);
 		if (!text) continue;
 
+		const time = extractLabeledValue(text, timeLabel());
+		if (time !== null) {
+			currentScene.time = time;
+			continue;
+		}
+		if (isLabeledLine(text, timeLabel())) continue;
+
 		const location = extractLabeledValue(text, locationLabel());
 		if (location !== null) {
 			currentScene.location = location;
 			continue;
 		}
+		if (isLabeledLine(text, locationLabel())) continue;
 
 		const summary = extractLabeledValue(text, summaryHeader());
 		if (summary !== null) {
 			currentScene.summary = summary;
 			continue;
 		}
+		if (isLabeledLine(text, summaryHeader())) continue;
 
 		if (!currentScene.summary) {
 			currentScene.summary = text;
@@ -463,6 +479,10 @@ export function serializeActSummary(data: ActSummary): string {
 
 	for (const scene of data.scenes) {
 		lines.push(`### ${sceneWithNumberLabel(scene.sceneNumber)}: ${scene.title}`);
+		const trimmedTime = scene.time?.trim();
+		if (trimmedTime) {
+			lines.push(`${timeLabel()}: ${trimmedTime}`);
+		}
 		if (scene.location) {
 			lines.push(`${locationLabel()}: ${scene.location}`);
 		}

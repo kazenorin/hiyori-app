@@ -10,8 +10,8 @@ vi.mock('#lib/logging/logger.ts', () => ({
 	fileLog: vi.fn(async () => {}),
 }));
 
-import { buildCompactSummarizerMessages } from '#lib/ai/pipeline/message-builder.ts';
-import { loadLocaleStrings } from '#lib/localization/index.ts';
+import { buildCompactSummarizerMessages, substituteActSummaryTemplate } from '#lib/ai/pipeline/message-builder.ts';
+import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import type { NarrativeVariables } from '#lib/ai/narrative-types.ts';
 
 beforeAll(async () => {
@@ -79,5 +79,61 @@ describe('buildCompactSummarizerMessages', () => {
 		const contents = messages.map((m) => m.content);
 		expect(contents).toHaveLength(4);
 		expect(contents.some((c) => c.includes('Turn Of Events'))).toBe(false);
+	});
+
+	it('includes Background section before Narrative Body when background is non-empty', () => {
+		const messages = buildCompactSummarizerMessages(
+			existingSummary,
+			{ ...variables, background: 'Dusk on the harbor road.' },
+			9,
+			player,
+			undefined,
+			'FINAL-LINE'
+		);
+		const contents = messages.map((m) => m.content);
+		expect(contents).toHaveLength(6);
+		expect(contents[1]).toContain('Background');
+		expect(contents[1]).toContain('Dusk on the harbor road.');
+		expect(contents[2]).toContain('Narrative Body for Scene 9');
+	});
+
+	it('omits Background section when background is whitespace-only', () => {
+		const messages = buildCompactSummarizerMessages(
+			existingSummary,
+			{ ...variables, background: '   \n  ' },
+			9,
+			player,
+			undefined,
+			'FINAL-LINE'
+		);
+		const contents = messages.map((m) => m.content);
+		expect(contents).toHaveLength(5);
+		expect(contents.some((c) => c.includes('Background'))).toBe(false);
+		expect(contents[1]).toContain('Narrative Body for Scene 9');
+	});
+});
+
+describe('substituteActSummaryTemplate', () => {
+	it('resolves {{timeLabel}} in en with zero unresolved tokens', () => {
+		const resolved = substituteActSummaryTemplate(ls('pipeline.extraction.actSummaryTemplate'), {
+			sceneNumber: '1',
+			sceneTitle: 'Opening',
+		});
+		expect(resolved).toContain('Time:');
+		expect(resolved).not.toMatch(/\{\{[^}]+\}\}/);
+	});
+
+	it('resolves {{timeLabel}} in zh-Hant-HK with zero unresolved tokens', async () => {
+		await loadLocaleStrings('zh-Hant-HK');
+		try {
+			const resolved = substituteActSummaryTemplate(ls('pipeline.extraction.actSummaryTemplate'), {
+				sceneNumber: '1',
+				sceneTitle: 'Opening',
+			});
+			expect(resolved).toContain('時間:');
+			expect(resolved).not.toMatch(/\{\{[^}]+\}\}/);
+		} finally {
+			await loadLocaleStrings('en');
+		}
 	});
 });

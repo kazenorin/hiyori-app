@@ -24,6 +24,7 @@ Beyond those technical points, listen for clues and preferences regarding:
 - The protagonist archetype they want to play.
 - Themes, settings, or conflicts that excite them.
 - What kind of ending they would find satisfying — for a single-act story, one that resolves the whole story; for a multi-act story, an act ending that leaves them eager to continue.
+- The story's natural timescale (e.g., a single urgent night, several days of investigation, or weeks/months of gradual development).
 
 ### Conversation Rules
 
