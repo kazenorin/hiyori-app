@@ -353,6 +353,7 @@
 		"emptyChat": "你的故事即將展開。按下「開始遊戲」即可展開敘事。",
 		"startGame": "開始遊戲",
 		"discussPlot": "討論劇情",
+		"discussPlotBackupHint": "此章節已有劇情檔。開始訪談前會先備份目前的劇情檔。",
 		"generating": "生成中…",
 		"worldBuilderPrompt": "回答問題來構建你的故事世界觀。準備好時，請說「開始吧」、「Go!」等。",
 		"beginAdventure": "開始你的冒險",

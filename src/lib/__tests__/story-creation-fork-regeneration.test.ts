@@ -67,7 +67,11 @@ vi.mock('#lib/ai/world-generator/index.ts', () => ({
 	updateWorldCard: vi.fn(async () => 'UPDATED WORLD'),
 	ensureWorldFile: vi.fn(async () => 'WORLD'),
 }));
-vi.mock('#lib/ai/act-plot/index.ts', () => ({ ensureActPlot: vi.fn(async () => 'ACT PLOT') }));
+vi.mock('#lib/ai/act-plot/index.ts', () => ({
+	ensureActPlot: vi.fn(async () => 'ACT PLOT'),
+	backupActPlot: vi.fn(async () => null),
+	restoreActPlotBackup: vi.fn(async () => {}),
+}));
 vi.mock('#lib/db/act-lines.ts', () => ({
 	getActLine: vi.fn(async () => state.actLine),
 	getPrecedingActSummary: vi.fn(async () => ''),

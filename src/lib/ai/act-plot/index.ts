@@ -11,8 +11,24 @@ import { runRequirementsOperation } from '#lib/features/world-builder/requiremen
 
 export type { ActPlotPhase };
 
+export interface ActPlotBackupResult {
+	plotPath: string;
+	backupPath: string;
+}
+
 const ACT_PLOT_FILENAME = 'act-plot.md';
 const LOG_TAG = 'act-plot';
+
+async function resolveActPlotLocation(
+	story: { id: string; name: string },
+	actLine: { actId: string; isMainLine: boolean; id: string },
+	actNumber?: number
+): Promise<{ lineDir: string; plotPath: string }> {
+	const resolvedActNumber = actNumber ?? (await getActNumber(actLine.actId));
+	const storyFolder = await resolveStoryFolder(story.id, story.name);
+	const lineDir = await getLineDir(storyFolder, resolvedActNumber, actLine.isMainLine, actLine.id);
+	return { lineDir, plotPath: `${lineDir}/${ACT_PLOT_FILENAME}` };
+}
 
 /**
  * Ensure the act plot file exists (generating it if needed) and load its content.
@@ -24,9 +40,7 @@ export async function ensureActPlot(params: EnsureActPlotParams): Promise<string
 	const worldContent = params.worldContent ?? (await ensureWorldFile(story.id, story.name, params.abortSignal));
 
 	// Load act plot file
-	const storyFolder = await resolveStoryFolder(story.id, story.name);
-	const lineDir = await getLineDir(storyFolder, actNumber, actLine.isMainLine, actLine.id);
-	const plotPath = `${lineDir}/${ACT_PLOT_FILENAME}`;
+	const { lineDir, plotPath } = await resolveActPlotLocation(story, actLine, actNumber);
 	const plotExists = await fs.exists(plotPath);
 	if (plotExists) {
 		return await fs.readTextFile(plotPath);
@@ -82,9 +96,52 @@ export async function actPlotExists(
 	actLine: { actId: string; isMainLine: boolean; id: string },
 	actNumber?: number
 ): Promise<boolean> {
-	const resolvedActNumber = actNumber ?? (await getActNumber(actLine.actId));
-	const storyFolder = await resolveStoryFolder(story.id, story.name);
-	const lineDir = await getLineDir(storyFolder, resolvedActNumber, actLine.isMainLine, actLine.id);
-	const plotPath = `${lineDir}/${ACT_PLOT_FILENAME}`;
+	const { plotPath } = await resolveActPlotLocation(story, actLine, actNumber);
 	return await fs.exists(plotPath);
+}
+
+/**
+ * Back up an existing act plot by renaming it to a timestamped sibling file.
+ * Returns `null` when there is no act plot to back up.
+ */
+export async function backupActPlot(
+	story: { id: string; name: string },
+	actLine: { actId: string; isMainLine: boolean; id: string },
+	actNumber?: number
+): Promise<ActPlotBackupResult | null> {
+	const { lineDir, plotPath } = await resolveActPlotLocation(story, actLine, actNumber);
+	if (!(await fs.exists(plotPath))) {
+		return null;
+	}
+
+	const timestamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+	let backupPath = `${lineDir}/act-plot-${timestamp}.md`;
+	let suffix = 2;
+	while (await fs.exists(backupPath)) {
+		backupPath = `${lineDir}/act-plot-${timestamp}-${suffix}.md`;
+		suffix++;
+	}
+
+	try {
+		await fs.rename(plotPath, backupPath);
+		await log.info(LOG_TAG, `Backed up ${ACT_PLOT_FILENAME} to ${backupPath}`);
+		return { plotPath, backupPath };
+	} catch (err) {
+		await log.error(LOG_TAG, `Failed to back up ${ACT_PLOT_FILENAME} to ${backupPath}`, err);
+		throw err;
+	}
+}
+
+/**
+ * Restore an act plot backup created by `backupActPlot`. Never overwrites an
+ * existing act plot and swallows restore errors after logging them.
+ */
+export async function restoreActPlotBackup(backup: ActPlotBackupResult): Promise<void> {
+	try {
+		if ((await fs.exists(backup.backupPath)) && !(await fs.exists(backup.plotPath))) {
+			await fs.rename(backup.backupPath, backup.plotPath);
+		}
+	} catch (err) {
+		await log.error(LOG_TAG, `Failed to restore ${ACT_PLOT_FILENAME} from ${backup.backupPath}`, err);
+	}
 }

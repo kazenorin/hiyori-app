@@ -27,7 +27,12 @@ import { formatRequirementsBlockFromLines } from '#lib/definitions/requirements.
 import { loadActLineMessages, sendInitialNarration } from '#lib/ai/chat.svelte.ts';
 import { resolveStoryFolder } from '#lib/fs/story-folders.ts';
 import { updateWorldCard, ensureWorldFile } from '#lib/ai/world-generator/index.ts';
-import { ensureActPlot } from '#lib/ai/act-plot/index.ts';
+import {
+	ensureActPlot,
+	backupActPlot,
+	restoreActPlotBackup,
+	type ActPlotBackupResult,
+} from '#lib/ai/act-plot/index.ts';
 import { getActLine, getPrecedingActSummary, getPremisesMessages, getMessagesForLine, getEndingType } from '#lib/db/act-lines.ts';
 import { getAct, getActByActLineId } from '#lib/db/acts.ts';
 import { ensureActCard } from '#lib/features/act-card-generator/index.ts';
@@ -406,39 +411,54 @@ export async function handleStartGameFromEmptyChat(actLineId: string): Promise<v
 }
 
 /**
- * "Discuss about the plot" handler invoked from the empty-chat state. Enters the
- * act-plot interview mode with `resumeFromPremises: true` — any previously persisted
- * `act_line_premises` transcript is loaded as the visible history (no fresh opening);
- * if no premises exist, a fresh opening is streamed.
+ * "Discuss about the plot" handler invoked from the empty-chat state.
+ * If `act-plot.md` already exists for the act line, backs it up to a timestamped
+ * filename first (and restores the backup if entering the interview fails).
+ * Enters the act-plot interview mode with `resumeFromPremises: true` — any
+ * previously persisted `act_line_premises` transcript is loaded as the visible
+ * history (no fresh opening); if no premises exist, a fresh opening is streamed.
  * For Act 2+ act lines, faithfully reconstructs `NewActInterviewContext` (ending type
  * + preceding act summary) from persisted state. Fail-loud if reconstruction fails
  * (cannot safely proceed without prior-act context).
  */
 export async function handleDiscussPlotFromEmptyChat(actLineId: string): Promise<void> {
+	if (isCreatingStory) return;
 	const refs = getActLineAndStory();
 	if (!refs) return;
-	const actNumber = getActiveAct()?.actNumber ?? 1;
-	let newActContext: NewActInterviewContext | undefined;
-	if (actNumber > 1) {
-		const reconstructed = await reconstructNewActContext(actLineId);
-		if (!reconstructed) {
+
+	isCreatingStory = true;
+	createStoryError = null;
+	let backup: ActPlotBackupResult | null = null;
+	let enteringInterview = false;
+
+	try {
+		const actNumber = getActiveAct()?.actNumber ?? 1;
+		const actLine = await getActLine(actLineId);
+		if (!actLine) {
+			createStoryError = t('errors.storyCreationFailed');
+			return;
+		}
+
+		const newActContext = actNumber > 1 ? await reconstructNewActContext(actLineId) : undefined;
+		if (actNumber > 1 && !newActContext) {
 			createStoryError = t('errors.failedToResumeNextActInterview');
 			return;
 		}
-		newActContext = reconstructed;
-	}
-	isCreatingStory = true;
-	createStoryError = null;
-	try {
+
 		const worldContent = await ensureWorldFile(refs.story.id, refs.story.name);
+		backup = await backupActPlot(refs.story, actLine, actNumber);
+
+		enteringInterview = true;
 		await enterActPlotInterviewMode({
 			actLineId,
 			worldContent,
 			story: refs.story,
-			newActContext,
+			newActContext: newActContext ?? undefined,
 			resumeFromPremises: true,
 		});
 	} catch (err) {
+		if (backup) await restoreActPlotBackup(backup);
+		if (enteringInterview) exitWorldBuilderMode();
 		createStoryError = err instanceof Error ? err.message : t('errors.failedToStartInterview');
 	} finally {
 		isCreatingStory = false;

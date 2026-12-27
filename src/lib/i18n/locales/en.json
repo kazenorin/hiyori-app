@@ -353,6 +353,7 @@
 		"emptyChat": "Your story is ready to unfold. Start the game to begin the narration.",
 		"startGame": "Start Game",
 		"discussPlot": "Discuss about the plot",
+		"discussPlotBackupHint": "An act plot already exists. Starting an interview will back up the current file before creating a new one.",
 		"generating": "Generating…",
 		"worldBuilderPrompt": "Answer questions to build your story's world. Say \"let's start\" when ready.",
 		"beginAdventure": "Begin Your Adventure",

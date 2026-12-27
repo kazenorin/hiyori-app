@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		continueInterruptedRun,
 		deleteLastExchange,
@@ -49,6 +50,7 @@
 	import {
 		getIsCreatingStory,
 		getCreateStoryError,
+		setError as setCreateStoryError,
 		cancelCreateStoryOptions,
 		handleCreateStoryImmediate,
 		handleCreateActPlotInterview,
@@ -134,7 +136,7 @@
 	);
 	let characterNames = $derived(getCharacterNames());
 	let storyMessageTemplate = $state<string>('');
-	let showDiscussButton = $state(false);
+	let hasActPlot = $state(false);
 	let selectionMenu = $state<{ x: number; y: number; messageId: string; excerpt: string } | null>(null);
 	let mobileSelection = $state<{ messageId: string; excerpt: string } | null>(null);
 
@@ -236,15 +238,17 @@
 	});
 
 	// Recompute act-plot existence for the active act line whenever the act line
-	// changes or the World Builder mode is entered/exited. Drives the visibility of
-	// the "Discuss about the plot" button on the empty-chat landing screen.
+	// changes or the World Builder mode is entered/exited. Drives the backup hint
+	// shown alongside the "Discuss about the plot" button on the empty-chat screen.
 	$effect(() => {
 		const actLineId = getActiveActLineId();
 		const wbActive = getIsWorldBuilderActive();
+		const creating = getIsCreatingStory();
 		const msgCount = getMessages().length;
 		const story = getActiveStory();
+		if (creating) return;
 		if (!actLineId || wbActive || msgCount > 0 || !story) {
-			showDiscussButton = false;
+			hasActPlot = false;
 			return;
 		}
 		let stale = false;
@@ -252,19 +256,32 @@
 			try {
 				const actLine = await getActLine(actLineId);
 				if (!actLine || stale) {
-					if (!stale) showDiscussButton = false;
+					if (!stale) hasActPlot = false;
 					return;
 				}
 				const exists = await actPlotExistsHelper(story, actLine);
-				if (!stale) showDiscussButton = !exists;
+				if (!stale) hasActPlot = exists;
 			} catch {
-				if (!stale) showDiscussButton = false;
+				if (!stale) hasActPlot = false;
 			}
 		})();
 		return () => {
 			stale = true;
 		};
 	});
+
+	// Clear stale story-creation errors when the active act line changes outside World Builder.
+	$effect(() => {
+		void getActiveActLineId();
+		if (!untrack(() => getIsWorldBuilderActive())) {
+			setCreateStoryError(null);
+		}
+	});
+
+	function handleExitWorldBuilder() {
+		setCreateStoryError(null);
+		exitWorldBuilderMode();
+	}
 	let lastWbMessageIdx = $derived(getWorldBuilderMessages().findLastIndex((m: WorldBuilderMessage) => m.role === 'assistant'));
 
 	let updateWorldCardChecked = $state(false);
@@ -617,7 +634,7 @@
 						handleCreateActPlotInterview();
 					}}
 					onStartGame={handleStartGameAfterInterview}
-					onCancel={exitWorldBuilderMode}
+					onCancel={handleExitWorldBuilder}
 					onDismissOptions={cancelCreateStoryOptions}
 					onRetry={getReadyToCreate()
 						? () => handleCreateStoryImmediate()
@@ -630,7 +647,7 @@
 		<!-- Right-side input panel (accordion bar at XS/SM, full-height at lg+) -->
 		<RightPanelShell label={t('chat.worldBuilder')} mobileHidden={false}>
 			{#snippet headerExtra()}
-				<button class="text-xs text-surface-500 hover:text-error-500 transition-colors" type="button" onclick={exitWorldBuilderMode}>
+				<button class="text-xs text-surface-500 hover:text-error-500 transition-colors" type="button" onclick={handleExitWorldBuilder}>
 					{t('chat.exit')}
 				</button>
 			{/snippet}
@@ -703,20 +720,26 @@
 										{t('chat.startGame')}
 									{/if}
 								</button>
-								{#if showDiscussButton}
-									<button
-										class="btn preset-filled-secondary-500"
-										type="button"
-										disabled={getIsCreatingStory()}
-										onclick={() => {
-											const id = getActiveActLineId();
-											if (id) handleDiscussPlotFromEmptyChat(id);
-										}}
-									>
-										{t('chat.discussPlot')}
-									</button>
-								{/if}
+								<button
+									class="btn preset-filled-secondary-500"
+									type="button"
+									disabled={getIsCreatingStory()}
+									onclick={() => {
+										const id = getActiveActLineId();
+										if (id) handleDiscussPlotFromEmptyChat(id);
+									}}
+								>
+									{t('chat.discussPlot')}
+								</button>
 							</div>
+							{#if hasActPlot}
+								<p class="text-xs text-surface-400-500 max-w-lg">{t('chat.discussPlotBackupHint')}</p>
+							{/if}
+							{#if getCreateStoryError()}
+								<div class="w-full max-w-lg rounded-(--radius-container) bg-error-100-900 p-4">
+									<p class="text-sm text-error-700-300">{getCreateStoryError()}</p>
+								</div>
+							{/if}
 						</div>
 					{:else}
 						{#each getMessages() as message, i (message.id)}
