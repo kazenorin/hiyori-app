@@ -356,6 +356,32 @@ describe('game-data regeneration phase pacing', () => {
 		expect(prompt).not.toContain('# Active Phase Events (Planned Reference)');
 	});
 
+	it('injects retired resolved events under ## Resolved Events in the regenerated GM prompt without leaking outcomes', async () => {
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** Secret vault outcome',
+			'  - **Ending Alignment:** Secret ending alignment',
+		].join('\n');
+
+		const states: ResolvedPhaseEventState[] = [
+			{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active', activatedScene: 18, updatedScene: 18 },
+			{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 20, updatedScene: 20 },
+		];
+
+		const prompt = await regenerateGm('phaseEvent', plan, states);
+
+		expect(prompt).toContain('## Resolved Events');
+		expect(prompt).toContain('- **Retired Omen** — Resolved (Scene 20)');
+		expect(prompt).toContain('- **Status:** Active (since Scene 18)');
+		expect(prompt).not.toContain('Secret vault outcome');
+		expect(prompt).not.toContain('Secret ending alignment');
+	});
+
 	it('scopes phase and boundary lookups before the regenerated message sequence', async () => {
 		await regenerateGm('phaseEvent', undefined, undefined, { messageSequence: 14 });
 

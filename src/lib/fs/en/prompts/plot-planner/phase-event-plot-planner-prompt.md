@@ -33,7 +33,7 @@ In addition to the general instructions, follow these role-specific instructions
 - **Durable state changes:** Every `State Delta` records a durable change to relationships, knowledge, leverage, inventory, world access, or closure — no cosmetic/transient mood shifts.
 - **Ending Alignment actions:** Every `Ending Alignment` names an affected ending from `# {{actPlotHeader}}` and a trajectory action (`advances`, `locks`, `shifts`, `defers`, or `pauses` — `defers`/`pauses` only for substantive off-plan arcs with real stakes, never filler).
 - **Verifiable canon anchors:** Ground every Chain Event `Prerequisite` in verifiable canon from `# {{scenesHeader}}` or `# {{actSummaryHeader}}` (prior scene identifiers, confirmed facts, or held items).
-- **Status-tracking ownership:** Event `Status` is strictly system-managed (injected into `# {{upcomingScenePlotHeader}}` and updated via `# {{phaseEventTurnUpdatesHeader}}`); never output a `Status` field on Standalone or Chain Events. Thread `Status` (`planted / developing / ready to resolve`) is planner-authored metadata owned exclusively by `## Open Threads`.
+- **Status-tracking ownership:** Event `Status` and any `## {{phaseEventResolvedHeader}}` subsection are strictly system-managed (injected into `# {{upcomingScenePlotHeader}}` and updated via `# {{phaseEventTurnUpdatesHeader}}`); never output a `Status` field on Standalone or Chain Events or a `## {{phaseEventResolvedHeader}}` section. Thread `Status` (`planted / developing / ready to resolve`) is planner-authored metadata owned exclusively by `## Open Threads`.
 
 # Task
 
@@ -50,7 +50,7 @@ The current story phase of the act is {{currentActPhase}}. Plan the "Phase Event
 - **Preserve and prune active events:** Continue relevant events using `Status` markers in `# {{upcomingScenePlotHeader}}` and any `# {{phaseEventTurnUpdatesHeader}}` above:
   - **`Active`:** Preserve with **exact `Event` titles** so tracking stays linked.
   - **Partially consumed `Active`:** If the premise, trigger, or planned outcome was partially played in `# {{scenesHeader}}` or `## {{editorOutputHeader}}`, rewrite remaining fields (`Trigger`, `Outcome`, `State Delta`, `Constraints`) to cover only the unfulfilled remainder.
-  - **`Resolved`:** Retire or replace (grounding any follow-up Chain Events in `# {{scenesHeader}}` and `## {{editorOutputHeader}}`).
+  - **`Resolved`:** Retire or replace (the system carries retired resolved titles forward automatically under `## {{phaseEventResolvedHeader}}` for this phase). Do not recreate or re-plan already-resolved events (including any listed under `## {{phaseEventResolvedHeader}}`); ground any follow-up Chain Events in `# {{scenesHeader}}` and `## {{editorOutputHeader}}`.
   - **Stale/untriggered:** Drop events superseded by recent scenes or below the materiality bar; never prune the sole route serving `Current Purpose` without replacing it or updating `## Phase Focus`.
 - **Phase transition (fresh slate):** Exception — when `# {{phaseEventPhaseTransitionHeader}}` appears above, do not preserve the retired phase's events; plan a fresh slate for the new phase and carry forward only relevant unresolved `Open Threads` grounded in `# {{scenesHeader}}` and `## {{editorOutputHeader}}`.
 - **Read full definitions from the full plan:** When `# {{phaseEventFullPlanHeader}}` appears after `## {{editorOutputHeader}}`, read preserved events' `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` from it rather than the summarized `# {{upcomingScenePlotHeader}}`.

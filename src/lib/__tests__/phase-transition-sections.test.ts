@@ -7,6 +7,7 @@ import {
 	phaseEventGmNewPhasePlanDescription,
 	phaseEventGmTransitionFallbackDescription,
 	phaseEventPlotPlannerTransitionDescription,
+	phaseEventResolvedDescription,
 	phaseEventTurnUpdatesDescription,
 	upcomingScenePlotPhaseEventSummaryDescription,
 } from '#lib/definitions/pipeline-prompts.ts';
@@ -186,6 +187,7 @@ for (const locale of LOCALES) {
 				'plotPlannerPhaseTransition',
 				'gmPhaseTransitionFallback',
 				'gmNewPhasePlan',
+				'resolvedEvents',
 			]) {
 				expect(ls(`pipeline.phaseEvents.descriptions.${key}`), key).toMatch(/\{\{\w+Header\}\}/);
 			}
@@ -202,6 +204,7 @@ for (const locale of LOCALES) {
 				phaseEventPlotPlannerTransitionDescription(params),
 				phaseEventGmTransitionFallbackDescription(params),
 				phaseEventGmNewPhasePlanDescription(params),
+				phaseEventResolvedDescription(),
 			];
 			for (const description of descriptions) expect(description).not.toMatch(/\{\{\w+\}\}/);
 
@@ -215,6 +218,10 @@ for (const locale of LOCALES) {
 			]) {
 				expect(combined, header).toContain(header);
 			}
+
+			const resolvedDescription = phaseEventResolvedDescription();
+			expect(resolvedDescription).toContain(`# ${scenesHeader()}`);
+			expect(resolvedDescription).toContain(`# ${actSummaryHeader()}`);
 		});
 
 		it('keeps the phase-event summary description section headers as locale placeholders', () => {

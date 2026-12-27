@@ -506,6 +506,7 @@
 			"scenePlotReadOnly": "只有最新場景的劇情可以編輯。",
 			"phaseEventStatusActive": "進行中 · 場景 {{sceneNumber}}",
 			"phaseEventStatusResolved": "已解決 · 場景 {{sceneNumber}}",
+			"resolvedPhaseEventsHeading": "本階段先前已解決的事件",
 			"loadFailed": "載入上下文失敗。",
 			"saveFailed": "儲存上下文失敗。",
 			"loading": "載入中…",

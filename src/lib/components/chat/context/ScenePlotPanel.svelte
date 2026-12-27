@@ -14,6 +14,7 @@
 	import { stripLegacyScenePlotEstimate } from '#lib/ai/scene-plot-legacy-estimate.ts';
 	import { segmentPhaseEventsForDisplay } from '#lib/ai/phase-event-parser.ts';
 	import {
+		getUnmatchedResolvedPhaseEventStates,
 		reconcilePhaseEventStates,
 		reducePhaseEventTransitions,
 		type PhaseEventTransition,
@@ -93,12 +94,19 @@
 			const resolvedOwnerSeq = ownerMessageId === targetMessageId ? clickedSeq : fetchedOwnerSeq;
 			const isRetired = resolvedOwnerSeq !== null && resolvedOwnerSeq < tipTransitionSeq;
 			let transitions: PhaseEventTransition[] = [];
-			if (mode === 'phaseEvent' && resolvedOwnerSeq !== null && !isRetired) {
-				const targetSeq = resolveScenePlotStatusSequence(clickedSeq, resolvedOwnerSeq);
-				if (targetSeq !== null) {
+			if (mode === 'phaseEvent') {
+				if (resolvedOwnerSeq !== null && !isRetired) {
+					const targetSeq = resolveScenePlotStatusSequence(clickedSeq, resolvedOwnerSeq);
+					if (targetSeq !== null) {
+						transitions = await getPhaseEventTransitionsForCurrentPhase(actLineId, {
+							upToSequence: targetSeq,
+							phaseBoundaryAtOrBefore: resolvedOwnerSeq,
+						});
+					}
+				} else if (clickedSeq !== null && clickedSeq >= tipTransitionSeq) {
 					transitions = await getPhaseEventTransitionsForCurrentPhase(actLineId, {
-						upToSequence: targetSeq,
-						phaseBoundaryAtOrBefore: resolvedOwnerSeq,
+						upToSequence: clickedSeq,
+						phaseBoundaryAtOrBefore: clickedSeq,
 					});
 				}
 			}
@@ -134,6 +142,11 @@
 		segmented && hasParsedEvents
 			? reconcilePhaseEventStates(segmented.events, phaseEventStates)
 			: new Map<string, ResolvedPhaseEventState>()
+	);
+	const unmatchedResolvedStates = $derived(
+		plotMode === 'phaseEvent' && !editing
+			? getUnmatchedResolvedPhaseEventStates(segmented?.events ?? [], phaseEventStates)
+			: []
 	);
 	const eventLabel = $derived(hasParsedEvents ? phaseEventEventLabel() : '');
 
@@ -173,94 +186,114 @@
 	<p class="text-sm text-error-500">{t('chat.context.loadFailed')}</p>
 {:else if !loaded}
 	<p class="text-sm text-surface-500">{t('chat.context.loading')}</p>
-{:else if !plot}
+{:else if !plot && unmatchedResolvedStates.length === 0}
 	<p class="text-sm text-surface-500">
 		{plannerEnabled ? t('chat.context.noScenePlot') : t('chat.context.noScenePlotPlannerOff')}
 	</p>
 {:else}
 	<div class="space-y-3">
-		<div class="flex items-center justify-between gap-2">
-			<p class="text-xs text-surface-500">{t('chat.sceneLabel', { sceneNumber: plot.ownerSceneNumber })}</p>
-			{#if plot.editable && !editing}
-				<button class="btn preset-tonal text-xs py-1 px-3 shrink-0" type="button" disabled={getIsBusy() || saving} onclick={startEdit}>
-					{t('chat.edit')}
-				</button>
+		{#if plot}
+			<div class="flex items-center justify-between gap-2">
+				<p class="text-xs text-surface-500">{t('chat.sceneLabel', { sceneNumber: plot.ownerSceneNumber })}</p>
+				{#if plot.editable && !editing}
+					<button class="btn preset-tonal text-xs py-1 px-3 shrink-0" type="button" disabled={getIsBusy() || saving} onclick={startEdit}>
+						{t('chat.edit')}
+					</button>
+				{/if}
+			</div>
+
+			{#if clicked && plot.ownerSceneNumber !== clicked.sceneNumber}
+				<p class="text-sm text-surface-500">
+					{t('chat.context.sceneMismatchNote', {
+						ownerSceneNumber: plot.ownerSceneNumber,
+						clickedSceneNumber: clicked.sceneNumber,
+					})}
+				</p>
 			{/if}
-		</div>
 
-		{#if clicked && plot.ownerSceneNumber !== clicked.sceneNumber}
-			<p class="text-sm text-surface-500">
-				{t('chat.context.sceneMismatchNote', {
-					ownerSceneNumber: plot.ownerSceneNumber,
-					clickedSceneNumber: clicked.sceneNumber,
-				})}
-			</p>
-		{/if}
+			{#if !plot.editable}
+				<p class="text-sm text-warning-600-400">{t('chat.context.scenePlotReadOnly')}</p>
+			{/if}
 
-		{#if !plot.editable}
-			<p class="text-sm text-warning-600-400">{t('chat.context.scenePlotReadOnly')}</p>
-		{/if}
-
-		{#if editing}
-			<textarea class="input w-full resize-y text-sm leading-relaxed min-h-32" rows="8" bind:value={draft} onkeydown={handleKeydown}
-			></textarea>
-			<div class="flex gap-2 mt-3 pt-3 border-t border-surface-200-800">
-				<button class="btn preset-filled-primary-500 text-xs py-1 px-3" type="button" disabled={saving} onclick={save}>
-					{t('chat.save')}
-				</button>
-				<button class="btn preset-tonal text-xs py-1 px-3" type="button" disabled={saving} onclick={() => (editing = false)}>
-					{t('chat.cancel')}
-				</button>
-			</div>
-		{:else if segmented && hasParsedEvents}
-			<div class="leading-relaxed text-surface-800-200 space-y-2">
-				{#each segmented.blocks as block, blockIndex (blockIndex)}
-					{#if block.type === 'markdown'}
-						<MarkdownContent content={block.content} />
-					{:else}
-						<ul class="list-disc pl-5 mb-3 space-y-2">
-							{#each block.items as item, itemIndex (itemIndex)}
-								{#if item.kind === 'event'}
-									{@const status = reconciledStates.get(item.entry.normalizedTitle)}
-									<li class="leading-relaxed">
-										<div class="flex flex-wrap items-center gap-2">
-											<span>
-												<strong class="font-semibold text-primary-900-100">{eventLabel}:</strong>
-												{item.entry.title}
-											</span>
-											{#if status?.status === 'active'}
-												<span class="badge preset-tonal-warning text-xs">
-													{t('chat.context.phaseEventStatusActive', {
-														sceneNumber: status.activatedScene ?? status.updatedScene,
-													})}
+			{#if editing}
+				<textarea class="input w-full resize-y text-sm leading-relaxed min-h-32" rows="8" bind:value={draft} onkeydown={handleKeydown}
+				></textarea>
+				<div class="flex gap-2 mt-3 pt-3 border-t border-surface-200-800">
+					<button class="btn preset-filled-primary-500 text-xs py-1 px-3" type="button" disabled={saving} onclick={save}>
+						{t('chat.save')}
+					</button>
+					<button class="btn preset-tonal text-xs py-1 px-3" type="button" disabled={saving} onclick={() => (editing = false)}>
+						{t('chat.cancel')}
+					</button>
+				</div>
+			{:else if segmented && hasParsedEvents}
+				<div class="leading-relaxed text-surface-800-200 space-y-2">
+					{#each segmented.blocks as block, blockIndex (blockIndex)}
+						{#if block.type === 'markdown'}
+							<MarkdownContent content={block.content} />
+						{:else}
+							<ul class="list-disc pl-5 mb-3 space-y-2">
+								{#each block.items as item, itemIndex (itemIndex)}
+									{#if item.kind === 'event'}
+										{@const status = reconciledStates.get(item.entry.normalizedTitle)}
+										<li class="leading-relaxed">
+											<div class="flex flex-wrap items-center gap-2">
+												<span>
+													<strong class="font-semibold text-primary-900-100">{eventLabel}:</strong>
+													{item.entry.title}
 												</span>
-											{:else if status?.status === 'resolved'}
-												<span class="badge preset-tonal-success text-xs">
-													{t('chat.context.phaseEventStatusResolved', {
-														sceneNumber: status.resolvedScene ?? status.updatedScene,
-													})}
-												</span>
-											{/if}
-										</div>
-										{#if item.rawBodyMarkdown}
-											<div class="mt-1">
-												<MarkdownContent content={item.rawBodyMarkdown} />
+												{#if status?.status === 'active'}
+													<span class="badge preset-tonal-warning text-xs">
+														{t('chat.context.phaseEventStatusActive', {
+															sceneNumber: status.activatedScene ?? status.updatedScene,
+														})}
+													</span>
+												{:else if status?.status === 'resolved'}
+													<span class="badge preset-tonal-success text-xs">
+														{t('chat.context.phaseEventStatusResolved', {
+															sceneNumber: status.resolvedScene ?? status.updatedScene,
+														})}
+													</span>
+												{/if}
 											</div>
-										{/if}
-									</li>
-								{:else}
-									<li class="leading-relaxed">
-										<MarkdownContent content={item.rawMarkdown} />
-									</li>
-								{/if}
-							{/each}
-						</ul>
-					{/if}
-				{/each}
-			</div>
-		{:else}
-			<div class="leading-relaxed text-surface-800-200">
-				<MarkdownContent content={scenePlot} />
+											{#if item.rawBodyMarkdown}
+												<div class="mt-1">
+													<MarkdownContent content={item.rawBodyMarkdown} />
+												</div>
+											{/if}
+										</li>
+									{:else}
+										<li class="leading-relaxed">
+											<MarkdownContent content={item.rawMarkdown} />
+										</li>
+									{/if}
+								{/each}
+							</ul>
+						{/if}
+					{/each}
+				</div>
+			{:else}
+				<div class="leading-relaxed text-surface-800-200">
+					<MarkdownContent content={scenePlot} />
+				</div>
+			{/if}
+		{/if}
+
+		{#if !editing && unmatchedResolvedStates.length > 0}
+			<div class={plot ? 'pt-3 border-t border-surface-200-800 space-y-1.5' : 'space-y-1.5'}>
+				<p class="text-xs font-medium text-surface-600-400">{t('chat.context.resolvedPhaseEventsHeading')}</p>
+				<ul class="space-y-1">
+					{#each unmatchedResolvedStates as resolved (resolved.normalizedTitle)}
+						<li class="flex flex-wrap items-center gap-2 text-sm text-surface-800-200">
+							<span>{resolved.title}</span>
+							<span class="badge preset-tonal-success text-xs">
+								{t('chat.context.phaseEventStatusResolved', {
+									sceneNumber: resolved.resolvedScene ?? resolved.updatedScene,
+								})}
+							</span>
+						</li>
+					{/each}
+				</ul>
 			</div>
 		{/if}
 	</div>

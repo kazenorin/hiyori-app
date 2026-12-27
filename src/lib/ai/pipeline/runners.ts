@@ -56,6 +56,7 @@ import {
 	phaseEventFullPlanHeader,
 	phaseEventNewPhasePlanHeader,
 	phaseEventPhaseTransitionHeader,
+	phaseEventResolvedHeader,
 	phaseEventTurnUpdatesHeader,
 	phasePacingHeader,
 } from '#lib/definitions/pipeline-prompts.ts';
@@ -146,6 +147,7 @@ function resolvePromptHeaderPlaceholders(text: string): string {
 	return resolveCommonHeaderPlaceholders(text)
 		.replaceAll('{{phaseEventActiveReferenceHeader}}', phaseEventActiveReferenceHeader())
 		.replaceAll('{{phaseEventFullPlanHeader}}', phaseEventFullPlanHeader())
+		.replaceAll('{{phaseEventResolvedHeader}}', phaseEventResolvedHeader())
 		.replaceAll('{{phasePacingHeader}}', phasePacingHeader());
 }
 

@@ -33,7 +33,7 @@
 - **持久的狀態變化:** 每個 `狀態變化` 皆須記錄對關係、資訊、籌碼、物品、世界權限或收束的持久變動——切勿寫表面或短暫情緒波動。
 - **結局傾向動作:** 每個 `結局傾向` 皆須標明受影響的 `# {{actPlotHeader}}` 結局與軌跡動作 (`推進`、`鎖定`、`轉移`、`延後` 或 `暫緩`；`延後`/`暫緩` 僅限具實質利害關係的計劃外探索，切勿充數)。
 - **可驗證的正史錨點:** 每個連鎖事件的 `前置條件` 必須立足於 `# {{scenesHeader}}` 或 `# {{actSummaryHeader}}` 中可驗證的正史錨點 (過往場景編號、已確認事實或持有物品)。
-- **狀態追蹤歸屬:** 事件的 `狀態` 完全由系統自動管理 (顯示於 `# {{upcomingScenePlotHeader}}` 並透過 `# {{phaseEventTurnUpdatesHeader}}` 同步)；請勿在獨立事件或連鎖事件中輸出 `狀態` 欄位。線索的 `狀態` (`已埋下 / 發展中 / 可解決`) 則是規劃者維護的詮釋資料，僅屬於 `## 未解線索`。
+- **狀態追蹤歸屬:** 事件的 `狀態` 及任何 `## {{phaseEventResolvedHeader}}` 區段完全由系統自動管理 (顯示於 `# {{upcomingScenePlotHeader}}` 並透過 `# {{phaseEventTurnUpdatesHeader}}` 同步)；請勿在獨立事件或連鎖事件中輸出 `狀態` 欄位，亦切勿輸出 `## {{phaseEventResolvedHeader}}` 區段。線索的 `狀態` (`已埋下 / 發展中 / 可解決`) 則是規劃者維護的詮釋資料，僅屬於 `## 未解線索`。
 
 # 任務
 
@@ -50,7 +50,7 @@
 - **保留並修剪進行中的事件:** 依據 `# {{upcomingScenePlotHeader}}` 中的 `狀態` 標記及上方任何 `# {{phaseEventTurnUpdatesHeader}}` 延續相關事件:
   - **`進行中`:** 保留時維持**確切的 `事件` 標題**以便系統持續追蹤。
   - **部分消耗的 `進行中`:** 若前提、觸發條件或預定結果已在 `# {{scenesHeader}}` 或 `## {{editorOutputHeader}}` 中被部分消耗，改寫剩餘欄位 (`觸發條件`、`結果`、`狀態變化`、`約束條件`) 以只涵蓋尚未實現的部分。
-  - **`已解決`:** 移除或替換 (若有後續連鎖事件，須立足於 `# {{scenesHeader}}` 與 `## {{editorOutputHeader}}`)。
+  - **`已解決`:** 移除或替換 (系統會於本階段的 `## {{phaseEventResolvedHeader}}` 下自動保留已移除的已解決事件標題)。切勿重新建立或重複規劃已解決的事件 (包括列於 `## {{phaseEventResolvedHeader}}` 下者)；若有後續連鎖事件，須立足於 `# {{scenesHeader}}` 與 `## {{editorOutputHeader}}`。
   - **過時/未觸發:** 捨棄被近期場景取代或不再符合實質性標準的事件；除非已補上替代事件或更新 `## 階段焦點`，否則切勿修剪唯一服務於 `目前目的` 的路線。
 - **階段推進 (重新規劃):** 例外——當上方出現 `# {{phaseEventPhaseTransitionHeader}}` 時，不保留已作廢階段的事件，改為新階段規劃全新事件，僅延續立足於 `# {{scenesHeader}}` 與 `## {{editorOutputHeader}}` 的相關未解線索。
 - **從完整計劃讀取完整定義:** 當 `## {{editorOutputHeader}}` 之後提供 `# {{phaseEventFullPlanHeader}}` 時，從中讀取保留事件的 `結果`、`狀態變化`、`約束條件` 與 `結局傾向` (而非摘要版的 `# {{upcomingScenePlotHeader}}`)。

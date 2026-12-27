@@ -506,6 +506,7 @@
 			"scenePlotReadOnly": "Only the latest scene's plot can be edited.",
 			"phaseEventStatusActive": "Active · Scene {{sceneNumber}}",
 			"phaseEventStatusResolved": "Resolved · Scene {{sceneNumber}}",
+			"resolvedPhaseEventsHeading": "Resolved earlier in this phase",
 			"loadFailed": "Failed to load context.",
 			"saveFailed": "Failed to save context.",
 			"loading": "Loading...",

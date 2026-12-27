@@ -8,6 +8,7 @@ import {
 	phaseEventOutcomeLabel,
 	phaseEventPreconditionLabel,
 	phaseEventPrerequisiteLabel,
+	phaseEventResolvedHeader,
 	phaseEventStandaloneHeader,
 	phaseEventStateDeltaLabel,
 	phaseEventStatusActiveSince,
@@ -375,16 +376,38 @@ function sectionForHeading(text: string, standaloneHeader: string, chainHeader: 
 interface ClassifiedToken {
 	token: Token;
 	section: PhaseEventSection;
+	isResolvedSection: boolean;
 }
 
-function classifyTokens(source: string, standaloneHeader: string, chainHeader: string): ClassifiedToken[] {
+function classifyTokens(
+	source: string,
+	standaloneHeader: string,
+	chainHeader: string,
+	resolvedHeader: string
+): ClassifiedToken[] {
 	let currentSection: PhaseEventSection = 'unknown';
+	let skipUntilDepth: number | null = null;
 	return marked.lexer(source).map((token) => {
 		if (token.type === 'heading') {
-			currentSection = sectionForHeading((token as Tokens.Heading).text ?? '', standaloneHeader, chainHeader);
+			const heading = token as Tokens.Heading;
+			if (skipUntilDepth !== null && heading.depth <= skipUntilDepth) {
+				skipUntilDepth = null;
+			}
+			const normalized = normalizeHeading(heading.text ?? '');
+			if (resolvedHeader && normalized === resolvedHeader) {
+				skipUntilDepth = heading.depth;
+			}
+			currentSection = sectionForHeading(heading.text ?? '', standaloneHeader, chainHeader);
 		}
-		return { token, section: currentSection };
+		return { token, section: currentSection, isResolvedSection: skipUntilDepth !== null };
 	});
+}
+
+function cleanupStrippedResolvedSections(rebuilt: string, hadTrailingNewline: boolean): string {
+	const collapsed = rebuilt.replace(/(?:\r?\n){3,}/g, '\n\n');
+	const trimmed = collapsed.replace(/\s+$/, '');
+	if (!trimmed) return '';
+	return hadTrailingNewline ? `${trimmed}\n` : trimmed;
 }
 
 export function parsePhaseEvents(markdown: string, options?: ParsePhaseEventsOptions): ParsedPhaseEvents {
@@ -398,13 +421,14 @@ export function parsePhaseEvents(markdown: string, options?: ParsePhaseEventsOpt
 	const labels = readLabels();
 	const standaloneHeader = normalizeHeading(phaseEventStandaloneHeader());
 	const chainHeader = normalizeHeading(phaseEventChainHeader());
+	const resolvedHeader = normalizeHeading(phaseEventResolvedHeader());
 
-	const classified = classifyTokens(source, standaloneHeader, chainHeader);
+	const classified = classifyTokens(source, standaloneHeader, chainHeader, resolvedHeader);
 	const parsedLists = new Map<Tokens.List, Array<{ item: Tokens.ListItem; parsed: ParsedEventItem | null }>>();
 	let redactedFieldCount = 0;
 
-	for (const { token, section } of classified) {
-		if (token.type !== 'list') continue;
+	for (const { token, section, isResolvedSection } of classified) {
+		if (token.type !== 'list' || isResolvedSection) continue;
 		const list = token as Tokens.List;
 		const items = list.items.map((item) => {
 			const parsed = parseEventItem(item, section, labels);
@@ -418,11 +442,17 @@ export function parsePhaseEvents(markdown: string, options?: ParsePhaseEventsOpt
 	}
 
 	const reconciledStates = resolveStatesMap(events, options?.states);
+	const stripResolvedSections = events.length > 0 || options?.states !== undefined;
 
 	let anyListChanged = false;
+	let anySectionStripped = false;
 	let rebuiltSource = '';
 
-	for (const { token } of classified) {
+	for (const { token, isResolvedSection } of classified) {
+		if (isResolvedSection && stripResolvedSections) {
+			anySectionStripped = true;
+			continue;
+		}
 		if (token.type !== 'list') {
 			rebuiltSource += token.raw;
 			continue;
@@ -458,13 +488,13 @@ export function parsePhaseEvents(markdown: string, options?: ParsePhaseEventsOpt
 		}
 	}
 
-	if (redactedFieldCount === 0 && !anyListChanged) {
+	if (redactedFieldCount === 0 && !anyListChanged && !anySectionStripped) {
 		return { events, summaryMarkdown: markdown, redactedFieldCount: 0, reconciledStates };
 	}
 
 	return {
 		events,
-		summaryMarkdown: rebuiltSource,
+		summaryMarkdown: anySectionStripped ? cleanupStrippedResolvedSections(rebuiltSource, source.endsWith('\n')) : rebuiltSource,
 		redactedFieldCount,
 		reconciledStates,
 	};
@@ -476,12 +506,18 @@ export function parsePhaseEvents(markdown: string, options?: ParsePhaseEventsOpt
  * retired or deleted events drop out without crashing or injecting orphaned entries.
  * When two recorded titles match the same event, the state with the higher `updatedScene` wins.
  */
-export function reconcilePhaseEventStates(
+interface ReconcileStatesResult {
+	matched: Map<string, ResolvedPhaseEventState>;
+	unmatchedResolved: ResolvedPhaseEventState[];
+}
+
+function reconcileStatesInternal(
 	events: readonly PhaseEventEntry[],
 	states: readonly ResolvedPhaseEventState[]
-): Map<string, ResolvedPhaseEventState> {
+): ReconcileStatesResult {
 	const matched = new Map<string, ResolvedPhaseEventState>();
-	if (events.length === 0 || states.length === 0) return matched;
+	const unmatchedResolved: ResolvedPhaseEventState[] = [];
+	if (states.length === 0) return { matched, unmatchedResolved };
 
 	const eventsByNormalized = new Map<string, PhaseEventEntry>();
 	for (const event of events) {
@@ -507,13 +543,32 @@ export function reconcilePhaseEventStates(
 			setIfNewer(direct, state);
 			continue;
 		}
-		const fuzzy = findPhaseEvent(events, state.title);
-		if (fuzzy.status === 'found') {
+		const fuzzy = events.length > 0 ? findPhaseEvent(events, state.title) : null;
+		if (fuzzy?.status === 'found') {
 			setIfNewer(fuzzy.event, state);
+			continue;
+		}
+		if (state.status === 'resolved') {
+			unmatchedResolved.push(state);
 		}
 	}
 
-	return matched;
+	unmatchedResolved.sort((a, b) => (a.resolvedScene ?? a.updatedScene) - (b.resolvedScene ?? b.updatedScene));
+	return { matched, unmatchedResolved };
+}
+
+export function reconcilePhaseEventStates(
+	events: readonly PhaseEventEntry[],
+	states: readonly ResolvedPhaseEventState[]
+): Map<string, ResolvedPhaseEventState> {
+	return reconcileStatesInternal(events, states).matched;
+}
+
+export function getUnmatchedResolvedPhaseEventStates(
+	events: readonly PhaseEventEntry[],
+	states: readonly ResolvedPhaseEventState[] | undefined
+): ResolvedPhaseEventState[] {
+	return states?.length ? reconcileStatesInternal(events, states).unmatchedResolved : [];
 }
 
 function resolveStatesMap(
@@ -557,6 +612,7 @@ export function segmentPhaseEventsForDisplay(markdown: string): {
 	const labels = readLabels();
 	const standaloneHeader = normalizeHeading(phaseEventStandaloneHeader());
 	const chainHeader = normalizeHeading(phaseEventChainHeader());
+	const resolvedHeader = normalizeHeading(phaseEventResolvedHeader());
 
 	let pendingMarkdown = '';
 
@@ -567,14 +623,17 @@ export function segmentPhaseEventsForDisplay(markdown: string): {
 		pendingMarkdown = '';
 	};
 
-	for (const { token, section } of classifyTokens(source, standaloneHeader, chainHeader)) {
+	for (const { token, section, isResolvedSection } of classifyTokens(source, standaloneHeader, chainHeader, resolvedHeader)) {
 		if (token.type !== 'list') {
 			pendingMarkdown += token.raw;
 			continue;
 		}
 
 		const list = token as Tokens.List;
-		const parsedItems = list.items.map((item) => ({ item, parsed: parseEventItem(item, section, labels) }));
+		const parsedItems = list.items.map((item) => ({
+			item,
+			parsed: isResolvedSection ? null : parseEventItem(item, section, labels),
+		}));
 		const hasEvents = parsedItems.some((entry) => entry.parsed !== null);
 
 		if (!hasEvents) {

@@ -104,6 +104,7 @@ pipeline:
       turnStatusUpdates: '階段事件狀態更新 (場景 {{sceneNumber}})'
       phaseTransition: '階段推進 (場景 {{sceneNumber}})'
       newPhasePlan: '新階段事件 ({{nextPhase}})'
+      resolvedEvents: '已解決事件'
     descriptions:
       fullPreviousPlan: '上方 `# {{upcomingScenePlotHeader}}` 的完整版本，包含 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`，供保留或修訂現有事件時參考。'
       activePlannedReference: '以下列出目前進行中階段事件的預定 `結果`、`狀態變化`、`約束條件` 與 `結局傾向`。請將其視為尚未實現的意圖，而非既定正史——實際發生的情節一律以 `# {{scenesHeader}}` 與 `# {{actSummaryHeader}}` 為準。請依敘事實際展開 (包括任何 `evaluate-risk` 結果) 調整剩餘結果並遵守任何 `約束條件`，並在衝突收束後呼叫 `update-phase-event-status` 將事件標記為 `resolved`。'
@@ -111,6 +112,7 @@ pipeline:
       plotPlannerPhaseTransition: '寫手已於場景 {{sceneNumber}} 結束時將故事由 {{previousPhase}} 推進至 {{nextPhase}} (自下一場景起生效)。上方的 `# {{upcomingScenePlotHeader}}` 屬於 {{previousPhase}}，現已作廢——請勿保留或延續其事件。請為 {{nextPhase}} 規劃全新的階段事件，僅保留立足於 `# {{scenesHeader}}` 與 `## {{editorOutputHeader}}` 的相關未解線索。'
       gmPhaseTransitionFallback: '寫手已於場景 {{sceneNumber}} 結束時將故事由 {{previousPhase}} 推進至 {{nextPhase}} (自下一場景起生效)。上方的 `# {{upcomingScenePlotHeader}}` 屬於 {{previousPhase}}，現已作廢——請勿以其中的事件為目標。請根據 `## {{editorOutputHeader}}` 與 `# {{actPlotHeader}}` 生成自然的過渡選項，開啟通往 {{nextPhase}} 的發展，並維持玩家的資訊邊界 (不得劇透)。'
       gmNewPhasePlan: '寫手已於場景 {{sceneNumber}} 結束時將故事由 {{previousPhase}} 推進至 {{nextPhase}} (自下一場景起生效)。這份 {{nextPhase}} 新階段事件計劃取代上方的 `# {{upcomingScenePlotHeader}}`——請忽略上方已作廢的計劃，改從本計劃選定目標事件 (所有事件皆為未觸發)，構思引導下一場景進入 {{nextPhase}} 的選項，並不得揭露或預設計劃細節。'
+      resolvedEvents: '本階段已解決並自現行計劃移除的事件 (僅供系統追蹤記錄——實際發生的情節一律以 `# {{scenesHeader}}` 與 `# {{actSummaryHeader}}` 為準)。'
     labels:
       event: '事件'
       precondition: '先決條件'

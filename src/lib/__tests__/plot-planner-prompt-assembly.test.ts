@@ -257,6 +257,28 @@ describe('plot planner prompt assembly', () => {
 		});
 	});
 
+	it.each(LOCALES)('%s: phase-event prompt resolves the Resolved Events heading and states system-managed non-recreation rules', async (locale) => {
+		await withLocale(locale, async () => {
+			const rendered = await renderPlannerPrompt({ locale, plotMode: 'phaseEvent' });
+			const resolvedHeading = locale === 'en' ? 'Resolved Events' : '已解決事件';
+			expect(rendered).toContain(`## ${resolvedHeading}`);
+			expect(rendered).not.toContain('{{phaseEventResolvedHeader}}');
+			const snippets =
+				locale === 'en'
+					? [
+							'Event `Status` and any `## Resolved Events` subsection are strictly system-managed',
+							'never output a `Status` field on Standalone or Chain Events or a `## Resolved Events` section',
+							'Do not recreate or re-plan already-resolved events',
+						]
+					: [
+							'事件的 `狀態` 及任何 `## 已解決事件` 區段完全由系統自動管理',
+							'請勿在獨立事件或連鎖事件中輸出 `狀態` 欄位，亦切勿輸出 `## 已解決事件` 區段',
+							'切勿重新建立或重複規劃已解決的事件',
+						];
+			for (const snippet of snippets) expect(rendered, snippet).toContain(snippet);
+		});
+	});
+
 	it.each(LOCALES)('%s: Pre-Output Verification sits after Refresh Guidance and before Output Format', (locale) => {
 		const phaseEvent = promptFile(locale, 'phase-event-plot-planner-prompt');
 		const labels =

@@ -3,7 +3,7 @@ import type { GameDataFields, NarrativeOverrides, NarrativeVariables } from '../
 import { hasNarrativeOverrides } from '../narrative-types';
 import type { PipelineContext, PlayerContext } from './types';
 import { stripLegacyScenePlotEstimate } from '../scene-plot-legacy-estimate';
-import { parsePhaseEvents, type PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
+import { getUnmatchedResolvedPhaseEventStates, parsePhaseEvents, type PhaseEventEntry } from '#lib/ai/phase-event-parser.ts';
 import type { ResolvedPhaseEventState } from '#lib/ai/phase-event-status.ts';
 import type { StreamState } from '../chat-callbacks';
 import {
@@ -14,6 +14,7 @@ import {
 	formatStorySoFar,
 	formatTurnOfEventsSection,
 	fullPreviousPhaseEventsSection,
+	resolvedPhaseEventsSubsection,
 	SECTION,
 	upcomingScenePlotSection,
 } from '#lib/definitions/pipeline-sections.ts';
@@ -225,24 +226,35 @@ interface ResolvedScenePlot {
 function resolveUpcomingScenePlot(
 	ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode' | 'phaseEventStates'>
 ): ResolvedScenePlot | undefined {
-	if (!hasContent(ctx.upcomingScenePlot)) return undefined;
-	const cleaned = stripLegacyScenePlotEstimate(ctx.upcomingScenePlot);
-	if (!hasContent(cleaned)) return undefined;
+	const cleaned = hasContent(ctx.upcomingScenePlot) ? stripLegacyScenePlotEstimate(ctx.upcomingScenePlot) : '';
 	if (ctx.plotMode !== 'phaseEvent') {
+		if (!hasContent(cleaned)) return undefined;
 		return { cleaned, text: cleaned, redacted: false, events: [], reconciledStates: new Map() };
 	}
-	const projected = parsePhaseEvents(cleaned, { states: ctx.phaseEventStates });
-	return {
-		cleaned,
-		text: projected.summaryMarkdown,
-		redacted: projected.redactedFieldCount > 0,
-		events: projected.events,
-		reconciledStates: projected.reconciledStates,
-	};
+	if (hasContent(cleaned)) {
+		const projected = parsePhaseEvents(cleaned, { states: ctx.phaseEventStates });
+		const unmatchedResolved = getUnmatchedResolvedPhaseEventStates(projected.events, ctx.phaseEventStates);
+		const resolvedBlock = resolvedPhaseEventsSubsection(unmatchedResolved);
+		const base = projected.summaryMarkdown.trimEnd();
+		const text = resolvedBlock ? (base ? `${base}\n\n${resolvedBlock}` : resolvedBlock) : projected.summaryMarkdown;
+		if (!hasContent(text)) return undefined;
+		return {
+			cleaned,
+			text,
+			redacted: projected.redactedFieldCount > 0,
+			events: projected.events,
+			reconciledStates: projected.reconciledStates,
+		};
+	}
+	const unmatchedResolved = getUnmatchedResolvedPhaseEventStates([], ctx.phaseEventStates);
+	if (unmatchedResolved.length === 0) return undefined;
+	return { cleaned: '', text: resolvedPhaseEventsSubsection(unmatchedResolved), redacted: false, events: [], reconciledStates: new Map() };
 }
 
-export function hasUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot'>): boolean {
-	return hasContent(ctx.upcomingScenePlot) && hasContent(stripLegacyScenePlotEstimate(ctx.upcomingScenePlot));
+export function hasUpcomingScenePlot(
+	ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode' | 'phaseEventStates'>
+): boolean {
+	return resolveUpcomingScenePlot(ctx) !== undefined;
 }
 
 function buildActivePhaseEventsMessage(plot: ResolvedScenePlot | undefined): string | undefined {

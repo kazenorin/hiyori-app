@@ -1,6 +1,6 @@
 import { normalizePhaseEventTitle, reconcilePhaseEventStates, type PhaseEventEntry } from './phase-event-parser';
 import type { ActPhase, EndingType } from './narrative-types';
-export { reconcilePhaseEventStates } from './phase-event-parser';
+export { getUnmatchedResolvedPhaseEventStates, reconcilePhaseEventStates } from './phase-event-parser';
 
 export const PHASE_EVENT_STATUSES = ['untriggered', 'active', 'resolved'] as const;
 export type PhaseEventStatus = (typeof PHASE_EVENT_STATUSES)[number];

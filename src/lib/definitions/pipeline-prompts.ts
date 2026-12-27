@@ -154,6 +154,8 @@ export const phaseEventGmTransitionFallbackDescription = (params: {
 export const phaseEventNewPhasePlanHeader = (nextPhase: string) => ls('pipeline.phaseEvents.headers.newPhasePlan', { nextPhase });
 export const phaseEventGmNewPhasePlanDescription = (params: { sceneNumber: number | string; previousPhase: string; nextPhase: string }) =>
 	lsWithHeaderPlaceholders('pipeline.phaseEvents.descriptions.gmNewPhasePlan', params);
+export const phaseEventResolvedHeader = () => ls('pipeline.phaseEvents.headers.resolvedEvents');
+export const phaseEventResolvedDescription = () => lsWithHeaderPlaceholders('pipeline.phaseEvents.descriptions.resolvedEvents');
 export const phaseEventEventLabel = () => ls('pipeline.phaseEvents.labels.event');
 export const phaseEventPreconditionLabel = () => ls('pipeline.phaseEvents.labels.precondition');
 export const phaseEventPrerequisiteLabel = () => ls('pipeline.phaseEvents.labels.prerequisite');

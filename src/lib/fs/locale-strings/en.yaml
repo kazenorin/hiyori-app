@@ -104,6 +104,7 @@ pipeline:
       turnStatusUpdates: 'Phase Event Status Updates (Scene {{sceneNumber}})'
       phaseTransition: 'Phase Transition (Scene {{sceneNumber}})'
       newPhasePlan: 'New Phase Events ({{nextPhase}})'
+      resolvedEvents: 'Resolved Events'
     descriptions:
       fullPreviousPlan: 'Complete version of `# {{upcomingScenePlotHeader}}` above, including `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment`, provided for preserving or revising existing events.'
       activePlannedReference: 'Planned `Outcome`, `State Delta`, `Constraints`, and `Ending Alignment` for active Phase Events. Treat these as unfulfilled intent, NOT established canon — ground what has happened solely in `# {{scenesHeader}}` and `# {{actSummaryHeader}}`. Adapt the remaining outcome to the narrative (and any `evaluate-risk` results) while obeying any `Constraints`, and call `update-phase-event-status` to mark an event `resolved` once its conflict concludes.'
@@ -111,6 +112,7 @@ pipeline:
       plotPlannerPhaseTransition: 'The Writer advanced the story from {{previousPhase}} to {{nextPhase}} at the end of Scene {{sceneNumber}} (effective next scene). The `# {{upcomingScenePlotHeader}}` above belonged to {{previousPhase}} and is now retired — do not preserve or carry forward its events. Plan a fresh slate of Phase Events for {{nextPhase}}, retaining only relevant unresolved `Open Threads` grounded in `# {{scenesHeader}}` and `## {{editorOutputHeader}}`.'
       gmPhaseTransitionFallback: 'The Writer advanced the story from {{previousPhase}} to {{nextPhase}} at the end of Scene {{sceneNumber}} (effective next scene). The `# {{upcomingScenePlotHeader}}` above belonged to {{previousPhase}} and is now retired — do not target its events. Generate natural transitional choices grounded in `## {{editorOutputHeader}}` and `# {{actPlotHeader}}` that open into {{nextPhase}}, maintaining the player knowledge boundary (No Spoilers).'
       gmNewPhasePlan: 'The Writer advanced the story from {{previousPhase}} to {{nextPhase}} at the end of Scene {{sceneNumber}} (effective next scene). This new Phase Events plan for {{nextPhase}} supersedes `# {{upcomingScenePlotHeader}}` above — ignore the retired plan, select your target event from here (all events start untriggered), and craft choices inviting progression into {{nextPhase}} without revealing or presupposing plan details.'
+      resolvedEvents: 'Events already resolved in this phase and retired from the active plan (system-tracked bookkeeping only — ground what actually happened in `# {{scenesHeader}}` and `# {{actSummaryHeader}}`).'
     labels:
       event: 'Event'
       precondition: 'Precondition'

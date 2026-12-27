@@ -59,6 +59,9 @@ import {
 	phaseEventEndingAlignmentLabel,
 	phaseEventStatusActiveSince,
 	phaseEventStatusName,
+	phaseEventResolvedHeader,
+	phaseEventResolvedDescription,
+	phaseEventStatusResolvedAt,
 } from './pipeline-prompts';
 import { actWithNumberLabel, aliasesLabel } from '#lib/definitions/common-labels.ts';
 import type { CharacterProfileEntity } from '#lib/db/character-profiles.ts';
@@ -129,6 +132,18 @@ export function phaseEventTurnUpdatesSection(sceneNumber: number | string, trans
 	if (transitions.length === 0) return '';
 	const lines = transitions.map((t) => `- **${t.title}:** ${phaseEventStatusName(t.fromStatus)} → ${phaseEventStatusName(t.toStatus)}`);
 	return sectionWithRule(phaseEventTurnUpdatesHeader(sceneNumber), phaseEventTurnUpdatesDescription(sceneNumber)) + lines.join('\n');
+}
+
+/**
+ * Subsection appended at projection time to `# Upcoming Scene Plot` listing resolved Phase Events
+ * that were retired from the active plan, so every phase sees them without mutating stored plans.
+ */
+export function resolvedPhaseEventsSubsection(states: readonly ResolvedPhaseEventState[]): string {
+	if (states.length === 0) return '';
+	const items = states.map(
+		(state) => `- **${state.title}** — ${phaseEventStatusResolvedAt(state.resolvedScene ?? state.updatedScene)}`
+	);
+	return `## ${phaseEventResolvedHeader()}\n\n${phaseEventResolvedDescription()}\n\n${items.join('\n')}`;
 }
 
 export function plotPlannerPhaseTransitionSection(sceneNumber: number | string, previousPhase: ActPhase, nextPhase: ActPhase): string {

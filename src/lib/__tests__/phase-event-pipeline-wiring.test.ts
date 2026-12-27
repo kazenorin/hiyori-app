@@ -391,6 +391,67 @@ describe('phase-event pipeline wiring (Writer retry, tails, GM/PP prefix sharing
 		expect(gmText).not.toContain('Secret-moon-outcome');
 	});
 
+	it('projects retired resolved events into the shared prefix after a refresh while keeping the Plot Planner full plan free of them', async () => {
+		const ctx = makeCtx();
+		const phaseEventStates = [
+			{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active' as const, activatedScene: 2, updatedScene: 2 },
+			{ title: 'Blood Moon', normalizedTitle: 'blood moon', status: 'resolved' as const, resolvedScene: 3, updatedScene: 3 },
+			{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved' as const, resolvedScene: 4, updatedScene: 4 },
+		];
+		ctx.context.phaseEventStates = phaseEventStates;
+		ctx.phaseEventTracker = createPhaseEventRunTracker(reconcilePhaseEventStates(parsePhaseEvents(PLAN).events, phaseEventStates));
+		const capturedByCall: { messages: { content: string }[] }[] = [];
+
+		streamWithRetryMock.mockImplementation(async (_sys, messages) => {
+			capturedByCall.push({ messages });
+			if (messages.some((m: { content: string }) => m.content.includes('WRITER_TASK'))) {
+				return {
+					state: { content: '## Scene Title\nScene 5\n\n## Narrative Body\nVault continues.', reasoning: null, variables: null },
+					resultMetadata: Promise.resolve(METADATA),
+				};
+			}
+			if (messages.some((m: { content: string }) => m.content.includes('GM_TASK'))) {
+				return gmResponse();
+			}
+			return {
+				state: { content: '# Phase Events\n\nRefreshed plan', reasoning: null, variables: null },
+				resultMetadata: Promise.resolve(METADATA),
+			};
+		});
+
+		const trackPhase: TrackPhase = (_name, result) => result.state;
+		const writerState = await runWriterPhase(ctx, {}, trackPhase);
+		await runGamePhases(ctx, writerState, trackPhase);
+
+		const writerMsgs = capturedByCall.find((c) => c.messages.some((m) => m.content.includes('WRITER_TASK')))!.messages;
+		const gmMsgs = capturedByCall.find((c) => c.messages.some((m) => m.content.includes('GM_TASK')))!.messages;
+		const ppMsgs = capturedByCall.find((c) => c.messages.some((m) => m.content.includes('PP_TASK')))!.messages;
+
+		const profilesIdx = writerMsgs.findIndex((m) => m.content.includes('## Character Profiles'));
+		expect(profilesIdx).toBeGreaterThan(0);
+		const shared = writerMsgs.slice(0, profilesIdx + 1);
+		expect(gmMsgs.slice(0, profilesIdx + 1)).toEqual(shared);
+		expect(ppMsgs.slice(0, profilesIdx + 1)).toEqual(shared);
+
+		const sharedText = shared.map((m) => m.content).join('\n');
+		expect(sharedText).toContain('## Resolved Events');
+		expect(sharedText).toContain('- **Retired Omen** — Resolved (Scene 4)');
+		expect(sharedText).toContain('- **Status:** Resolved (Scene 3)');
+		const resolvedBlock = sharedText.slice(sharedText.indexOf('## Resolved Events'));
+		expect(resolvedBlock).not.toContain('The Vault');
+		expect(resolvedBlock).not.toContain('Blood Moon');
+
+		const ppFull = ppMsgs.find((m) => m.content.includes('# Previous Phase Events (Full Plan)'));
+		expect(ppFull).toBeDefined();
+		expect(ppFull!.content).not.toContain('## Resolved Events');
+		expect(ppFull!.content).not.toContain('Retired Omen');
+
+		const gmText = gmMsgs.map((m) => m.content).join('\n');
+		expect(gmText).not.toContain('Secret-vault-outcome');
+		expect(gmText).not.toContain('Secret-vault-ending');
+		expect(gmText).not.toContain('Secret-moon-outcome');
+	});
+
 	it('resets deferred phase advance on Writer retry so a failed attempt does not leak into the retry', async () => {
 		const ctx = makeCtx();
 		let writerCalls = 0;
@@ -532,6 +593,75 @@ describe('phase-event pipeline wiring (Writer retry, tails, GM/PP prefix sharing
 		expect(gmText).not.toContain(`# ${phaseEventPhaseTransitionHeader(5)}`);
 		expect(gmText).not.toContain('Secret-vault-outcome');
 		expect(gmText).not.toMatch(/\{\{\w+\}\}/);
+	});
+
+	it('shares the prefix on a same-turn phase advance without leaking old-phase resolved events into New Phase Events', async () => {
+		flags.reevaluationFrequency = 5;
+		const ctx = makeAdvanceCtx();
+		const oldPhaseStates = [
+			{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active' as const, activatedScene: 2, updatedScene: 2 },
+			{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved' as const, resolvedScene: 4, updatedScene: 4 },
+		];
+		ctx.context.phaseEventStates = oldPhaseStates;
+		ctx.phaseEventTracker = createPhaseEventRunTracker(reconcilePhaseEventStates(parsePhaseEvents(PLAN).events, oldPhaseStates));
+		const calls: Record<string, { messages: { content: string }[] }> = {};
+
+		streamWithRetryMock.mockImplementation(async (_sys, messages, opts: { onAttemptStart?: () => void }) => {
+			const contents = messages.map((m: { content: string }) => m.content);
+			if (contents.some((c: string) => c.includes('WRITER_TASK'))) {
+				opts.onAttemptStart?.();
+				ctx.phaseAdvanceTracker!.recordAdvance('climax');
+				calls.WRITER = { messages };
+				return {
+					state: { content: '## Scene Title\nScene 5\n\n## Narrative Body\nAdvanced.', reasoning: null, variables: null },
+					resultMetadata: Promise.resolve(METADATA),
+				};
+			}
+			if (contents.some((c: string) => c.includes('PP_TASK'))) {
+				calls.PLOT_PLANNER = { messages };
+				return {
+					state: { content: NEW_PHASE_PLAN, reasoning: null, variables: null },
+					resultMetadata: Promise.resolve(METADATA),
+				};
+			}
+			if (contents.some((c: string) => c.includes('GM_TASK'))) {
+				calls.GAME_MASTER = { messages };
+				return gmResponse();
+			}
+			throw new Error('unexpected phase');
+		});
+
+		const trackPhase: TrackPhase = (_name, result) => result.state;
+		const writerState = await runWriterPhase(ctx, {}, trackPhase);
+		await runGamePhases(ctx, writerState, trackPhase);
+
+		const profilesIdx = (messages: { content: string }[]) => messages.findIndex((m) => m.content.includes('## Character Profiles'));
+		const writerPrefix = calls.WRITER!.messages.slice(0, profilesIdx(calls.WRITER!.messages) + 1);
+		const ppPrefix = calls.PLOT_PLANNER!.messages.slice(0, profilesIdx(calls.PLOT_PLANNER!.messages) + 1);
+		const gmPrefix = calls.GAME_MASTER!.messages.slice(0, profilesIdx(calls.GAME_MASTER!.messages) + 1);
+		expect(writerPrefix.length).toBeGreaterThan(1);
+		expect(ppPrefix).toEqual(writerPrefix);
+		expect(gmPrefix).toEqual(writerPrefix);
+
+		const sharedText = writerPrefix.map((m) => m.content).join('\n');
+		expect(sharedText).toContain('## Resolved Events');
+		expect(sharedText).toContain('- **Retired Omen** — Resolved (Scene 4)');
+
+		const ppText = calls.PLOT_PLANNER!.messages.map((m) => m.content).join('\n');
+		expect(ppText).toContain(`# ${phaseEventPhaseTransitionHeader(5)}`);
+		expect(ppText).not.toContain('# Previous Phase Events (Full Plan)');
+
+		const newPhaseHeader = `# ${phaseEventNewPhasePlanHeader(getLocalizedActPhase('climax'))}`;
+		const gmNewPhaseMessage = calls.GAME_MASTER!.messages.find((m) => m.content.includes(newPhaseHeader));
+		expect(gmNewPhaseMessage).toBeDefined();
+		expect(gmNewPhaseMessage!.content).toContain('The Clocktower Gate');
+		expect(gmNewPhaseMessage!.content).not.toContain('## Resolved Events');
+		expect(gmNewPhaseMessage!.content).not.toContain('Retired Omen');
+		expect(gmNewPhaseMessage!.content).not.toContain('Secret-vault-outcome');
+
+		const gmText = calls.GAME_MASTER!.messages.map((m) => m.content).join('\n');
+		expect(gmText).not.toContain('Secret-vault-outcome');
+		expect(gmText).not.toContain('New-secret-outcome');
 	});
 
 	it('falls back to the Phase Transition notice and skips carry-forward when Plot Planner is disabled on an advance turn', async () => {

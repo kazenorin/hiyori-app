@@ -355,13 +355,39 @@ describe('buildPhaseMessages', () => {
 		const msgs = buildPhaseMessages(ctx, [], 'TASK', '');
 		expect(msgs.map((m) => m.content).join('\n')).not.toContain('Upcoming Scene Plot');
 	});
-	it('hasUpcomingScenePlot matches whether buildPhaseMessages emits the Upcoming Scene Plot message', () => {
+	it('hasUpcomingScenePlot matches whether buildPhaseMessages emits the Upcoming Scene Plot message', async () => {
+		await loadLocaleStrings('en');
 		const cases: Partial<PipelineContext>[] = [
 			{ upcomingScenePlot: undefined, plotMode: 'guidance' },
 			{ upcomingScenePlot: '   ', plotMode: 'guidance' },
 			{ upcomingScenePlot: '## Arbitrary heading\n\n7', plotMode: 'guidance' },
 			{ upcomingScenePlot: 'PLAN', plotMode: 'guidance' },
 			{ upcomingScenePlot: 'PLAN', plotMode: 'phaseEvent' },
+			{
+				upcomingScenePlot: undefined,
+				plotMode: 'phaseEvent',
+				phaseEventStates: [{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 }],
+			},
+			{
+				upcomingScenePlot: undefined,
+				plotMode: 'phaseEvent',
+				phaseEventStates: [{ title: 'Active Omen', normalizedTitle: 'active omen', status: 'active', activatedScene: 4, updatedScene: 4 }],
+			},
+			{
+				upcomingScenePlot: undefined,
+				plotMode: 'guidance',
+				phaseEventStates: [{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 }],
+			},
+			{
+				upcomingScenePlot: '## Resolved Events\n\n- **Event:** Copied Old Event',
+				plotMode: 'phaseEvent',
+				phaseEventStates: [],
+			},
+			{
+				upcomingScenePlot: '## Resolved Events\n\n- **Event:** Copied Old Event',
+				plotMode: 'phaseEvent',
+				phaseEventStates: [{ title: 'Active Omen', normalizedTitle: 'active omen', status: 'active', activatedScene: 4, updatedScene: 4 }],
+			},
 		];
 		for (const override of cases) {
 			const probe = { ...ctx, ...override };
@@ -497,6 +523,195 @@ describe('buildPhaseMessages', () => {
 			phaseEventsTail: 'activeOutcomes',
 		});
 		expect(resolvedOnlyWriter.some((m) => m.content.includes('Active Phase Events'))).toBe(false);
+	});
+
+	it('appends retired resolved events chronologically and does not duplicate still-present events', async () => {
+		await loadLocaleStrings('en');
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'',
+			'- **Event:** Blood Moon',
+			'  - **Trigger:** Enter the shrine',
+		].join('\n');
+		const trackedCtx: PipelineContext = {
+			...ctx,
+			upcomingScenePlot: plan,
+			plotMode: 'phaseEvent',
+			phaseEventStates: [
+				{ title: 'The Vault', normalizedTitle: 'the vault', status: 'resolved', resolvedScene: 3, updatedScene: 3 },
+				{ title: 'Blood Moon:', normalizedTitle: 'blood moon:', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
+				{ title: 'Late Retired', normalizedTitle: 'late retired', status: 'resolved', resolvedScene: 8, updatedScene: 8 },
+				{ title: 'Early Retired', normalizedTitle: 'early retired', status: 'resolved', resolvedScene: 5, updatedScene: 5 },
+			],
+		};
+
+		const joined = buildPhaseMessages(trackedCtx, [], 'TASK', '')
+			.map((m) => m.content)
+			.join('\n');
+		expect(joined).toContain('- **Status:** Resolved (Scene 3)');
+		expect(joined).toContain('- **Status:** Resolved (Scene 4)');
+		expect(joined).toContain('## Resolved Events');
+		expect(joined).toContain('- **Early Retired** — Resolved (Scene 5)');
+		expect(joined).toContain('- **Late Retired** — Resolved (Scene 8)');
+		expect(joined.indexOf('Early Retired')).toBeLessThan(joined.indexOf('Late Retired'));
+
+		const resolvedBlock = joined.slice(joined.indexOf('## Resolved Events'));
+		expect(resolvedBlock).not.toContain('The Vault');
+		expect(resolvedBlock).not.toContain('Blood Moon');
+	});
+
+	it('keeps the shared prefix byte-identical across Writer, Reviewer, Editor, GM, and Plot Planner with resolved events', async () => {
+		await loadLocaleStrings('en');
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** Active vault outcome',
+			'  - **Ending Alignment:** Active vault ending',
+		].join('\n');
+		const trackedCtx: PipelineContext = {
+			...ctx,
+			upcomingScenePlot: plan,
+			plotMode: 'phaseEvent',
+			phaseEventStates: [
+				{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active', activatedScene: 3, updatedScene: 3 },
+				{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
+			],
+		};
+
+		const writerMsgs = buildPhaseMessages(trackedCtx, [], 'WRITER_TASK', '', { phaseEventsTail: 'activeOutcomes' });
+		const reviewerMsgs = buildPhaseMessages(trackedCtx, ['## Writer Output\n\nW'], 'REVIEWER_TASK', '');
+		const editorMsgs = buildPhaseMessages(trackedCtx, ['## Writer Output\n\nW', '## Reviewer Output\n\nR'], 'EDITOR_TASK', '');
+		const gmMsgs = buildPhaseMessages(trackedCtx, ['## Editor Output\n\nE'], 'GM_TASK', '');
+		const ppMsgs = buildPhaseMessages(trackedCtx, ['## Editor Output\n\nE'], 'PP_TASK', '', { phaseEventsTail: 'full' });
+
+		const profilesIdx = writerMsgs.findIndex((m) => m.content.includes('## Character Profiles'));
+		expect(profilesIdx).toBeGreaterThan(0);
+		const shared = writerMsgs.slice(0, profilesIdx + 1);
+		expect(reviewerMsgs.slice(0, profilesIdx + 1)).toEqual(shared);
+		expect(editorMsgs.slice(0, profilesIdx + 1)).toEqual(shared);
+		expect(gmMsgs.slice(0, profilesIdx + 1)).toEqual(shared);
+		expect(ppMsgs.slice(0, profilesIdx + 1)).toEqual(shared);
+
+		const sharedText = shared.map((m) => m.content).join('\n');
+		expect(sharedText).toContain('# Upcoming Scene Plot');
+		expect(sharedText).toContain('## Resolved Events');
+		expect(sharedText).toContain('- **Retired Omen** — Resolved (Scene 4)');
+		expect(sharedText).toContain('- **Status:** Active (since Scene 3)');
+		expect(sharedText).not.toContain('Active vault outcome');
+	});
+
+	it('omits retired resolved events from the Plot Planner full plan and Writer active reference tails', async () => {
+		await loadLocaleStrings('en');
+		const plan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** The Vault',
+			'  - **Trigger:** Open the vault door',
+			'  - **Outcome:** Active vault outcome',
+			'',
+			'- **Event:** Blood Moon',
+			'  - **Trigger:** Enter the shrine',
+			'  - **Outcome:** Resolved moon outcome',
+		].join('\n');
+		const trackedCtx: PipelineContext = {
+			...ctx,
+			upcomingScenePlot: plan,
+			plotMode: 'phaseEvent',
+			phaseEventStates: [
+				{ title: 'The Vault', normalizedTitle: 'the vault', status: 'active', activatedScene: 3, updatedScene: 3 },
+				{ title: 'Blood Moon', normalizedTitle: 'blood moon', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
+				{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 5, updatedScene: 5 },
+			],
+		};
+
+		const writerMsgs = buildPhaseMessages(trackedCtx, [], 'WRITER_TASK', '', { phaseEventsTail: 'activeOutcomes' });
+		const ppMsgs = buildPhaseMessages(trackedCtx, ['## Editor Output\n\nE'], 'PP_TASK', '', { phaseEventsTail: 'full' });
+
+		const ppFull = ppMsgs.find((m) => m.content.includes('# Previous Phase Events (Full Plan)'));
+		expect(ppFull).toBeDefined();
+		expect(ppFull!.content).not.toContain('## Resolved Events');
+		expect(ppFull!.content).not.toContain('Retired Omen');
+
+		const profilesIdx = writerMsgs.findIndex((m) => m.content.includes('## Character Profiles'));
+		const writerTail = writerMsgs
+			.slice(profilesIdx + 1)
+			.map((m) => m.content)
+			.join('\n');
+		expect(writerTail).toContain('Active vault outcome');
+		expect(writerTail).not.toContain('Retired Omen');
+		expect(writerTail).not.toContain('## Resolved Events');
+		expect(writerTail).not.toContain('Resolved moon outcome');
+	});
+
+	it('emits # Upcoming Scene Plot with ## Resolved Events when the plan is missing or blank', async () => {
+		await loadLocaleStrings('en');
+		const resolvedStates = [
+			{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved' as const, resolvedScene: 4, updatedScene: 4 },
+		];
+		for (const upcomingScenePlot of [undefined, '   ']) {
+			const probe: PipelineContext = {
+				...ctx,
+				plotMode: 'phaseEvent',
+				phaseEventStates: resolvedStates,
+				...(upcomingScenePlot !== undefined ? { upcomingScenePlot } : {}),
+			};
+			const joined = buildPhaseMessages(probe, ['## Editor Output\n\nE'], 'PP_TASK', '', { phaseEventsTail: 'full' })
+				.map((m) => m.content)
+				.join('\n');
+			expect(joined).toContain('# Upcoming Scene Plot');
+			expect(joined).toContain('## Resolved Events');
+			expect(joined).toContain('- **Retired Omen** — Resolved (Scene 4)');
+			expect(joined).not.toContain('# Previous Phase Events (Full Plan)');
+		}
+	});
+
+	it('appends ## Resolved Events to an unparseable phase-event plan', async () => {
+		await loadLocaleStrings('en');
+		const plain = 'PLAIN PLAN\n\n**Outcome:** This is prose, not a phase-event list.';
+		const trackedCtx: PipelineContext = {
+			...ctx,
+			upcomingScenePlot: plain,
+			plotMode: 'phaseEvent',
+			phaseEventStates: [
+				{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 6, updatedScene: 6 },
+			],
+		};
+
+		const joined = buildPhaseMessages(trackedCtx, [], 'TASK', '')
+			.map((m) => m.content)
+			.join('\n');
+		expect(joined).toContain('PLAIN PLAN');
+		expect(joined).toContain('\n\n## Resolved Events\n\n');
+		expect(joined).toContain('- **Retired Omen** — Resolved (Scene 6)');
+	});
+
+	it('never injects ## Resolved Events in guidance mode', async () => {
+		await loadLocaleStrings('en');
+		const trackedCtx: PipelineContext = {
+			...ctx,
+			upcomingScenePlot: 'PLAN THE SCENE',
+			plotMode: 'guidance',
+			phaseEventStates: [
+				{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
+			],
+		};
+
+		const joined = buildPhaseMessages(trackedCtx, [], 'TASK', '')
+			.map((m) => m.content)
+			.join('\n');
+		expect(joined).not.toContain('## Resolved Events');
+		expect(joined).not.toContain('Retired Omen');
 	});
 });
 

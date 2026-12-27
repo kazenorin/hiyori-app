@@ -7,6 +7,7 @@ vi.mock('#lib/logging/logger.ts', () => ({
 
 import {
 	createPhaseEventRunTracker,
+	getUnmatchedResolvedPhaseEventStates,
 	reconcilePhaseEventStates,
 	reducePhaseEventTransitions,
 	validatePhaseEventTransition,
@@ -220,6 +221,45 @@ describe('phase-event-status pure logic', () => {
 		}
 	});
 
+	it('collects only unmatched resolved states in chronological resolution order', async () => {
+		await loadLocaleStrings('en');
+		const gatePlan = [
+			'# Phase Events',
+			'',
+			'## Standalone Events',
+			'',
+			'- **Event:** North Gate',
+			'  - **Trigger:** Approach from north',
+			'',
+			'- **Event:** South Gate',
+			'  - **Trigger:** Approach from south',
+		].join('\n');
+		const events = [...parsePhaseEvents(samplePlan('en')).events, ...parsePhaseEvents(gatePlan).events];
+		const states: ResolvedPhaseEventState[] = [
+			{ title: 'The Vault', normalizedTitle: 'the vault', status: 'resolved', resolvedScene: 5, updatedScene: 5 },
+			{ title: 'Blood Moon:', normalizedTitle: 'blood moon:', status: 'resolved', resolvedScene: 6, updatedScene: 6 },
+			{ title: 'Unknown Active', normalizedTitle: 'unknown active', status: 'active', activatedScene: 2, updatedScene: 2 },
+			{ title: 'Late Retired', normalizedTitle: 'late retired', status: 'resolved', resolvedScene: 9, updatedScene: 9 },
+			{ title: 'No Scene Resolved', normalizedTitle: 'no scene resolved', status: 'resolved', updatedScene: 4 },
+			{ title: 'Gate', normalizedTitle: 'gate', status: 'resolved', resolvedScene: 8, updatedScene: 8 },
+		];
+
+		expect(getUnmatchedResolvedPhaseEventStates(events, states).map((state) => state.title)).toEqual([
+			'No Scene Resolved',
+			'Gate',
+			'Late Retired',
+		]);
+		expect(getUnmatchedResolvedPhaseEventStates([], states).map((state) => state.title)).toEqual([
+			'No Scene Resolved',
+			'The Vault',
+			'Blood Moon:',
+			'Gate',
+			'Late Retired',
+		]);
+		expect(getUnmatchedResolvedPhaseEventStates(events, [])).toEqual([]);
+		expect(getUnmatchedResolvedPhaseEventStates(events, undefined)).toEqual([]);
+	});
+
 	it('tracks intra-turn transitions and cleanly resets on retry', async () => {
 		await loadLocaleStrings('en');
 		const plan = samplePlan('en');
@@ -349,6 +389,80 @@ describe.each(LOCALES)('phase-event status projection & display segmentation (%s
 		expect(parsed.redactedFieldCount).toBe(0);
 		expect(parsed.summaryMarkdown).not.toContain(locale === 'en' ? 'Active (since Scene 2)' : '進行中 (自場景 2 起)');
 		expect(parsed.summaryMarkdown).toContain(locale === 'en' ? '- **Status:** developing' : '- **狀態:** 發展中');
+	});
+
+	it('strips model-copied Resolved Events sections without counting hidden fields or parsing their events', () => {
+		const resolvedHeading = locale === 'en' ? 'Resolved Events' : '已解決事件';
+		const standaloneHeading = locale === 'en' ? 'Standalone Events' : '獨立事件';
+		const openThreadsHeading = locale === 'en' ? 'Open Threads' : '未解線索';
+		const eventLabel = locale === 'en' ? 'Event' : '事件';
+		const triggerLabel = locale === 'en' ? 'Trigger' : '觸發條件';
+		const outcomeLabel = locale === 'en' ? 'Outcome' : '結果';
+		const title = locale === 'en' ? 'The Vault' : '密室';
+		const retiredTitle = locale === 'en' ? 'Retired Omen' : '舊預兆';
+		const threadTitle = locale === 'en' ? 'The ledger' : '帳簿';
+
+		const planHead = [
+			locale === 'en' ? '# Phase Events' : '# 階段事件',
+			'',
+			`## ${standaloneHeading}`,
+			'',
+			`- **${eventLabel}:** ${title}`,
+			`  - **${triggerLabel}:** Open the door`,
+		].join('\n');
+		const resolvedSection = [
+			`## ${resolvedHeading}`,
+			'',
+			`- **${eventLabel}:** ${retiredTitle}`,
+			`  - **${outcomeLabel}:** leaked retired outcome`,
+			'',
+			'### Nested Note',
+			'',
+			'Should also be stripped with the section.',
+		].join('\n');
+		const threadsSection = [
+			`## ${openThreadsHeading}`,
+			'',
+			`- **Thread:** ${threadTitle}`,
+			'  - **Status:** developing',
+		].join('\n');
+
+		const trailingParsed = parsePhaseEvents(`${planHead}\n\n${threadsSection}\n\n${resolvedSection}`);
+		expect(trailingParsed.events.map((event) => event.title)).toEqual([title]);
+		expect(trailingParsed.redactedFieldCount).toBe(0);
+		expect(trailingParsed.summaryMarkdown).not.toContain(resolvedHeading);
+		expect(trailingParsed.summaryMarkdown).not.toContain(retiredTitle);
+		expect(trailingParsed.summaryMarkdown).not.toContain('leaked retired outcome');
+		expect(trailingParsed.summaryMarkdown).not.toContain('Nested Note');
+		expect(trailingParsed.summaryMarkdown).toContain(threadTitle);
+		expect(trailingParsed.summaryMarkdown).not.toMatch(/(?:\r?\n){3,}/);
+		expect(trailingParsed.summaryMarkdown.endsWith('\n')).toBe(false);
+
+		const middleParsed = parsePhaseEvents(`${planHead}\n\n${resolvedSection}\n\n${threadsSection}\n`);
+		expect(middleParsed.events.map((event) => event.title)).toEqual([title]);
+		expect(middleParsed.redactedFieldCount).toBe(0);
+		expect(middleParsed.summaryMarkdown).not.toContain(resolvedHeading);
+		expect(middleParsed.summaryMarkdown).not.toContain(retiredTitle);
+		expect(middleParsed.summaryMarkdown).not.toContain('leaked retired outcome');
+		expect(middleParsed.summaryMarkdown).not.toContain('Nested Note');
+		expect(middleParsed.summaryMarkdown).toContain(threadTitle);
+		expect(middleParsed.summaryMarkdown).not.toMatch(/(?:\r?\n){3,}/);
+		expect(middleParsed.summaryMarkdown.endsWith('\n')).toBe(true);
+		expect(middleParsed.summaryMarkdown.endsWith('\n\n')).toBe(false);
+
+		const segmented = segmentPhaseEventsForDisplay(`${planHead}\n\n${resolvedSection}\n\n${threadsSection}`);
+		expect(segmented.events.map((event) => event.title)).toEqual([title]);
+
+		expect(parsePhaseEvents(resolvedSection, { states: [] }).summaryMarkdown).toBe('');
+	});
+
+	it('fails open for non-phase-event text containing a Resolved Events heading', () => {
+		const resolvedHeading = locale === 'en' ? 'Resolved Events' : '已解決事件';
+		const markdown = ['# Notes', '', `## ${resolvedHeading}`, '', 'Just prose notes.'].join('\n');
+
+		const parsed = parsePhaseEvents(markdown);
+		expect(parsed.events).toEqual([]);
+		expect(parsed.summaryMarkdown).toBe(markdown);
 	});
 
 	it('segments Phase Events Markdown losslessly for ScenePlotPanel display', () => {
