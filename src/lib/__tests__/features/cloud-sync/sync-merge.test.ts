@@ -1887,6 +1887,45 @@ describe('mergeIncomingStory inventory history preservation', () => {
 		expect(await merge(data)).toBe('merged');
 		expect(await readInventory('line-2')).toEqual([{ id: 'inv-9', item_name: 'Sword', equip_status: 'carried' }]);
 	});
+
+	// WHY: a row attached to the fork-point message must follow the cloned
+	// message onto the preservation fork, not keep the yielded line's tip id.
+	it('remaps preserved inventory message_id to the cloned tip message on fork', async () => {
+		await seedScenes(['m1', 'm2']);
+		await insertInventoryRows([archiveInventory({ id: 'inv-1', messageId: 'm2', sceneNumber: 2 })]);
+
+		const result = await merge(makeArchive({ inventory: [] }));
+
+		expect(result).toBe('merged');
+		const forkId = await forkLineId();
+		const forkMessages = await getMessagesForLine(forkId);
+		const forkTipId = forkMessages[forkMessages.length - 1].id;
+		expect(forkTipId).not.toBe('m2');
+		const forkInventory = await testDb.select<{ item_name: string; message_id: string }[]>(
+			'SELECT item_name, message_id FROM inventory WHERE act_line_id = $1',
+			[forkId]
+		);
+		expect(forkInventory).toEqual([{ item_name: 'Sword', message_id: forkTipId }]);
+		expect(await readInventory('line-1')).toEqual([]);
+	});
+
+	// WHY: messages without scene_number make the fork scene null; the
+	// MAX_SAFE_INTEGER sentinel must still preserve scene-numbered inventory.
+	it('preserves scene-numbered inventory on tip forks when messages have no scene number', async () => {
+		await seedLine(['m1', 'm2']);
+		await insertInventoryRows([archiveInventory({ id: 'inv-1', messageId: 'm1', sceneNumber: 1 })]);
+
+		const result = await merge(makeArchive({ inventory: [] }));
+
+		expect(result).toBe('merged');
+		const forkId = await forkLineId();
+		const forkInventory = await testDb.select<{ item_name: string; scene_number: number | null }[]>(
+			'SELECT item_name, scene_number FROM inventory WHERE act_line_id = $1',
+			[forkId]
+		);
+		expect(forkInventory).toEqual([{ item_name: 'Sword', scene_number: 1 }]);
+		expect(await readInventory('line-1')).toEqual([]);
+	});
 });
 
 describe('inventoryHistoriesEqual', () => {

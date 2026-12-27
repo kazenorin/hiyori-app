@@ -474,12 +474,13 @@ export async function mergeIncomingActLine(input: MergeIncomingInput): Promise<M
 		// state to the fork before the original line is deleted.
 		await cloneDirectorNotes(input.actLineId, fork.id);
 		// A fork whose prefix has no scene number is a tip fork: there is no
-		// scene cutoff, so clone the whole history (MAX_SAFE_INTEGER sentinel).
-		// Skipping the clone would drop profiles from both lines, because the
-		// yielded line's rows are deleted right after.
+		// scene cutoff, so clone the whole profile and inventory history
+		// (MAX_SAFE_INTEGER sentinel). Skipping either clone would drop that
+		// state from both lines, because the yielded line's rows are deleted
+		// right after.
 		const forkSceneNumber = await getSceneNumberAtSequence(input.actLineId, forkSequence);
 		await cloneCharacterProfiles(input.actLineId, fork.id, forkSceneNumber ?? Number.MAX_SAFE_INTEGER);
-		await cloneInventory(input.actLineId, fork.id);
+		await cloneInventory(input.actLineId, fork.id, forkSceneNumber ?? Number.MAX_SAFE_INTEGER, remappedMessageIds);
 		// Mirror the act-plot file onto the fork (forkActLine does the same;
 		// only interview forks diverge and skip the copy).
 		const actForFork = await getAct(meta.actId);

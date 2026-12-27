@@ -464,7 +464,7 @@ export async function forkActLine(fromLineId: string, fromSequence: number, actI
 	if (forkSceneNumber !== null) {
 		await cloneCharacterProfiles(fromLineId, lineMeta.id, forkSceneNumber);
 	}
-	await cloneInventory(fromLineId, lineMeta.id);
+	await cloneInventory(fromLineId, lineMeta.id, forkSceneNumber, remappedMessageIds);
 
 	await selectActLine(lineMeta.id);
 
@@ -548,7 +548,7 @@ export async function forkActLineForInterview(
 	if (forkSceneNumber !== null) {
 		await cloneCharacterProfiles(fromLineId, lineMeta.id, forkSceneNumber);
 	}
-	await cloneInventory(fromLineId, lineMeta.id);
+	await cloneInventory(fromLineId, lineMeta.id, forkSceneNumber, remappedMessageIds);
 
 	return lineMeta;
 }

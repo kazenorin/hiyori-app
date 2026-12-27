@@ -287,9 +287,27 @@ export async function insertInventoryRows(rows: InsertInventoryRowInput[]): Prom
 	}
 }
 
-export async function cloneInventory(fromActLineId: string, toActLineId: string): Promise<void> {
+export async function cloneInventory(
+	fromActLineId: string,
+	toActLineId: string,
+	maxSceneNumber: number | null,
+	remappedMessageIds?: ReadonlyMap<string, string>
+): Promise<void> {
 	const db = getDatabase();
-	const rows = await db.select<InventoryRow[]>('SELECT * FROM inventory WHERE act_line_id = $1', [fromActLineId]);
+	const rows =
+		maxSceneNumber === null
+			? await db.select<InventoryRow[]>(
+					`SELECT * FROM inventory
+					 WHERE act_line_id = $1 AND scene_number IS NULL
+					 ORDER BY rowid ASC`,
+					[fromActLineId]
+				)
+			: await db.select<InventoryRow[]>(
+					`SELECT * FROM inventory
+					 WHERE act_line_id = $1 AND (scene_number IS NULL OR scene_number <= $2)
+					 ORDER BY COALESCE(scene_number, -1) ASC, rowid ASC`,
+					[fromActLineId, maxSceneNumber]
+				);
 	for (const row of rows) {
 		await db.execute(
 			`INSERT INTO inventory (id, story_id, act_line_id, message_id, scene_number, character_canonical_name, item_name, event_type, category, equip_status, description, created_at)
@@ -298,7 +316,7 @@ export async function cloneInventory(fromActLineId: string, toActLineId: string)
 				crypto.randomUUID(),
 				row.story_id,
 				toActLineId,
-				row.message_id,
+				remappedMessageIds?.get(row.message_id) ?? row.message_id,
 				row.scene_number,
 				row.character_canonical_name,
 				row.item_name,

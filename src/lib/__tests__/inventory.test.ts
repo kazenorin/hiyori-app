@@ -17,6 +17,7 @@ vi.mock('#lib/db/database.ts', () => ({
 
 import {
 	appendInventoryEvents,
+	cloneInventory,
 	deleteInventoryItemHistory,
 	deleteInventoryRow,
 	getInventoryRowsUpToScene,
@@ -334,6 +335,45 @@ describe('inventory DB layer', () => {
 				'elena-the-brave',
 				'Iron Sword',
 			]);
+		});
+	});
+
+	describe('cloneInventory', () => {
+		it('filters by the scene cutoff, orders rows, and remaps message ids', async () => {
+			mockDbSelectResults = [
+				[
+					makeRow({ id: 'src-base', message_id: 'm-base', scene_number: null }),
+					makeRow({ id: 'src-1', message_id: 'm1', scene_number: 1 }),
+					makeRow({ id: 'src-2', message_id: 'm2', scene_number: 1 }),
+				],
+			];
+
+			await cloneInventory('line-1', 'line-2', 1, new Map([['m1', 'cloned-m1']]));
+
+			expect(mockDb.select).toHaveBeenCalledWith(expect.stringContaining('scene_number IS NULL OR scene_number <= $2'), ['line-1', 1]);
+			expect(mockDb.select).toHaveBeenCalledWith(expect.stringContaining('ORDER BY COALESCE(scene_number, -1) ASC, rowid ASC'), [
+				'line-1',
+				1,
+			]);
+			expect(mockDb.execute).toHaveBeenCalledTimes(3);
+			expect(insertParams(0)[2]).toBe('line-2');
+			expect(insertParams(0)[3]).toBe('m-base');
+			expect(insertParams(1)[3]).toBe('cloned-m1');
+			expect(insertParams(2)[3]).toBe('m2');
+			expect(insertParams(0)[0]).not.toBe('src-base');
+		});
+
+		it('clones only baseline rows when maxSceneNumber is null', async () => {
+			mockDbSelectResults = [[makeRow({ id: 'src-base', message_id: 'm-base', scene_number: null })]];
+
+			await cloneInventory('line-1', 'line-2', null);
+
+			expect(mockDb.select).toHaveBeenCalledWith(expect.stringContaining('scene_number IS NULL'), ['line-1']);
+			expect(mockDb.select).toHaveBeenCalledWith(expect.stringContaining('ORDER BY rowid ASC'), ['line-1']);
+			expect(mockDb.select.mock.calls[0][0]).not.toMatch(/scene_number <=/);
+			expect(mockDb.execute).toHaveBeenCalledTimes(1);
+			expect(insertParams(0)[2]).toBe('line-2');
+			expect(insertParams(0)[3]).toBe('m-base');
 		});
 	});
 });
