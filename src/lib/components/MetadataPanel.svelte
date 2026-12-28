@@ -51,7 +51,7 @@
 	{#if expanded && metadata.phases?.length}
 		<div class="mt-1.5 space-y-0.5">
 			{#each metadata.phases as phase (phase.phaseName)}
-				{@const barWidth = Math.max((phase.totalTokens / maxPhaseTokens) * 100, 2)}
+				{const barWidth = $derived(Math.max((phase.totalTokens / maxPhaseTokens) * 100, 2))}
 				<div class="flex items-center gap-2 text-[11px] font-mono text-surface-400-500">
 					<span class="w-24 shrink-0 truncate" title={formatPhaseName(phase.phaseName as PhaseName)}>
 						{formatPhaseName(phase.phaseName as PhaseName)}

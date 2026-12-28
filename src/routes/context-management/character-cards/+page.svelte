@@ -440,8 +440,8 @@
 
 		<!-- Generation Progress Overlay -->
 		{#if getIsGenerating()}
-			{@const total = getProgress()?.total ?? getCharacters().length}
-			{@const completed = getProgress()?.completed ?? 0}
+			{const total = $derived(getProgress()?.total ?? getCharacters().length)}
+			{const completed = $derived(getProgress()?.completed ?? 0)}
 			<div
 				class="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50"
 				role="alert"

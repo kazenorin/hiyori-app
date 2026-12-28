@@ -127,8 +127,8 @@
 	{#if structured}
 		<div class="space-y-3">
 			{#each rows as row, index (row.id)}
-				{@const missing = emptyIndexes.includes(index)}
-				{@const duplicate = duplicateIndexes.includes(index)}
+				{const missing = $derived(emptyIndexes.includes(index))}
+				{const duplicate = $derived(duplicateIndexes.includes(index))}
 				<div
 					class="rounded-(--radius-container) border p-3 space-y-2 {missing || duplicate
 						? 'border-error-500/50'

@@ -40,8 +40,8 @@
 
 <Accordion collapsible>
 	{#each acts as act, actIndex (act.actId)}
-		{@const sceneNumbers = assignSceneNumbers(act.messages)}
-		{@const count = visibleCount(act.messages)}
+		{const sceneNumbers = $derived(assignSceneNumbers(act.messages))}
+		{const count = $derived(visibleCount(act.messages))}
 		<Accordion.Item value={act.actId}>
 			<Accordion.ItemTrigger class="flex items-center gap-2">
 				<span class="font-semibold">{act.actName}</span>
@@ -65,8 +65,8 @@
 									<tbody>
 										{#each act.messages as msg, messageIndex (msg.id)}
 											{#if msg.role !== 'system'}
-												{@const isRemoved = msg.removed}
-												{@const sceneNum = sceneNumbers.get(messageIndex)}
+												{const isRemoved = $derived(msg.removed)}
+												{const sceneNum = $derived(sceneNumbers.get(messageIndex))}
 												<tr class="border-b border-surface-200-800 transition-opacity {isRemoved ? 'opacity-30 line-through' : ''}">
 													<td class="px-3 py-2 text-surface-500 font-mono text-xs">
 														{sceneNum ?? '—'}

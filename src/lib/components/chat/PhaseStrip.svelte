@@ -52,9 +52,9 @@
 {#if phases.length > 0 || contexts.length > 0}
 	<div class="flex flex-wrap items-center gap-1.5 pb-2 mb-3 border-b border-surface-200-800">
 		{#each phases as phase, pi (pi)}
-			{@const label = t(PHASE_LABEL_KEYS[phase.phaseName])}
-			{@const streaming = streamingPhases.includes(phase.phaseName)}
-			{@const failed = !streaming && isRetrying(phase)}
+			{const label = $derived(t(PHASE_LABEL_KEYS[phase.phaseName]))}
+			{const streaming = $derived(streamingPhases.includes(phase.phaseName))}
+			{const failed = $derived(!streaming && isRetrying(phase))}
 			<button
 				type="button"
 				class="inline-flex items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1 text-xs transition-colors cursor-pointer {streaming
@@ -77,7 +77,7 @@
 			</button>
 		{/each}
 		{#if contexts.length > 0}
-			{@const label = t('chat.context.button')}
+			{const label = $derived(t('chat.context.button'))}
 			<button
 				type="button"
 				class="ml-auto md:ml-0 inline-flex items-center gap-1.5 rounded-full border border-transparent px-2.5 py-1 text-xs transition-colors cursor-pointer text-surface-500 hover:bg-surface-200-800 hover:text-surface-700-300"

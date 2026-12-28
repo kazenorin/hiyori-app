@@ -1014,7 +1014,7 @@
 					{/if}
 
 					{#if getInterruptedRun()}
-						{@const interrupted = getInterruptedRun()}
+						{const interrupted = $derived(getInterruptedRun())}
 						{#if interrupted}
 							<div class="rounded-(--radius-container) border border-warning-500/50 bg-warning-100-900 p-4 space-y-3">
 								<div>

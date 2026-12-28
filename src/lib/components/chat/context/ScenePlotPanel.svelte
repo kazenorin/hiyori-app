@@ -235,7 +235,7 @@
 							<ul class="list-disc pl-5 mb-3 space-y-2">
 								{#each block.items as item, itemIndex (itemIndex)}
 									{#if item.kind === 'event'}
-										{@const status = reconciledStates.get(item.entry.normalizedTitle)}
+										{const status = $derived(reconciledStates.get(item.entry.normalizedTitle))}
 										<li class="leading-relaxed">
 											<div class="flex flex-wrap items-center gap-2">
 												<span>

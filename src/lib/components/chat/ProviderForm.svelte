@@ -233,7 +233,7 @@
 								class="mt-1 w-full min-h-11 px-4 rounded-lg border border-surface-200-800 bg-surface-50-950 hover:bg-surface-100-900 text-surface-950-50 text-sm text-left flex items-center justify-between gap-2 transition-colors"
 								onclick={handleOpenModelPicker}
 							>
-								<span class="truncate" class:opacity-50={!formModel}>{formModel || t('settings.modelPlaceholder')}</span>
+								<span class={['truncate', { 'opacity-50': !formModel }]}>{formModel || t('settings.modelPlaceholder')}</span>
 								<Icon name="chevron-down" class="w-4 h-4 shrink-0 opacity-50" />
 							</button>
 						{:else if availableModels.length > 0}

@@ -62,7 +62,7 @@
 	<div class="fixed bottom-0 left-0 right-0 z-40 bg-surface-50-950 border-t border-surface-200-800 pb-safe">
 		<div class="flex items-center justify-around h-[52px]">
 			{#each tabs as tab (tab.id)}
-				{@const highlight = tab.highlight ?? false}
+				{const highlight = $derived(tab.highlight ?? false)}
 				<button
 					type="button"
 					class="flex flex-col items-center justify-center flex-1 h-full gap-0.5 {highlight || mobileNav.activeTab === tab.id

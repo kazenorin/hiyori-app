@@ -205,7 +205,7 @@
 
 	<div bind:this={storyListEl} class="space-y-1">
 		{#each stories as story (story.id)}
-			{@const isActiveStory = activeStoryId === story.id}
+			{const isActiveStory = $derived(activeStoryId === story.id)}
 			<div class="relative" data-story-id={story.id}>
 				<button
 					class="mx-auto flex h-10 w-10 items-center justify-center rounded-lg border text-sm font-medium cursor-pointer {isActiveStory
@@ -270,7 +270,7 @@
 									{/if}
 								</button>
 								{#if !effectiveGroupByLine}
-									{@const act = acts.find((a) => a.id === group.id)}
+									{const act = $derived(acts.find((a) => a.id === group.id))}
 									{#if act}
 										<SidebarRowMenu
 											kind="act"
@@ -317,13 +317,14 @@
 									<!-- Selected-group bounding rectangle -->
 									<div class="flex flex-col items-center gap-1 rounded-md bg-surface-300-700 p-1">
 										{#each group.lines as line (line.lineId)}
-											{@const lineMeta = storyActLines.find((l) => l.id === line.lineId)}
-											{@const lineAct = lineMeta ? acts.find((a) => a.id === lineMeta.actId) : undefined}
-											{@const canDeleteLine =
+											{const lineMeta = $derived(storyActLines.find((l) => l.id === line.lineId))}
+											{const lineAct = $derived(lineMeta ? acts.find((a) => a.id === lineMeta.actId) : undefined)}
+											{const canDeleteLine = $derived(
 												lineMeta && lineAct
 													? (lineAct.actNumber !== 1 || storyActLines.filter((l) => l.actId === lineMeta.actId).length > 1) &&
-														canActLineBeDeleted(line.lineId, acts)
-													: false}
+															canActLineBeDeleted(line.lineId, acts)
+													: false
+											)}
 											<div class="relative">
 												<button
 													class="flex h-7 w-7 items-center justify-center rounded-md text-xs cursor-pointer {activeActLineId === line.lineId

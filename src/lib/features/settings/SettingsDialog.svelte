@@ -97,7 +97,7 @@
 					<p class="md:hidden px-4 pt-3 text-xs text-surface-500">{t('settings.settingsAutoSaved')}</p>
 					<div class="flex-1 overflow-y-auto p-4 md:p-6">
 						{#if active}
-							{@const Section = active.component}
+							{const Section = $derived(active.component)}
 							<Section />
 						{/if}
 					</div>

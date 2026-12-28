@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { fromAction } from 'svelte/attachments';
+	import { on } from 'svelte/events';
 	import { swipeable, type SwipeEndEventDetail } from '@svelte-put/swipeable';
 	import { Pencil, Trash2 } from '@lucide/svelte';
 	import RenameInput from './RenameInput.svelte';
@@ -73,6 +75,8 @@
 	}: Props = $props();
 
 	const SIZE_CLASS = $derived(size === 'sm' ? 'text-sm' : 'text-xs');
+	const swipeableAttachment = fromAction(swipeable, () => swipeConfig);
+	const swipeEndAttachment = (node: HTMLElement) => on(node, 'swipeend', (event) => onSwipeEnd(event as CustomEvent<SwipeEndEventDetail>));
 	const HOVER_CLASS = $derived(
 		`group flex items-center justify-between ${SIZE_CLASS} ${indentClass(indent)} rounded-(--radius-base) transition-colors duration-150 cursor-pointer`
 	);
@@ -115,9 +119,9 @@
 {:else}
 	<div
 		class="relative overflow-hidden w-full select-none touch-pan-y"
-		use:swipeable={swipeConfig}
+		{@attach swipeableAttachment}
+		{@attach swipeEndAttachment}
 		data-swipe-row={rowId}
-		onswipeend={onSwipeEnd}
 	>
 		{#if isOpen && openOffset < 0}
 			<button

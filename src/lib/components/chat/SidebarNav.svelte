@@ -469,11 +469,11 @@
 
 						<!-- Lineage groups if toggled, else acts -->
 						{#if getActiveStoryId() === story.id}
-							{@const lineage = lineageByStory.get(story.id)}
-							{@const groupOn = (getSettings().groupByActLine[story.id] ?? false) && (lineage?.toggleVisible ?? false)}
+							{const lineage = $derived(lineageByStory.get(story.id))}
+							{const groupOn = $derived((getSettings().groupByActLine[story.id] ?? false) && (lineage?.toggleVisible ?? false))}
 							{#if groupOn && lineage}
 								{#each lineage.groups as group (group.leafId)}
-									{@const expanded = group.items.some((i) => i.lineId === getActiveActLineId())}
+									{const expanded = $derived(group.items.some((i) => i.lineId === getActiveActLineId()))}
 									<div class="ml-3 space-y-0.5">
 										<SidebarRow
 											rowId={'group-' + group.leafId}

@@ -40,7 +40,7 @@
 	{disabled}
 	onclick={handleOpen}
 >
-	<span class="truncate" class:opacity-50={!selectedLabel}>{selectedLabel || placeholder}</span>
+	<span class={['truncate', { 'opacity-50': !selectedLabel }]}>{selectedLabel || placeholder}</span>
 	<Icon name="chevron-down" class="w-4 h-4 shrink-0 opacity-50" />
 </button>
 

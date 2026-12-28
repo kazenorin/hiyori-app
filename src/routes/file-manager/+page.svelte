@@ -670,7 +670,7 @@
 {/snippet}
 
 {#snippet configActionBar()}
-	{@const mc = selectedNode?.managedConfig}
+	{const mc = $derived(selectedNode?.managedConfig)}
 	<div class="flex flex-wrap items-center gap-2 mb-2">
 		{#if mc === 'managed'}
 			<button class="btn preset-tonal text-xs" type="button" onclick={openCopyPanel} disabled={actions.isCopying}>
@@ -750,7 +750,7 @@
 			{/if}
 		{/if}
 		{#if mc === undefined}
-			{@const isCritical = selectedFilePath ? isCriticalSystemFile(selectedFilePath, selectedNode?.folderType) : false}
+			{const isCritical = $derived(selectedFilePath ? isCriticalSystemFile(selectedFilePath, selectedNode?.folderType) : false)}
 			<p class="text-xs {isCritical ? 'text-warning-500' : 'text-surface-600-400'}">
 				{isCritical ? t('fileManager.criticalFileDescription') : t('fileManager.unmanagedFileDescription')}
 			</p>
@@ -803,7 +803,7 @@
 	</div>
 
 	{#if showCopyPanel}
-		{@const sourceStoryFolder = selectedFilePath?.split('/')[0] ?? ''}
+		{const sourceStoryFolder = $derived(selectedFilePath?.split('/')[0] ?? '')}
 		<div class="border border-surface-200-800 rounded-lg p-3 mb-2 space-y-2">
 			<select
 				class="w-full rounded border border-surface-200-800 bg-surface-50-950 px-3 py-1.5 text-xs text-surface-900-100"
@@ -943,7 +943,7 @@
 
 <Modal bind:open={showRenameModal} title={t('fileManager.rename')}>
 	{#snippet body()}
-		{@const isCriticalRename = pendingRenamePath ? isCriticalSystemFile(pendingRenamePath, selectedNode?.folderType) : false}
+		{const isCriticalRename = $derived(pendingRenamePath ? isCriticalSystemFile(pendingRenamePath, selectedNode?.folderType) : false)}
 		<div class="space-y-2">
 			{#if isCriticalRename}
 				<p class="text-xs text-warning-500">{t('fileManager.criticalFileDescription')}</p>
@@ -969,7 +969,7 @@
 		</div>
 	{/snippet}
 	{#snippet footer()}
-		{@const isCriticalRename = pendingRenamePath ? isCriticalSystemFile(pendingRenamePath, selectedNode?.folderType) : false}
+		{const isCriticalRename = $derived(pendingRenamePath ? isCriticalSystemFile(pendingRenamePath, selectedNode?.folderType) : false)}
 		<div class="flex justify-end gap-3">
 			<button
 				class="btn preset-tonal"

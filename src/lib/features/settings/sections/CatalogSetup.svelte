@@ -168,7 +168,7 @@
 			class="mt-1 flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border border-surface-200-800 bg-surface-50-950 px-4 text-left text-sm text-surface-950-50 transition-colors hover:bg-surface-100-900"
 			onclick={openSelector}
 		>
-			<span class="truncate" class:opacity-50={!canSave}>
+			<span class={['truncate', { 'opacity-50': !canSave }]}>
 				{canSave
 					? `${t('settings.catalog.selectModels')} — ${t('settings.catalog.nSelected', { count: selectedIds.size })}`
 					: t('settings.catalog.selectModels')}

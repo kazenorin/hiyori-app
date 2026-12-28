@@ -357,7 +357,7 @@
 			</thead>
 			<tbody>
 				{#each items as item (item.itemName)}
-					{@const latest = item.entries[item.entries.length - 1]}
+					{const latest = $derived(item.entries[item.entries.length - 1])}
 					<tr class="border-t border-surface-200-800">
 						<td class="py-2 pr-2">
 							<button
@@ -550,7 +550,7 @@
 						</thead>
 						<tbody>
 							{#each viewedItem.entries as entry (entry.id)}
-								{@const editableEntry = canMutate && entry.sceneNumber === clickedSceneNumber}
+								{const editableEntry = $derived(canMutate && entry.sceneNumber === clickedSceneNumber)}
 								<tr class="border-t border-surface-200-800 align-top">
 									<td class="py-2 pr-2 text-surface-500">{originLabel(entry.sceneNumber)}</td>
 									<td class="py-2 pr-2">{eventLabel(entry.eventType)}</td>
