@@ -379,12 +379,7 @@ interface ClassifiedToken {
 	isResolvedSection: boolean;
 }
 
-function classifyTokens(
-	source: string,
-	standaloneHeader: string,
-	chainHeader: string,
-	resolvedHeader: string
-): ClassifiedToken[] {
+function classifyTokens(source: string, standaloneHeader: string, chainHeader: string, resolvedHeader: string): ClassifiedToken[] {
 	let currentSection: PhaseEventSection = 'unknown';
 	let skipUntilDepth: number | null = null;
 	return marked.lexer(source).map((token) => {
@@ -511,10 +506,7 @@ interface ReconcileStatesResult {
 	unmatchedResolved: ResolvedPhaseEventState[];
 }
 
-function reconcileStatesInternal(
-	events: readonly PhaseEventEntry[],
-	states: readonly ResolvedPhaseEventState[]
-): ReconcileStatesResult {
+function reconcileStatesInternal(events: readonly PhaseEventEntry[], states: readonly ResolvedPhaseEventState[]): ReconcileStatesResult {
 	const matched = new Map<string, ResolvedPhaseEventState>();
 	const unmatchedResolved: ResolvedPhaseEventState[] = [];
 	if (states.length === 0) return { matched, unmatchedResolved };

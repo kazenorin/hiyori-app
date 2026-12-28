@@ -278,9 +278,7 @@ function normalizeRoleSnapshot(raw: unknown): RoleProfileSnapshot {
 	const reviewerMode = raw.reviewerMode === 'detailed' || raw.reviewerMode === 'quick' ? raw.reviewerMode : defaults.reviewerMode;
 	const frequency = raw.reevaluationFrequency;
 	const reevaluationFrequency =
-		typeof frequency === 'number' && Number.isFinite(frequency)
-			? Math.min(20, Math.max(1, frequency))
-			: defaults.reevaluationFrequency;
+		typeof frequency === 'number' && Number.isFinite(frequency) ? Math.min(20, Math.max(1, frequency)) : defaults.reevaluationFrequency;
 	return {
 		roleAssignments: normalizeRoleAssignments(raw.roleAssignments),
 		roleCallSettings: isPlainObject(raw.roleCallSettings)
@@ -324,10 +322,7 @@ function normalizeEnabledModels(value: unknown): CatalogModelEntry[] {
 	if (!Array.isArray(value)) return [];
 	return value.filter(
 		(entry): entry is CatalogModelEntry =>
-			isPlainObject(entry) &&
-			typeof entry.id === 'string' &&
-			entry.id.trim().length > 0 &&
-			isPlainObject(entry.snapshot)
+			isPlainObject(entry) && typeof entry.id === 'string' && entry.id.trim().length > 0 && isPlainObject(entry.snapshot)
 	);
 }
 

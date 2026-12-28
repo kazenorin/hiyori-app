@@ -366,7 +366,9 @@ describe('buildPhaseMessages', () => {
 			{
 				upcomingScenePlot: undefined,
 				plotMode: 'phaseEvent',
-				phaseEventStates: [{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 }],
+				phaseEventStates: [
+					{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
+				],
 			},
 			{
 				upcomingScenePlot: undefined,
@@ -376,7 +378,9 @@ describe('buildPhaseMessages', () => {
 			{
 				upcomingScenePlot: undefined,
 				plotMode: 'guidance',
-				phaseEventStates: [{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 }],
+				phaseEventStates: [
+					{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
+				],
 			},
 			{
 				upcomingScenePlot: '## Resolved Events\n\n- **Event:** Copied Old Event',
@@ -683,9 +687,7 @@ describe('buildPhaseMessages', () => {
 			...ctx,
 			upcomingScenePlot: plain,
 			plotMode: 'phaseEvent',
-			phaseEventStates: [
-				{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 6, updatedScene: 6 },
-			],
+			phaseEventStates: [{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 6, updatedScene: 6 }],
 		};
 
 		const joined = buildPhaseMessages(trackedCtx, [], 'TASK', '')
@@ -702,9 +704,7 @@ describe('buildPhaseMessages', () => {
 			...ctx,
 			upcomingScenePlot: 'PLAN THE SCENE',
 			plotMode: 'guidance',
-			phaseEventStates: [
-				{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 },
-			],
+			phaseEventStates: [{ title: 'Retired Omen', normalizedTitle: 'retired omen', status: 'resolved', resolvedScene: 4, updatedScene: 4 }],
 		};
 
 		const joined = buildPhaseMessages(trackedCtx, [], 'TASK', '')

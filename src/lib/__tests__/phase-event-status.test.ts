@@ -420,12 +420,7 @@ describe.each(LOCALES)('phase-event status projection & display segmentation (%s
 			'',
 			'Should also be stripped with the section.',
 		].join('\n');
-		const threadsSection = [
-			`## ${openThreadsHeading}`,
-			'',
-			`- **Thread:** ${threadTitle}`,
-			'  - **Status:** developing',
-		].join('\n');
+		const threadsSection = [`## ${openThreadsHeading}`, '', `- **Thread:** ${threadTitle}`, '  - **Status:** developing'].join('\n');
 
 		const trailingParsed = parsePhaseEvents(`${planHead}\n\n${threadsSection}\n\n${resolvedSection}`);
 		expect(trailingParsed.events.map((event) => event.title)).toEqual([title]);

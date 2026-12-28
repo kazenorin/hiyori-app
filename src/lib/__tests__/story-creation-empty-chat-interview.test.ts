@@ -136,15 +136,9 @@ describe('handleDiscussPlotFromEmptyChat', () => {
 		await handleDiscussPlotFromEmptyChat(state.lineId);
 
 		expect(mocks.backupActPlot).toHaveBeenCalledWith(state.story, state.actLine, 1);
-		expect(mocks.enterActPlotInterviewMode).toHaveBeenCalledWith(
-			expect.objectContaining({ resumeFromPremises: true })
-		);
-		expect(mocks.ensureWorldFile.mock.invocationCallOrder[0]!).toBeLessThan(
-			mocks.backupActPlot.mock.invocationCallOrder[0]!
-		);
-		expect(mocks.backupActPlot.mock.invocationCallOrder[0]!).toBeLessThan(
-			mocks.enterActPlotInterviewMode.mock.invocationCallOrder[0]!
-		);
+		expect(mocks.enterActPlotInterviewMode).toHaveBeenCalledWith(expect.objectContaining({ resumeFromPremises: true }));
+		expect(mocks.ensureWorldFile.mock.invocationCallOrder[0]!).toBeLessThan(mocks.backupActPlot.mock.invocationCallOrder[0]!);
+		expect(mocks.backupActPlot.mock.invocationCallOrder[0]!).toBeLessThan(mocks.enterActPlotInterviewMode.mock.invocationCallOrder[0]!);
 		expect(getCreateStoryError()).toBeNull();
 		expect(getIsCreatingStory()).toBe(false);
 	});
@@ -232,9 +226,7 @@ describe('handleDiscussPlotFromEmptyChat', () => {
 
 		expect(mocks.restoreActPlotBackup).toHaveBeenCalledWith(backup);
 		expect(mocks.exitWorldBuilderMode).toHaveBeenCalledTimes(1);
-		expect(mocks.restoreActPlotBackup.mock.invocationCallOrder[0]!).toBeLessThan(
-			mocks.exitWorldBuilderMode.mock.invocationCallOrder[0]!
-		);
+		expect(mocks.restoreActPlotBackup.mock.invocationCallOrder[0]!).toBeLessThan(mocks.exitWorldBuilderMode.mock.invocationCallOrder[0]!);
 		expect(getCreateStoryError()).toBe('interview failed');
 		expect(getIsCreatingStory()).toBe(false);
 	});

@@ -144,9 +144,7 @@
 			: new Map<string, ResolvedPhaseEventState>()
 	);
 	const unmatchedResolvedStates = $derived(
-		plotMode === 'phaseEvent' && !editing
-			? getUnmatchedResolvedPhaseEventStates(segmented?.events ?? [], phaseEventStates)
-			: []
+		plotMode === 'phaseEvent' && !editing ? getUnmatchedResolvedPhaseEventStates(segmented?.events ?? [], phaseEventStates) : []
 	);
 	const eventLabel = $derived(hasParsedEvents ? phaseEventEventLabel() : '');
 

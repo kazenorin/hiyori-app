@@ -53,9 +53,9 @@ export default defineConfig({
 		}),
 	],
 	build: {
-		// AI SDK + zod and marked + bundled localized prompts are intentionally large,
-		// offline-cached chunks; the default 500 kB limit does not apply to this app.
-		chunkSizeWarningLimit: 1500,
+		// AI SDK + zod, marked + bundled localized prompts, and the generated catalog
+		// snapshot are intentionally large, offline-cached chunks.
+		chunkSizeWarningLimit: 2000,
 	},
 	clearScreen: false,
 	define: {

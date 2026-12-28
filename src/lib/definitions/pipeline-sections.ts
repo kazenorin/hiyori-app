@@ -140,9 +140,7 @@ export function phaseEventTurnUpdatesSection(sceneNumber: number | string, trans
  */
 export function resolvedPhaseEventsSubsection(states: readonly ResolvedPhaseEventState[]): string {
 	if (states.length === 0) return '';
-	const items = states.map(
-		(state) => `- **${state.title}** — ${phaseEventStatusResolvedAt(state.resolvedScene ?? state.updatedScene)}`
-	);
+	const items = states.map((state) => `- **${state.title}** — ${phaseEventStatusResolvedAt(state.resolvedScene ?? state.updatedScene)}`);
 	return `## ${phaseEventResolvedHeader()}\n\n${phaseEventResolvedDescription()}\n\n${items.join('\n')}`;
 }
 

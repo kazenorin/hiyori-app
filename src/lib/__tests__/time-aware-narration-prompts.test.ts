@@ -111,12 +111,8 @@ describe('time-aware narration prompt contracts', () => {
 			expect(interviewSystem, 'interview system timescale cue').toContain(
 				locale === 'en' ? "The story's natural timescale" : '故事的自然時間跨度'
 			);
-			expect(interviewSummary, 'interview summary timescale cue').toContain(
-				locale === 'en' ? 'in-world timescale' : '世界觀內時間跨度'
-			);
-			expect(ls('pipeline.extraction.actPlotTailoredExperiencePhaseEvent')).toContain(
-				locale === 'en' ? 'Time Horizon' : '時間跨度'
-			);
+			expect(interviewSummary, 'interview summary timescale cue').toContain(locale === 'en' ? 'in-world timescale' : '世界觀內時間跨度');
+			expect(ls('pipeline.extraction.actPlotTailoredExperiencePhaseEvent')).toContain(locale === 'en' ? 'Time Horizon' : '時間跨度');
 		});
 	});
 
@@ -154,7 +150,7 @@ describe('time-aware narration prompt contracts', () => {
 			locale === 'en'
 				? [
 						"Evaluate the current scene's time, location, mood, and the protagonist's physical and mental state.",
-						"When `# {{actPlotHeader}}` specifies a `Time Horizon`, align temporal pacing with it",
+						'When `# {{actPlotHeader}}` specifies a `Time Horizon`, align temporal pacing with it',
 						'- Current time & location:',
 						'- Suggested Setting: [immediate continuation, or conditional time transition if the player rests/waits/leaves + location]',
 						'- Suggested Setting: [continuation or natural time transition when fitting + potential future location]',
@@ -220,7 +216,7 @@ describe('time-aware narration prompt contracts', () => {
 				? [
 						'- **Time Progression & Transition Choices:**',
 						'Only when the current beat, conversation, or immediate threat in `## {{editorOutputHeader}}` has genuinely settled into a natural lull',
-						"When `# {{actPlotHeader}}` specifies a `Time Horizon`, scale the jump to match it",
+						'When `# {{actPlotHeader}}` specifies a `Time Horizon`, scale the jump to match it',
 						'Never offer a time-skip choice while urgent danger, active confrontation, or an unanswered in-room question is live.',
 					]
 				: [
@@ -240,13 +236,13 @@ describe('time-aware narration prompt contracts', () => {
 
 		const requiredPhaseEvent =
 			locale === 'en'
-					? [
+				? [
 						'- **Time Progression & Transition Choices:**',
 						'Only when no `Active` event demands immediate in-scene action and the current beat in `## {{editorOutputHeader}}` has genuinely settled',
 						'`# {{phaseEventTurnUpdatesHeader}}` when present',
 						'# {{phaseEventNewPhasePlanHeader}}',
 						'# {{phaseEventPhaseTransitionHeader}}',
-						"When `# {{actPlotHeader}}` specifies a `Time Horizon`, scale the jump to match it",
+						'When `# {{actPlotHeader}}` specifies a `Time Horizon`, scale the jump to match it',
 						'Never offer a time-skip choice mid-confrontation, during urgent danger, or while an `Active` event is unfolding',
 						'keep its 2 Event Steering slots intact',
 						'offer at most one grounded transition choice without spoiling any time-gated event',

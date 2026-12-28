@@ -196,7 +196,7 @@ async function renderReviewer(opts: RenderOptions): Promise<string> {
 	settingsMock.isMemoryAvailable.mockReturnValue(opts.memoryAvailable ?? false);
 	settingsMock.isInventoryAvailable.mockReturnValue(opts.inventoryAvailable ?? false);
 
-	let captured: Record<string, string[]> = {};
+	const captured: Record<string, string[]> = {};
 	executeStreamingPhaseMock.mockImplementation(async (params, state) => {
 		captured[params.phaseName] = (params.messages as { content: string }[]).map((message) => message.content);
 		return {

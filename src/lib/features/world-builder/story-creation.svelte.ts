@@ -27,12 +27,7 @@ import { formatRequirementsBlockFromLines } from '#lib/definitions/requirements.
 import { loadActLineMessages, sendInitialNarration } from '#lib/ai/chat.svelte.ts';
 import { resolveStoryFolder } from '#lib/fs/story-folders.ts';
 import { updateWorldCard, ensureWorldFile } from '#lib/ai/world-generator/index.ts';
-import {
-	ensureActPlot,
-	backupActPlot,
-	restoreActPlotBackup,
-	type ActPlotBackupResult,
-} from '#lib/ai/act-plot/index.ts';
+import { ensureActPlot, backupActPlot, restoreActPlotBackup, type ActPlotBackupResult } from '#lib/ai/act-plot/index.ts';
 import { getActLine, getPrecedingActSummary, getPremisesMessages, getMessagesForLine, getEndingType } from '#lib/db/act-lines.ts';
 import { getAct, getActByActLineId } from '#lib/db/acts.ts';
 import { ensureActCard } from '#lib/features/act-card-generator/index.ts';

@@ -251,9 +251,7 @@ function resolveUpcomingScenePlot(
 	return { cleaned: '', text: resolvedPhaseEventsSubsection(unmatchedResolved), redacted: false, events: [], reconciledStates: new Map() };
 }
 
-export function hasUpcomingScenePlot(
-	ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode' | 'phaseEventStates'>
-): boolean {
+export function hasUpcomingScenePlot(ctx: Pick<PipelineContext, 'upcomingScenePlot' | 'plotMode' | 'phaseEventStates'>): boolean {
 	return resolveUpcomingScenePlot(ctx) !== undefined;
 }
 

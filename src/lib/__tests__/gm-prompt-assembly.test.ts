@@ -39,7 +39,6 @@ const executeStreamingPhaseMock = vi.mocked(executeStreamingPhase);
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
 type Locale = (typeof LOCALES)[number];
 const PLOT_MODES = ['guidance', 'phaseEvent'] as const;
-type PlotMode = (typeof PLOT_MODES)[number];
 const LOCALE_PLOT_MODES = LOCALES.flatMap((locale) => PLOT_MODES.map((plotMode) => [locale, plotMode] as const));
 
 const ROLE_HEADING: Record<Locale, string> = { en: '# Your Role', 'zh-Hant-HK': '# 你的角色' };

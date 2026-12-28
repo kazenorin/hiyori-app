@@ -1068,9 +1068,7 @@ describe('settings', () => {
 						{ id: 'p2', name: 'Other', snapshot: { reevaluationFrequency: 5 } },
 					],
 					activeRoleProfileId: 'p1',
-					providers: [
-						{ id: 'custom', name: 'Custom', provider: 'openai', apiType: 'responses', baseURL: '', model: 'gpt', apiKey: 'sk' },
-					],
+					providers: [{ id: 'custom', name: 'Custom', provider: 'openai', apiType: 'responses', baseURL: '', model: 'gpt', apiKey: 'sk' }],
 				})
 			);
 
