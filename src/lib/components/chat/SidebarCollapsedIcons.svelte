@@ -27,6 +27,7 @@
 		onRequestDeleteStory: (id: string, name: string) => void;
 		onStartRenameStory: (id: string, name: string) => void;
 		onExportStory: (id: string) => void;
+		onExportActLineMd: (storyId: string, actLineId: string) => void;
 		onContextManagement: () => void;
 		onNewStory: () => void;
 		onToggleGroup: (storyId: string, value: boolean) => void;
@@ -52,6 +53,7 @@
 		onRequestDeleteStory,
 		onStartRenameStory,
 		onExportStory,
+		onExportActLineMd,
 		onContextManagement,
 		onNewStory,
 		onToggleGroup,
@@ -354,6 +356,9 @@
 													onDelete={() => onRequestDeleteActLine(line.lineId, lineMeta?.name ?? '')}
 													onExport={() => {
 														if (activeStoryId) onExportStory(activeStoryId);
+													}}
+													onExportMd={() => {
+														if (activeStoryId) onExportActLineMd(activeStoryId, line.lineId);
 													}}
 													{onContextManagement}
 													onToggleGroup={(v) => {

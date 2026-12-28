@@ -46,6 +46,7 @@
 		onRequestDeleteStory: (id: string, name: string) => void;
 		onRequestDeleteAct: (id: string, name: string) => void;
 		onRequestDeleteActLine: (id: string, name: string) => void;
+		onRequestExportMd: (storyId: string, actLineId: string) => void;
 		onNewStory: () => void;
 	}
 
@@ -57,6 +58,7 @@
 		onRequestDeleteStory,
 		onRequestDeleteAct,
 		onRequestDeleteActLine,
+		onRequestExportMd,
 		onNewStory,
 	}: Props = $props();
 
@@ -281,8 +283,9 @@
 		if (!storyId || exportingStory) return;
 		exportingStory = true;
 		try {
-			await exportStory(storyId);
-			toaster.success({ title: t('sidebar.exportSuccess') });
+			if (await exportStory(storyId)) {
+				toaster.success({ title: t('sidebar.exportSuccess') });
+			}
 		} catch (err) {
 			console.error('Failed to export story:', err);
 			toaster.error({ title: t('sidebar.exportFailed') });
@@ -370,6 +373,7 @@
 			startRename('story', id, name);
 		}}
 		onExportStory={(id) => handleExportStory(id)}
+		onExportActLineMd={onRequestExportMd}
 		onContextManagement={handleContextManagement}
 		{onNewStory}
 		onToggleGroup={handleToggleGroup}
@@ -544,6 +548,7 @@
 															onEdit={() => startRename('line', item.lineId, item.name)}
 															onDelete={() => onRequestDeleteActLine(item.lineId, item.name)}
 															onExport={() => handleExportStory()}
+															onExportMd={() => onRequestExportMd(story.id, item.lineId)}
 															onContextManagement={handleContextManagement}
 															onToggleGroup={(v) => handleToggleGroup(story.id, v)}
 														/>
@@ -646,6 +651,7 @@
 															onEdit={() => startRename('line', line.id, line.name)}
 															onDelete={() => onRequestDeleteActLine(line.id, line.name)}
 															onExport={() => handleExportStory()}
+															onExportMd={() => onRequestExportMd(story.id, line.id)}
 															onContextManagement={handleContextManagement}
 															onToggleGroup={(v) => handleToggleGroup(story.id, v)}
 														/>

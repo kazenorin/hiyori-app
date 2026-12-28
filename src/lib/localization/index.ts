@@ -9,30 +9,38 @@ let loadGeneration = 0;
 const enBundle = new LocaleStringBundle({ locale: 'en', defaultContent: defaultEnStrings });
 const zhHantHkBundle = new LocaleStringBundle({ locale: 'zh-Hant-HK', defaultContent: defaultZhHantHkStrings });
 
+export type LocaleStringLookup = (key: string, params?: Record<string, string | number>) => string;
+
 registerLocaleStringDefaults([enBundle, zhHantHkBundle]);
 registerBundledContent('en/locale-strings.yaml', defaultEnStrings);
 registerBundledContent('zh-Hant-HK/locale-strings.yaml', defaultZhHantHkStrings);
 
 export async function loadLocaleStrings(locale: string, storyId?: string, storyName?: string): Promise<void> {
 	const generation = ++loadGeneration;
-	let data: Record<string, unknown>;
-
-	if (storyId && storyName) {
-		const bundle = getBundle(locale);
-		const storyFolder = await resolveStoryFolder(storyId, storyName);
-		data = await bundle.loadForStory(storyFolder);
-	} else {
-		const bundle = getBundle(locale);
-		data = await bundle.load();
-	}
+	const data = await loadBundleData(locale, storyId, storyName);
 
 	if (generation !== loadGeneration) return;
 	cache = flattenToPaths(data);
 }
 
+export async function resolveLocaleStringsForStory(locale: string, storyId?: string, storyName?: string): Promise<LocaleStringLookup> {
+	const data = await loadBundleData(locale, storyId, storyName);
+	const strings = flattenToPaths(data);
+	return (key, params) => lookupString(strings, key, params);
+}
+
 function getBundle(locale: string): LocaleStringBundle {
 	if (locale === 'zh-Hant-HK') return zhHantHkBundle;
 	return enBundle;
+}
+
+async function loadBundleData(locale: string, storyId?: string, storyName?: string): Promise<Record<string, unknown>> {
+	const bundle = getBundle(locale);
+	if (storyId && storyName) {
+		const storyFolder = await resolveStoryFolder(storyId, storyName);
+		return await bundle.loadForStory(storyFolder);
+	}
+	return await bundle.load();
 }
 
 async function resolveStoryFolder(_storyId: string, _storyName: string): Promise<string> {
@@ -45,16 +53,24 @@ async function resolveStoryFolder(_storyId: string, _storyName: string): Promise
 	}
 }
 
-export function ls(key: string, params?: Record<string, string | number>): string {
-	const template = cache[key];
+function lookupString(strings: Record<string, string>, key: string, params?: Record<string, string | number>): string {
+	const template = strings[key];
 	if (template === undefined) {
 		void log.warn('locale-strings', `Missing locale string key: ${key}`);
 		return key;
 	}
+	return formatString(template, params);
+}
+
+function formatString(template: string, params?: Record<string, string | number>): string {
 	if (!params) return template;
 
 	return template.replace(/\{\{(\w+)}}/g, (match, paramKey) => {
 		const value = params[paramKey];
 		return value !== undefined ? String(value) : match;
 	});
+}
+
+export function ls(key: string, params?: Record<string, string | number>): string {
+	return lookupString(cache, key, params);
 }

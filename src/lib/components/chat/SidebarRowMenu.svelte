@@ -11,6 +11,7 @@
 		onEdit: () => void;
 		onDelete: () => void;
 		onExport: () => void;
+		onExportMd?: () => void;
 		onContextManagement: () => void;
 		onToggleGroup: (value: boolean) => void;
 		/** Controlled open state; when omitted the trigger button manages it. */
@@ -30,6 +31,7 @@
 		onEdit,
 		onDelete,
 		onExport,
+		onExportMd,
 		onContextManagement,
 		onToggleGroup,
 		open,
@@ -98,6 +100,12 @@
 					<Icon name="download" class="w-4 h-4" />
 					<span>{t('sidebar.exportStory')}</span>
 				</Popover.CloseTrigger>
+				{#if kind === 'line' && onExportMd}
+					<Popover.CloseTrigger class={ITEM_CLASS} type="button" onclick={() => onExportMd?.()}>
+						<Icon name="document" class="w-4 h-4" />
+						<span>{t('sidebar.exportMd')}</span>
+					</Popover.CloseTrigger>
+				{/if}
 				{#if kind !== 'group'}
 					<Popover.CloseTrigger class={ITEM_CLASS} type="button" onclick={onEdit}>
 						<Icon name="edit" class="w-4 h-4" />

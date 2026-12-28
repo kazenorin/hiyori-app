@@ -36,6 +36,7 @@
 	import ContextDialog from '#lib/components/chat/ContextDialog.svelte';
 	import WorldBuilderContextDialog from '#lib/components/chat/WorldBuilderContextDialog.svelte';
 	import AskDialog from '#lib/components/chat/AskDialog.svelte';
+	import ExportMdDialog from '#lib/components/chat/ExportMdDialog.svelte';
 	import { isSettingsDialogOpen } from '#lib/features/settings/settings-dialog-state.svelte.ts';
 	import { t } from '#lib/i18n/index.ts';
 
@@ -142,6 +143,7 @@
 
 	// New story mode selection
 	let showNewStoryModal = $state(false);
+	let exportMdTarget = $state<{ storyId: string; actLineId: string } | null>(null);
 
 	// Ctrl+scroll to adjust text size
 	$effect(() => {
@@ -327,6 +329,7 @@
 				onRequestDeleteStory={(id, name) => requestDelete('story', id, name)}
 				onRequestDeleteAct={(id, name) => requestDelete('act', id, name)}
 				onRequestDeleteActLine={(id, name) => requestDelete('line', id, name)}
+				onRequestExportMd={(storyId, actLineId) => (exportMdTarget = { storyId, actLineId })}
 				onNewStory={handleNewStory}
 			/>
 			{#if !sidebarCollapsed}
@@ -351,6 +354,7 @@
 						onRequestDeleteStory={(id, name) => requestDelete('story', id, name)}
 						onRequestDeleteAct={(id, name) => requestDelete('act', id, name)}
 						onRequestDeleteActLine={(id, name) => requestDelete('line', id, name)}
+						onRequestExportMd={(storyId, actLineId) => (exportMdTarget = { storyId, actLineId })}
 						onNewStory={handleNewStory}
 					/>
 				</aside>
@@ -530,6 +534,9 @@
 
 <!-- Ask About This Dialog -->
 <AskDialog />
+
+<!-- Export Markdown Dialog -->
+<ExportMdDialog target={exportMdTarget} onClose={() => (exportMdTarget = null)} />
 
 <!-- App-wide Toast container -->
 <Toast.Group {toaster}>

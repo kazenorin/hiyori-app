@@ -213,7 +213,7 @@ export async function buildStoryArchive(storyId: string): Promise<{ data: Uint8A
 	return { data, filename };
 }
 
-export async function exportStory(storyId: string): Promise<void> {
+export async function exportStory(storyId: string): Promise<boolean> {
 	const { data, filename } = await buildStoryArchive(storyId);
-	await downloadExport(data, filename);
+	return await downloadExport(data, filename);
 }

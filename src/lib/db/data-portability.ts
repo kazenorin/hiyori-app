@@ -327,20 +327,30 @@ async function importConfigFiles(zip: JSZip): Promise<void> {
 
 // --- Download / Upload helpers ---
 
-export async function downloadExport(data: Uint8Array, filename: string): Promise<void> {
+export interface DownloadExportOptions {
+	filterName?: string;
+	extensions?: string[];
+	mimeType?: string;
+}
+
+export async function downloadExport(data: Uint8Array, filename: string, options?: DownloadExportOptions): Promise<boolean> {
+	const filterName = options?.filterName ?? 'Backup';
+	const extensions = options?.extensions ?? ['zip'];
+	const mimeType = options?.mimeType ?? 'application/zip';
+
 	if (isTauriSync()) {
 		const { save } = await import('@tauri-apps/plugin-dialog');
 		const { writeFile } = await import('@tauri-apps/plugin-fs');
 		const filePath = await save({
 			defaultPath: filename,
-			filters: [{ name: 'Backup', extensions: ['zip'] }],
+			filters: [{ name: filterName, extensions }],
 		});
-		if (!filePath) return;
+		if (!filePath) return false;
 		await writeFile(filePath, data);
-		return;
+		return true;
 	}
 
-	const blob = new Blob([new Uint8Array(data)], { type: 'application/zip' });
+	const blob = new Blob([new Uint8Array(data)], { type: mimeType });
 	const url = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = url;
@@ -349,6 +359,7 @@ export async function downloadExport(data: Uint8Array, filename: string): Promis
 	a.click();
 	document.body.removeChild(a);
 	URL.revokeObjectURL(url);
+	return true;
 }
 
 export function readFileAsUint8Array(file: File): Promise<Uint8Array> {
