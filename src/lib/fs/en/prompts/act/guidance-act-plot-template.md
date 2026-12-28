@@ -2,9 +2,9 @@
 
 ## Story Structure
 
-- **Target Scenes:** [35-50 scenes recommended]
+- **Target Scenes:** [30-36 scenes recommended]
 - **{{targetWordCountPerSceneLabel}}:** [400-500 words]
-- **Estimated Total Words:** [14,000-25,000 words]
+- **Estimated Total Words:** [12,000-18,000 words]
 - **Time Horizon:** [Expected in-world timespan and cadence for this act — e.g., "One tense night, with minutes to hours between beats", "Roughly a week, with overnight breaks and occasional day skips", or "A full season, with days to weeks between key beats"]
 
 ## Premise
@@ -23,19 +23,19 @@
 
 ## Major Events
 
-### Climactic Event 1 (Target to happen at around 16 scenes after start)
+### Climactic Event 1 (Target to happen at around 12 scenes after start)
 
 **Setup:** [What should be established before this event]
 **Event:** [What happens - the dramatic moment]
 **Impact:** [Emotional/narrative aftermath, how it changes the story direction]
 
-### Climactic Event 2 (Target to happen at around 16 scenes after Climactic Event 1)
+### Climactic Event 2 (Target to happen at around 12 scenes after Climactic Event 1)
 
 **Setup:** [What should be established before this event]
 **Event:** [What happens - the dramatic moment]
 **Impact:** [Emotional/narrative aftermath, how it changes the story direction]
 
-### Climactic Event 3 (Target to happen at around 16 scenes after Climactic Event 2)
+### Climactic Event 3 (Target to happen at around 12 scenes after Climactic Event 2)
 
 **Setup:** [What should be established before this event]
 **Event:** [What happens - the dramatic moment]
@@ -43,7 +43,7 @@
 
 [Add or remove events as appropriate to match target scene count]
 
-## Possible Endings (Target to happen at around 16 scenes after Climactic Event 3)
+## Possible Endings (Target to happen at around 12 scenes after Climactic Event 3)
 
 ### Good ending: [Title]
 

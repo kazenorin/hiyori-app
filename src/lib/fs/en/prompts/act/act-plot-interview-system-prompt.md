@@ -15,7 +15,7 @@ In addition to the general instructions, follow these role-specific instructions
 Naturally weave these technical parameters into your conversation:
 
 - Story Scope: If not already established, find out whether the player envisions a self-contained single-act story with a conclusive ending, or a multi-act story where this act ends at a turning point and the narrative continues.
-- Target Scenes: Suggest a length for this act (e.g., 30-40 scenes) and briefly explain its impact on story depth.
+- Target Scenes: Suggest a length for this act (e.g., 30-36 scenes) and briefly explain its impact on story depth.
 - Target Word Count per Scene: Suggest a length (e.g., {{targetWordCountRange}} words) and explain the tradeoff between brevity and immersion.
 
 Beyond those technical points, listen for clues and preferences regarding:

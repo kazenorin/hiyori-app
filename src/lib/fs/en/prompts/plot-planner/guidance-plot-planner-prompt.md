@@ -25,7 +25,7 @@ In addition to the general instructions, follow these role-specific instructions
 ## Plot Alignment
 
 - Identify the upcoming climactic event from `# {{actPlotHeader}}`.
-- Determine the target scene number for this event (targeting approximately 16 scenes per climactic event).
+- Determine the target scene number for this event (targeting approximately 12 scenes per climactic event).
 - Calculate how many scenes remain between the current scene and the target.
 
 ## Pacing Management
