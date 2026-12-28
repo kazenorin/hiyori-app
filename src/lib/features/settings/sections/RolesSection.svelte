@@ -5,6 +5,7 @@
 	import ProviderSelect from '#lib/components/ProviderSelect.svelte';
 	import Card from '#lib/components/ui/Card.svelte';
 	import RoleCallSettingsOverride from '#lib/components/chat/RoleCallSettingsOverride.svelte';
+	import RoleProfilesCard from '#lib/features/settings/sections/RoleProfilesCard.svelte';
 	import { getRoleItems, getReviewerModeItems } from '#lib/features/settings-options.ts';
 
 	const mainProviderId = $derived(settings.roleAssignments['main']);
@@ -13,6 +14,8 @@
 </script>
 
 <div class="space-y-4">
+	<RoleProfilesCard />
+
 	<Card title={t('settings.providerRoles')} description={t('settings.providerRolesDescription')}>
 		<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
 			<div class="bg-surface-100-900 border border-surface-200-800 rounded-lg p-4 space-y-3">

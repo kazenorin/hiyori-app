@@ -1,20 +1,10 @@
 import { getDatabase } from '#lib/db/database.ts';
 import { isTauriSync } from '#lib/runtime.ts';
 import { fs } from '#lib/fs/file-system.ts';
-import { loadManifest, type ConfigAssetEntry } from '#lib/fs/config-manifest.ts';
+import { hashContent, isContentUserEdited, loadManifest, type ConfigAssetEntry } from '#lib/fs/config-manifest.ts';
 import { log } from '#lib/logging/logger.ts';
+import { importSettingsJson, serializeSettings } from '#lib/stores/settings.svelte.ts';
 import JSZip from 'jszip';
-
-// --- Hash helper ---
-
-async function hashContent(content: string): Promise<string> {
-	const normalized = content.replaceAll('\r\n', '\n');
-	const data = new TextEncoder().encode(normalized);
-	const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-	return Array.from(new Uint8Array(hashBuffer))
-		.map((b) => b.toString(16).padStart(2, '0'))
-		.join('');
-}
 
 // --- Recursive directory walker ---
 
@@ -47,9 +37,7 @@ async function isUserEditedConfig(configPath: string, content: string, manifest:
 	const entry = manifest.get(configPath);
 	if (!entry) return true;
 
-	const diskHash = await hashContent(content);
-	const knownHashes = [...entry.oldHashes, entry.hash].filter((h): h is string => h !== null);
-	return !knownHashes.includes(diskHash);
+	return isContentUserEdited(await hashContent(content), entry);
 }
 
 // --- Story folder names from DB ---
@@ -127,10 +115,7 @@ export async function exportConfigData(onProgress?: (percent: number) => void): 
 
 	await exportConfigFiles(zip, manifest);
 
-	const settingsJson = typeof localStorage !== 'undefined' ? localStorage.getItem('hiyori-settings') : null;
-	if (settingsJson) {
-		zip.file('user-data/config/settings.json', settingsJson);
-	}
+	zip.file('user-data/config/settings.json', serializeSettings());
 
 	return await zip.generateAsync(
 		{ type: 'uint8array', compression: 'DEFLATE' },
@@ -219,9 +204,20 @@ export async function importGameData(data: Uint8Array): Promise<void> {
 
 export async function importConfigData(data: Uint8Array): Promise<void> {
 	const zip = await JSZip.loadAsync(data);
+	if (!hasConfigEntries(zip)) {
+		throw new Error('Invalid configuration backup: no configuration files found');
+	}
 
 	await importSettings(zip);
 	await importConfigFiles(zip);
+}
+
+function hasConfigEntries(zip: JSZip): boolean {
+	let found = false;
+	zip.forEach((relativePath, file) => {
+		if (!found && !file.dir && relativePath.startsWith('user-data/config/')) found = true;
+	});
+	return found;
 }
 
 async function importDatabase(zip: JSZip): Promise<void> {
@@ -252,12 +248,10 @@ async function importDatabase(zip: JSZip): Promise<void> {
 
 async function importSettings(zip: JSZip): Promise<void> {
 	const settingsFile = zip.file('user-data/config/settings.json');
-	if (!settingsFile) return;
+	if (!settingsFile || settingsFile.dir) return;
 
 	const settingsJson = await settingsFile.async('string');
-	if (typeof localStorage !== 'undefined') {
-		localStorage.setItem('hiyori-settings', settingsJson);
-	}
+	importSettingsJson(settingsJson);
 }
 
 async function importStoryFolders(zip: JSZip): Promise<void> {
@@ -315,7 +309,7 @@ async function importConfigFiles(zip: JSZip): Promise<void> {
 
 	zip.forEach((relativePath) => {
 		if (relativePath.startsWith(configPrefix) && !relativePath.endsWith('/')) {
-			if (!relativePath.endsWith('settings.json')) {
+			if (relativePath !== 'user-data/config/settings.json') {
 				filesToExtract.push(relativePath);
 			}
 		}

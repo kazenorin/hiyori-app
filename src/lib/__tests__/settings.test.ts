@@ -533,4 +533,632 @@ describe('settings', () => {
 			expect(zh.settings[key]).toBeTruthy();
 		}
 	});
+
+	describe('role profiles', () => {
+		async function setup() {
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+			const p1 = mod.addProviderConfig({
+				name: 'Provider 1',
+				provider: 'openai',
+				apiType: 'responses',
+				baseURL: 'https://api.openai.com/v1',
+				model: 'gpt-4o',
+				apiKey: 'sk-1',
+				corsBypassEnabled: false,
+				wispProxyUrl: 'ws://localhost:6001',
+			});
+			const p2 = mod.addProviderConfig({
+				name: 'Provider 2',
+				provider: 'openai-compatible',
+				apiType: 'chat-completions',
+				baseURL: 'http://localhost:1234/v1',
+				model: 'local-model',
+				apiKey: '',
+				corsBypassEnabled: false,
+				wispProxyUrl: 'ws://localhost:6001',
+			});
+			return { mod, p1, p2 };
+		}
+
+		it('defaults to no saved profiles and inactive state', async () => {
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+
+			expect(mod.settings.roleProfiles).toEqual([]);
+			expect(mod.settings.activeRoleProfileId).toBeNull();
+			expect(mod.isActiveRoleProfileModified()).toBe(false);
+		});
+
+		it('createRoleProfile captures all role fields, trims the name, sets active, and persists', async () => {
+			const { mod, p1, p2 } = await setup();
+			mod.assignRole('main', p1.id);
+			mod.assignRole('alt', p2.id);
+			mod.setRoleCallSettings('main', { temperature: 0.3 });
+			mod.setRoleCallSettings('writer', { temperature: 0.7, topP: 0.8 });
+			await mod.updateSettings({
+				minorTaskAgentProviderRole: p1.id,
+				plotPlannerEnabled: false,
+				plotPlannerProviderRole: 'alt',
+				defaultPlotMode: 'guidance',
+				reevaluationFrequency: 7,
+				reviewerEnabled: false,
+				reviewerProviderRole: p2.id,
+				reviewerMode: 'quick',
+				writerProviderRole: 'alt',
+				editorProviderRole: p1.id,
+				gameMasterProviderRole: 'alt',
+				summarizerProviderRole: p2.id,
+				memoryProviderRole: p1.id,
+				embeddingProviderRole: 'alt',
+			});
+
+			const profile = mod.createRoleProfile('  Fast & Cheap  ');
+
+			expect(profile.name).toBe('Fast & Cheap');
+			expect(profile.snapshot).toEqual({
+				roleAssignments: { main: p1.id, alt: p2.id },
+				roleCallSettings: { main: { temperature: 0.3 }, writer: { temperature: 0.7, topP: 0.8 } },
+				minorTaskAgentProviderRole: p1.id,
+				plotPlannerEnabled: false,
+				plotPlannerProviderRole: 'alt',
+				defaultPlotMode: 'guidance',
+				reevaluationFrequency: 7,
+				reviewerEnabled: false,
+				reviewerProviderRole: p2.id,
+				reviewerMode: 'quick',
+				writerProviderRole: 'alt',
+				editorProviderRole: p1.id,
+				gameMasterProviderRole: 'alt',
+				summarizerProviderRole: p2.id,
+				memoryProviderRole: p1.id,
+				embeddingProviderRole: 'alt',
+			});
+			expect(mod.settings.activeRoleProfileId).toBe(profile.id);
+			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+			expect(stored.roleProfiles).toHaveLength(1);
+			expect(stored.roleProfiles[0].name).toBe('Fast & Cheap');
+			expect(stored.activeRoleProfileId).toBe(profile.id);
+			expect(() => mod.createRoleProfile('   ')).toThrow();
+		});
+
+		it('detects modifications without mutating the saved snapshot and reverts cleanly', async () => {
+			const { mod, p1, p2 } = await setup();
+			mod.assignRole('main', p1.id);
+			mod.assignRole('writer', p2.id);
+			mod.setRoleCallSettings('main', { temperature: 0.4 });
+			await mod.updateSettings({ writerProviderRole: p2.id, reviewerMode: 'quick' });
+			const profile = mod.createRoleProfile('Baseline');
+			const savedBefore = JSON.parse(JSON.stringify(mod.settings.roleProfiles[0].snapshot));
+
+			expect(mod.isActiveRoleProfileModified()).toBe(false);
+
+			await mod.updateSettings({ reviewerMode: 'detailed' });
+			mod.setRoleCallSettings('writer', { topP: 0.5 });
+
+			expect(mod.isActiveRoleProfileModified()).toBe(true);
+			expect(JSON.parse(JSON.stringify(mod.settings.roleProfiles[0].snapshot))).toEqual(savedBefore);
+
+			mod.applyRoleProfile(profile.id);
+
+			expect(mod.isActiveRoleProfileModified()).toBe(false);
+			expect(mod.settings.reviewerMode).toBe('quick');
+			expect(mod.settings.roleCallSettings.writer).toBeUndefined();
+			expect(mod.settings.roleCallSettings.main).toEqual({ temperature: 0.4 });
+		});
+
+		it('applyRoleProfile switches all fields, clears absent overrides, bumps revision, and sets active', async () => {
+			const { mod, p1, p2 } = await setup();
+			mod.assignRole('main', p1.id);
+			mod.assignRole('alt', p2.id);
+			mod.setRoleCallSettings('main', { temperature: 0.2 });
+			mod.setRoleCallSettings('writer', { temperature: 0.4 });
+			await mod.updateSettings({
+				minorTaskAgentProviderRole: 'alt',
+				plotPlannerEnabled: false,
+				plotPlannerProviderRole: p1.id,
+				defaultPlotMode: 'guidance',
+				reevaluationFrequency: 6,
+				reviewerEnabled: false,
+				reviewerProviderRole: 'main',
+				reviewerMode: 'quick',
+				writerProviderRole: 'alt',
+				editorProviderRole: p2.id,
+				gameMasterProviderRole: p2.id,
+				summarizerProviderRole: 'alt',
+				memoryProviderRole: 'main',
+				embeddingProviderRole: 'alt',
+			});
+			const profileA = mod.createRoleProfile('A');
+
+			mod.assignRole('main', p2.id);
+			mod.setRoleCallSettings('main', undefined);
+			mod.setRoleCallSettings('writer', undefined);
+			mod.setRoleCallSettings('reviewer', { topP: 0.6 });
+			await mod.updateSettings({
+				minorTaskAgentProviderRole: 'main',
+				plotPlannerEnabled: true,
+				plotPlannerProviderRole: 'main',
+				defaultPlotMode: 'phaseEvent',
+				reevaluationFrequency: 14,
+				reviewerEnabled: true,
+				reviewerProviderRole: 'main',
+				reviewerMode: 'detailed',
+				writerProviderRole: 'main',
+				editorProviderRole: 'main',
+				gameMasterProviderRole: 'main',
+				summarizerProviderRole: 'main',
+				memoryProviderRole: 'main',
+				embeddingProviderRole: 'main',
+			});
+			const profileB = mod.createRoleProfile('B');
+			expect(mod.settings.activeRoleProfileId).toBe(profileB.id);
+			const revisionBefore = mod.getRoleProfileRevision();
+
+			const result = mod.applyRoleProfile(profileA.id);
+
+			expect(result).toEqual({ applied: true, missingProviderRoles: [] });
+			expect(mod.getRoleProfileRevision()).toBe(revisionBefore + 1);
+			expect(mod.settings.activeRoleProfileId).toBe(profileA.id);
+			const savedA = mod.settings.roleProfiles.find((p) => p.id === profileA.id)!.snapshot;
+			expect(mod.settings.roleAssignments).toEqual(savedA.roleAssignments);
+			expect(mod.settings.roleCallSettings).toEqual(savedA.roleCallSettings);
+			expect(mod.settings.roleCallSettings.reviewer).toBeUndefined();
+			expect(mod.settings.minorTaskAgentProviderRole).toBe('alt');
+			expect(mod.settings.plotPlannerEnabled).toBe(false);
+			expect(mod.settings.plotPlannerProviderRole).toBe(p1.id);
+			expect(mod.settings.defaultPlotMode).toBe('guidance');
+			expect(mod.settings.reevaluationFrequency).toBe(6);
+			expect(mod.settings.reviewerEnabled).toBe(false);
+			expect(mod.settings.reviewerProviderRole).toBe('main');
+			expect(mod.settings.reviewerMode).toBe('quick');
+			expect(mod.settings.writerProviderRole).toBe('alt');
+			expect(mod.settings.editorProviderRole).toBe(p2.id);
+			expect(mod.settings.gameMasterProviderRole).toBe(p2.id);
+			expect(mod.settings.summarizerProviderRole).toBe('alt');
+			expect(mod.settings.memoryProviderRole).toBe('main');
+			expect(mod.settings.embeddingProviderRole).toBe('alt');
+		});
+
+		it('applyRoleProfile returns not applied for an unknown id', async () => {
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+			expect(mod.applyRoleProfile('missing')).toEqual({ applied: false, missingProviderRoles: [] });
+		});
+
+		it('updateRoleProfile, renameRoleProfile, and deleteRoleProfile persist changes', async () => {
+			const { mod, p1 } = await setup();
+			mod.assignRole('main', p1.id);
+			const profile = mod.createRoleProfile('Setup');
+
+			await mod.updateSettings({ reviewerMode: 'quick' });
+			expect(mod.isActiveRoleProfileModified()).toBe(true);
+			expect(mod.updateRoleProfile('missing')).toBe(false);
+			expect(mod.updateRoleProfile(profile.id)).toBe(true);
+			expect(mod.isActiveRoleProfileModified()).toBe(false);
+			expect(mod.settings.roleProfiles[0].snapshot.reviewerMode).toBe('quick');
+			expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).roleProfiles[0].snapshot.reviewerMode).toBe('quick');
+
+			expect(mod.renameRoleProfile(profile.id, '   ')).toBe(false);
+			expect(mod.renameRoleProfile('missing', 'X')).toBe(false);
+			expect(mod.renameRoleProfile(profile.id, '  Renamed  ')).toBe(true);
+			expect(mod.settings.roleProfiles[0].name).toBe('Renamed');
+			expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!).roleProfiles[0].name).toBe('Renamed');
+
+			await mod.updateSettings({ plotPlannerEnabled: false });
+			expect(mod.deleteRoleProfile('missing')).toBe(false);
+			expect(mod.deleteRoleProfile(profile.id)).toBe(true);
+			expect(mod.settings.roleProfiles).toEqual([]);
+			expect(mod.settings.activeRoleProfileId).toBeNull();
+			expect(mod.settings.reviewerMode).toBe('quick');
+			expect(mod.settings.plotPlannerEnabled).toBe(false);
+			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+			expect(stored.roleProfiles).toEqual([]);
+			expect(stored.activeRoleProfileId).toBeNull();
+		});
+
+		it('deleting a non-active profile keeps the active profile selected', async () => {
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+			const first = mod.createRoleProfile('First');
+			const second = mod.createRoleProfile('Second');
+			expect(mod.settings.activeRoleProfileId).toBe(second.id);
+			expect(mod.deleteRoleProfile(first.id)).toBe(true);
+			expect(mod.settings.activeRoleProfileId).toBe(second.id);
+		});
+
+		it('applyRoleProfile falls back stale providers without mutating the saved snapshot', async () => {
+			const { mod, p1, p2 } = await setup();
+			const catalog = mod.addCatalogProvider({
+				catalogId: 'openrouter',
+				displayName: 'OpenRouter',
+				apiKey: 'sk-cat',
+				baseURL: 'https://openrouter.ai/api/v1',
+				corsBypassEnabled: false,
+				wispProxyUrl: 'ws://localhost:6001',
+				enabledModels: [
+					{
+						id: 'cat-model-1',
+						modelId: 'vendor/model',
+						providerType: 'openrouter',
+						apiType: 'chat-completions',
+						snapshot: { name: 'Vendor Model', reasoning: false, tool_call: false, attachment: false, context: 1000 },
+					},
+				],
+			});
+			mod.assignRole('main', 'cat-model-1');
+			mod.assignRole('alt', p2.id);
+			mod.setRoleCallSettings('writer', { temperature: 0.3 });
+			await mod.updateSettings({
+				writerProviderRole: 'alt',
+				editorProviderRole: p2.id,
+				reviewerProviderRole: 'cat-model-1',
+			});
+			const profile = mod.createRoleProfile('Stale');
+			const snapshotBefore = JSON.parse(JSON.stringify(mod.settings.roleProfiles[0].snapshot));
+
+			mod.deleteCatalogProvider(catalog.id);
+			mod.deleteProviderConfig(p2.id);
+			mod.assignRole('main', p1.id);
+
+			const result = mod.applyRoleProfile(profile.id);
+
+			expect(result.applied).toBe(true);
+			expect(new Set(result.missingProviderRoles)).toEqual(new Set(['main', 'writer', 'editor', 'reviewer']));
+			expect(mod.settings.roleAssignments.main).toBe(p1.id);
+			expect(mod.settings.roleAssignments.alt).toBeUndefined();
+			expect(mod.settings.writerProviderRole).toBe('main');
+			expect(mod.settings.editorProviderRole).toBe('main');
+			expect(mod.settings.reviewerProviderRole).toBe('main');
+			expect(JSON.parse(JSON.stringify(mod.settings.roleProfiles[0].snapshot))).toEqual(snapshotBefore);
+		});
+
+		it('applyRoleProfile falls back after a single catalog model entry is disabled', async () => {
+			const { mod } = await setup();
+			const makeEntry = (id: string, name: string) => ({
+				id,
+				modelId: `vendor/${id}`,
+				providerType: 'openrouter' as const,
+				apiType: 'chat-completions' as const,
+				snapshot: { name, reasoning: false, tool_call: false, attachment: false, context: 1000 },
+			});
+			const m1 = makeEntry('cat-m1', 'Model 1');
+			const m2 = makeEntry('cat-m2', 'Model 2');
+			const catalog = mod.addCatalogProvider({
+				catalogId: 'openrouter',
+				displayName: 'OpenRouter',
+				apiKey: 'sk-cat',
+				baseURL: 'https://openrouter.ai/api/v1',
+				corsBypassEnabled: false,
+				wispProxyUrl: 'ws://localhost:6001',
+				enabledModels: [m1, m2],
+			});
+			mod.assignRole('main', m1.id);
+			mod.assignRole('alt', m2.id);
+			await mod.updateSettings({ writerProviderRole: m2.id, editorProviderRole: 'alt' });
+			const profile = mod.createRoleProfile('Catalog');
+			const snapshotBefore = JSON.parse(JSON.stringify(mod.settings.roleProfiles[0].snapshot));
+
+			mod.updateCatalogProvider(catalog.id, { enabledModels: [m1] });
+			mod.cleanupRoleAssignments([m2.id]);
+
+			const result = mod.applyRoleProfile(profile.id);
+
+			expect(result.applied).toBe(true);
+			expect(new Set(result.missingProviderRoles)).toEqual(new Set(['writer', 'editor']));
+			expect(mod.settings.roleAssignments.main).toBe(m1.id);
+			expect(mod.settings.roleAssignments.alt).toBeUndefined();
+			expect(mod.settings.writerProviderRole).toBe('main');
+			expect(mod.settings.editorProviderRole).toBe('main');
+			expect(JSON.parse(JSON.stringify(mod.settings.roleProfiles[0].snapshot))).toEqual(snapshotBefore);
+		});
+
+		it('canRevertActiveRoleProfile is false after fallback apply until an additional edit is made', async () => {
+			const { mod, p1, p2 } = await setup();
+			expect(mod.canRevertActiveRoleProfile()).toBe(false);
+			mod.assignRole('main', p1.id);
+			await mod.updateSettings({ writerProviderRole: p2.id });
+			const profile = mod.createRoleProfile('Stale writer');
+
+			mod.deleteProviderConfig(p2.id);
+			const result = mod.applyRoleProfile(profile.id);
+
+			expect(result.applied).toBe(true);
+			expect(result.missingProviderRoles).toContain('writer');
+			expect(mod.isActiveRoleProfileModified()).toBe(true);
+			expect(mod.canRevertActiveRoleProfile()).toBe(false);
+
+			await mod.updateSettings({ reviewerMode: 'quick' });
+			expect(mod.canRevertActiveRoleProfile()).toBe(true);
+
+			mod.applyRoleProfile(profile.id);
+			expect(mod.canRevertActiveRoleProfile()).toBe(false);
+		});
+
+		it('loadSettings normalizes top-level role fields, filters malformed enabledModels, and dedupes profile ids', async () => {
+			localStorage.setItem(
+				STORAGE_KEY,
+				JSON.stringify({
+					defaultPlotMode: 'nope',
+					reevaluationFrequency: 999,
+					reviewerMode: 'nope',
+					reviewerEnabled: 'yes',
+					writerProviderRole: null,
+					roleAssignments: { main: 'p1', bad: 42 },
+					roleCallSettings: { writer: { temperature: 0.4 }, bad: 'x' },
+					catalogProviders: [
+						{
+							id: 'cat',
+							catalogId: 'openrouter',
+							displayName: 'OpenRouter',
+							baseURL: 'https://openrouter.ai/api/v1',
+							apiKey: 'sk',
+							enabledModels: [
+								{
+									id: 'm1',
+									modelId: 'vendor/m',
+									providerType: 'openrouter',
+									apiType: 'chat-completions',
+									snapshot: { name: 'M' },
+								},
+								null,
+								'junk',
+								{ id: '', modelId: 'empty', providerType: 'openrouter', apiType: 'chat-completions', snapshot: { name: 'E' } },
+								{ id: 'no-snapshot', modelId: 'x', providerType: 'openrouter', apiType: 'chat-completions' },
+								{ id: 'bad-snapshot', modelId: 'x', providerType: 'openrouter', apiType: 'chat-completions', snapshot: [] },
+							],
+						},
+					],
+					roleProfiles: [
+						{ id: 'dup', name: 'First', snapshot: { defaultPlotMode: 'guidance' } },
+						{ id: 'dup', name: 'Second', snapshot: { defaultPlotMode: 'phaseEvent' } },
+						{ id: 'other', name: 'Other', snapshot: {} },
+					],
+					activeRoleProfileId: 'dup',
+				})
+			);
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+			const s = mod.settings;
+
+			expect(s.defaultPlotMode).toBe('phaseEvent');
+			expect(s.reevaluationFrequency).toBe(20);
+			expect(s.reviewerMode).toBe('detailed');
+			expect(s.reviewerEnabled).toBe(true);
+			expect(s.writerProviderRole).toBe('main');
+			expect(s.roleAssignments).toEqual({ main: 'p1' });
+			expect(s.roleCallSettings).toEqual({ writer: { temperature: 0.4 } });
+			expect(s.catalogProviders).toHaveLength(1);
+			expect(s.catalogProviders[0].enabledModels.map((m) => m.id)).toEqual(['m1']);
+			expect(s.roleProfiles.map((p) => [p.id, p.name])).toEqual([
+				['dup', 'First'],
+				['other', 'Other'],
+			]);
+			expect(s.activeRoleProfileId).toBe('dup');
+		});
+
+		it('importSettingsJson normalizes top-level role fields and dedupes profile ids', async () => {
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+
+			mod.importSettingsJson(
+				JSON.stringify({
+					defaultPlotMode: 'invalid',
+					reevaluationFrequency: -5,
+					reviewerMode: 'invalid',
+					writerProviderRole: null,
+					roleProfiles: [
+						{ id: 'dup', name: 'First', snapshot: { defaultPlotMode: 'guidance' } },
+						{ id: 'dup', name: 'Second', snapshot: {} },
+					],
+					activeRoleProfileId: 'dup',
+				})
+			);
+
+			expect(mod.settings.defaultPlotMode).toBe('phaseEvent');
+			expect(mod.settings.reevaluationFrequency).toBe(1);
+			expect(mod.settings.reviewerMode).toBe('detailed');
+			expect(mod.settings.writerProviderRole).toBe('main');
+			expect(mod.settings.roleProfiles).toHaveLength(1);
+			expect(mod.settings.roleProfiles[0].name).toBe('First');
+			expect(mod.settings.activeRoleProfileId).toBe('dup');
+		});
+
+		it('loadSettings normalizes missing fields and invalid profile data', async () => {
+			localStorage.setItem(
+				STORAGE_KEY,
+				JSON.stringify({
+					providers: [{ id: 'p1', name: 'P', provider: 'openai', apiType: 'responses', baseURL: '', model: 'm', apiKey: 'sk' }],
+					catalogProviders: null,
+					roleAssignments: ['bad'],
+					roleCallSettings: null,
+					roleProfiles: [
+						{
+							id: 'a',
+							name: '  Alpha  ',
+							snapshot: {
+								defaultPlotMode: 'nope',
+								reviewerMode: 'nope',
+								reevaluationFrequency: 999,
+								roleAssignments: null,
+								roleCallSettings: { writer: { temperature: 0.4 }, bad: 'x', arr: [] },
+								writerProviderRole: 'p1',
+								reviewerEnabled: 'yes',
+							},
+						},
+						{ id: 'low', name: 'Low', snapshot: { reevaluationFrequency: 0 } },
+						{ id: 'b', name: '   ', snapshot: {} },
+						{ id: '', name: 'No id', snapshot: {} },
+						{ id: 'c', name: 'No snapshot', snapshot: [] },
+					],
+					activeRoleProfileId: 'missing',
+					characterProfileUpdateMethod: 'bogus',
+					cloudSync: { enabled: true, backend: 's3' },
+				})
+			);
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+			const s = mod.settings;
+
+			expect(s.providers).toHaveLength(1);
+			expect(s.providers[0].corsBypassEnabled).toBe(false);
+			expect(s.providers[0].wispProxyUrl).toBe('ws://localhost:6001');
+			expect(s.providers[0].apiKey).toBe('sk');
+			expect(s.catalogProviders).toEqual([]);
+			expect(s.roleAssignments).toEqual({});
+			expect(s.roleCallSettings).toEqual({});
+			expect(s.roleProfiles).toHaveLength(2);
+			const alpha = s.roleProfiles[0];
+			expect(alpha.id).toBe('a');
+			expect(alpha.name).toBe('Alpha');
+			expect(alpha.snapshot.defaultPlotMode).toBe('phaseEvent');
+			expect(alpha.snapshot.reviewerMode).toBe('detailed');
+			expect(alpha.snapshot.reevaluationFrequency).toBe(20);
+			expect(alpha.snapshot.roleAssignments).toEqual({});
+			expect(alpha.snapshot.roleCallSettings).toEqual({ writer: { temperature: 0.4 } });
+			expect(alpha.snapshot.writerProviderRole).toBe('p1');
+			expect(alpha.snapshot.reviewerEnabled).toBe(true);
+			expect(s.roleProfiles[1].snapshot.reevaluationFrequency).toBe(1);
+			expect(s.activeRoleProfileId).toBeNull();
+			expect(s.characterProfileUpdateMethod).toBe('structuredMarkdown');
+			expect(s.cloudSync).toMatchObject({
+				enabled: true,
+				backend: 's3',
+				corsBypassEnabled: false,
+				wispProxyUrl: 'ws://localhost:6001',
+			});
+		});
+
+		it('importSettingsJson rejects invalid input without touching storage and replaces settings when valid', async () => {
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+			const { setLogLevel } = await import('#lib/logging/logger.ts');
+			const mockSetLogLevel = vi.mocked(setLogLevel);
+			mockSetLogLevel.mockClear();
+			await mod.updateSettings({
+				fontSize: 1.2,
+				cloudSync: { enabled: true, backend: 'webdav', webdav: { url: 'https://example.com', username: 'u', password: 'p' } },
+			});
+			const storedBefore = localStorage.getItem(STORAGE_KEY);
+
+			for (const invalid of ['{broken', 'null', '42', '"str"', '[]']) {
+				expect(() => mod.importSettingsJson(invalid)).toThrow('Invalid settings.json: expected a JSON object');
+				expect(localStorage.getItem(STORAGE_KEY)).toBe(storedBefore);
+				expect(mod.settings.fontSize).toBe(1.2);
+				expect(mod.settings.cloudSync?.enabled).toBe(true);
+			}
+
+			const revisionBefore = mod.getRoleProfileRevision();
+			mod.importSettingsJson(
+				JSON.stringify({
+					logLevel: 'warn',
+					catalogProviders: null,
+					roleCallSettings: null,
+					roleProfiles: [
+						{
+							id: 'p1',
+							name: ' Profile ',
+							snapshot: {
+								reevaluationFrequency: 0,
+								defaultPlotMode: 'guidance',
+								reviewerMode: 'quick',
+								roleCallSettings: { writer: { temperature: 0.2 }, invalid: 5 },
+							},
+						},
+						{ id: 'p2', name: 'Other', snapshot: { reevaluationFrequency: 5 } },
+					],
+					activeRoleProfileId: 'p1',
+					providers: [
+						{ id: 'custom', name: 'Custom', provider: 'openai', apiType: 'responses', baseURL: '', model: 'gpt', apiKey: 'sk' },
+					],
+				})
+			);
+
+			expect(mockSetLogLevel).toHaveBeenCalledWith('warn');
+			expect(mod.getRoleProfileRevision()).toBe(revisionBefore + 1);
+			expect(mod.settings.cloudSync).toBeUndefined();
+			expect('cloudSync' in mod.settings).toBe(false);
+			expect(mod.settings.logLevel).toBe('warn');
+			expect(mod.settings.fontSize).toBe(1.0);
+			expect(mod.settings.catalogProviders).toEqual([]);
+			expect(mod.settings.roleCallSettings).toEqual({});
+			expect(mod.settings.providers[0]).toMatchObject({
+				id: 'custom',
+				apiKey: 'sk',
+				corsBypassEnabled: false,
+				wispProxyUrl: 'ws://localhost:6001',
+			});
+			expect(mod.settings.roleProfiles).toHaveLength(2);
+			expect(mod.settings.roleProfiles[0].name).toBe('Profile');
+			expect(mod.settings.roleProfiles[0].snapshot.reevaluationFrequency).toBe(1);
+			expect(mod.settings.roleProfiles[0].snapshot.roleCallSettings).toEqual({ writer: { temperature: 0.2 } });
+			expect(mod.settings.activeRoleProfileId).toBe('p1');
+			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+			expect(stored.logLevel).toBe('warn');
+			expect(stored.cloudSync).toBeUndefined();
+		});
+
+		it('resetConfiguration clears role profiles and removes optional cloudSync', async () => {
+			vi.resetModules();
+			const mod = await import('#lib/stores/settings.svelte.ts');
+			mod.createRoleProfile('Temp');
+			await mod.updateSettings({ cloudSync: { enabled: true, backend: 's3' }, reviewerEnabled: false });
+			const revisionBefore = mod.getRoleProfileRevision();
+
+			await mod.resetConfiguration();
+
+			expect(mod.getRoleProfileRevision()).toBe(revisionBefore + 1);
+			expect(mod.settings.roleProfiles).toEqual([]);
+			expect(mod.settings.activeRoleProfileId).toBeNull();
+			expect(mod.settings.cloudSync).toBeUndefined();
+			expect('cloudSync' in mod.settings).toBe(false);
+			expect(mod.settings.reviewerEnabled).toBe(true);
+			const stored = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+			expect(stored.roleProfiles).toEqual([]);
+			expect(stored.activeRoleProfileId).toBeNull();
+			expect(stored.cloudSync).toBeUndefined();
+		});
+	});
+
+	it('role profile i18n keys exist and are non-empty in all locale files', async () => {
+		const localeFiles = import.meta.glob('../i18n/locales/*.json', { eager: true }) as Record<
+			string,
+			{ default: { settings: Record<string, unknown> } }
+		>;
+		const entries = Object.entries(localeFiles);
+		expect(entries.length).toBeGreaterThanOrEqual(2);
+		const keys = [
+			'title',
+			'description',
+			'empty',
+			'selectPlaceholder',
+			'saveAsNew',
+			'saveNew',
+			'active',
+			'modified',
+			'update',
+			'revert',
+			'rename',
+			'delete',
+			'createTitle',
+			'renameTitle',
+			'nameLabel',
+			'namePlaceholder',
+			'nameRequired',
+			'nameDuplicate',
+			'deleteTitle',
+			'deleteConfirm',
+			'missingProvidersWarning',
+		];
+		for (const [file, mod] of entries) {
+			const roleProfiles = mod.default.settings.roleProfiles as Record<string, unknown> | undefined;
+			expect(roleProfiles, `${file} missing settings.roleProfiles`).toBeTruthy();
+			for (const key of keys) {
+				expect(typeof roleProfiles?.[key], `${file} settings.roleProfiles.${key}`).toBe('string');
+				expect((roleProfiles?.[key] as string).trim().length, `${file} settings.roleProfiles.${key}`).toBeGreaterThan(0);
+			}
+			expect(typeof mod.default.settings.configDataDescription).toBe('string');
+			expect(typeof mod.default.settings.importConfigDataWarning).toBe('string');
+		}
+	});
 });

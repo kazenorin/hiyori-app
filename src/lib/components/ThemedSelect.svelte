@@ -20,6 +20,7 @@
 	);
 
 	const comboboxValue = $derived(value ? [value] : []);
+	const selectedLabel = $derived(items.find((item) => item.value === value)?.label ?? '');
 
 	function handleValueChange(details: { value: string[] }) {
 		// Resolve back to the typed item value; the combobox only emits values from `items`
@@ -30,7 +31,16 @@
 	}
 </script>
 
-<Combobox class="mt-1" {collection} value={comboboxValue} onValueChange={handleValueChange} {disabled} {placeholder} openOnClick>
+<Combobox
+	class="mt-1"
+	{collection}
+	value={comboboxValue}
+	inputValue={selectedLabel}
+	onValueChange={handleValueChange}
+	{disabled}
+	{placeholder}
+	openOnClick
+>
 	<Combobox.Control>
 		<Combobox.Input readonly tabindex={-1} />
 		<Combobox.Trigger />

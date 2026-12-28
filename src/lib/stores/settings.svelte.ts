@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { isEqual, omitBy } from 'lodash-es';
+import { SvelteSet } from 'svelte/reactivity';
 import { getDatabase } from '#lib/db/database.ts';
 import { DEFAULT_NAME_QUOTAS, type NameQuotaConfig } from '#lib/features/name-suggestion/quota.ts';
 import { fs } from '#lib/fs/file-system.ts';
@@ -46,6 +47,37 @@ export type ProviderCallSettings = LanguageModelCallOptions & {
 	providerOptions?: Record<string, { [key: string]: ProviderOptionValue }>;
 };
 
+export interface RoleProfileSnapshot {
+	roleAssignments: Record<string, string>;
+	roleCallSettings: Record<string, LanguageModelCallOptions>;
+	minorTaskAgentProviderRole: string;
+	plotPlannerEnabled: boolean;
+	plotPlannerProviderRole: string;
+	defaultPlotMode: 'guidance' | 'phaseEvent';
+	reevaluationFrequency: number;
+	reviewerEnabled: boolean;
+	reviewerProviderRole: string;
+	reviewerMode: 'detailed' | 'quick';
+	writerProviderRole: string;
+	editorProviderRole: string;
+	gameMasterProviderRole: string;
+	summarizerProviderRole: string;
+	memoryProviderRole: string;
+	embeddingProviderRole: string;
+}
+
+export interface RoleProfile {
+	id: string;
+	name: string;
+	snapshot: RoleProfileSnapshot;
+}
+
+export interface ApplyRoleProfileResult {
+	applied: boolean;
+	/** Role keys whose saved provider/model id no longer exists and fell back */
+	missingProviderRoles: string[];
+}
+
 export interface Settings {
 	providers: ProviderConfig[];
 	/** models.dev catalog providers; models are configured here rather than as custom providers */
@@ -53,6 +85,8 @@ export interface Settings {
 	roleAssignments: Record<string, string>;
 	/** Per-role Advanced Settings overrides; presence of an entry means the role overrides its provider's callSettings */
 	roleCallSettings: Record<string, LanguageModelCallOptions>;
+	roleProfiles: RoleProfile[];
+	activeRoleProfileId: string | null;
 	locale: string;
 	themeMode: ThemeMode;
 	colorTheme: string;
@@ -130,12 +164,34 @@ const STORAGE_KEY = 'hiyori-settings';
 
 // Factory (not a module-level const) so detectDefaultLocale() runs lazily,
 // avoiding a circular-init crash when i18n -> logger -> settings loads first.
+function createDefaultRoleSnapshot(): RoleProfileSnapshot {
+	return {
+		roleAssignments: {},
+		roleCallSettings: {},
+		minorTaskAgentProviderRole: 'main',
+		plotPlannerEnabled: true,
+		plotPlannerProviderRole: 'main',
+		defaultPlotMode: 'phaseEvent',
+		reevaluationFrequency: 10,
+		reviewerEnabled: true,
+		reviewerProviderRole: 'main',
+		reviewerMode: 'detailed',
+		writerProviderRole: 'main',
+		editorProviderRole: 'main',
+		gameMasterProviderRole: 'main',
+		summarizerProviderRole: 'main',
+		memoryProviderRole: 'main',
+		embeddingProviderRole: 'main',
+	};
+}
+
 function createDefaults(): Settings {
 	return {
 		providers: [],
 		catalogProviders: [],
-		roleAssignments: {},
-		roleCallSettings: {},
+		...createDefaultRoleSnapshot(),
+		roleProfiles: [],
+		activeRoleProfileId: null,
 		locale: detectDefaultLocale(),
 		themeMode: 'system',
 		colorTheme: 'hiyori',
@@ -145,18 +201,6 @@ function createDefaults(): Settings {
 		fontSize: 1.0,
 		memoryEnabled: false,
 		inventoryEnabled: false,
-		memoryProviderRole: 'main',
-		embeddingProviderRole: 'main',
-		plotPlannerProviderRole: 'main',
-		plotPlannerEnabled: true,
-		writerProviderRole: 'main',
-		reviewerProviderRole: 'main',
-		reviewerEnabled: true,
-		reviewerMode: 'detailed',
-		editorProviderRole: 'main',
-		gameMasterProviderRole: 'main',
-		summarizerProviderRole: 'main',
-		minorTaskAgentProviderRole: 'main',
 		importantPhraseHighlighting: false,
 		targetWordCount: 400,
 		directorModeEnabled: false,
@@ -169,8 +213,6 @@ function createDefaults(): Settings {
 		characterProfileMaxIncluded: 5, // hard cap on number of full-profile inlines
 		phaseAdvancementThreshold: 5,
 		playerDivergenceThreshold: 8,
-		defaultPlotMode: 'phaseEvent',
-		reevaluationFrequency: 10,
 		ttsVoices: { en: null, 'zh-Hant-HK': null },
 		ttsSpeed: 1,
 		characterNameSuggestionMode: 'analytic',
@@ -200,35 +242,153 @@ export function applyTheme(mode: ThemeMode, colorTheme: string): void {
 	html.classList.toggle('dark', mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches));
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function cloneCallSettingsMap(map: Record<string, LanguageModelCallOptions>): Record<string, LanguageModelCallOptions> {
+	const result: Record<string, LanguageModelCallOptions> = {};
+	if (!isPlainObject(map)) return result;
+	for (const [role, cs] of Object.entries(map)) {
+		if (isPlainObject(cs)) {
+			result[role] = JSON.parse(JSON.stringify(cs)) as LanguageModelCallOptions;
+		}
+	}
+	return result;
+}
+
+function normalizeRoleAssignments(value: unknown): Record<string, string> {
+	if (!isPlainObject(value)) return {};
+	const result: Record<string, string> = {};
+	for (const [role, configId] of Object.entries(value)) {
+		if (typeof configId === 'string') result[role] = configId;
+	}
+	return result;
+}
+
+function normalizeRoleField(value: unknown): string {
+	return typeof value === 'string' && value.trim() ? value : 'main';
+}
+
+function normalizeRoleSnapshot(raw: unknown): RoleProfileSnapshot {
+	const defaults = createDefaultRoleSnapshot();
+	if (!isPlainObject(raw)) return defaults;
+	const defaultPlotMode =
+		raw.defaultPlotMode === 'guidance' || raw.defaultPlotMode === 'phaseEvent' ? raw.defaultPlotMode : defaults.defaultPlotMode;
+	const reviewerMode = raw.reviewerMode === 'detailed' || raw.reviewerMode === 'quick' ? raw.reviewerMode : defaults.reviewerMode;
+	const frequency = raw.reevaluationFrequency;
+	const reevaluationFrequency =
+		typeof frequency === 'number' && Number.isFinite(frequency)
+			? Math.min(20, Math.max(1, frequency))
+			: defaults.reevaluationFrequency;
+	return {
+		roleAssignments: normalizeRoleAssignments(raw.roleAssignments),
+		roleCallSettings: isPlainObject(raw.roleCallSettings)
+			? cloneCallSettingsMap(raw.roleCallSettings as Record<string, LanguageModelCallOptions>)
+			: {},
+		minorTaskAgentProviderRole: normalizeRoleField(raw.minorTaskAgentProviderRole),
+		plotPlannerEnabled: typeof raw.plotPlannerEnabled === 'boolean' ? raw.plotPlannerEnabled : defaults.plotPlannerEnabled,
+		plotPlannerProviderRole: normalizeRoleField(raw.plotPlannerProviderRole),
+		defaultPlotMode,
+		reevaluationFrequency,
+		reviewerEnabled: typeof raw.reviewerEnabled === 'boolean' ? raw.reviewerEnabled : defaults.reviewerEnabled,
+		reviewerProviderRole: normalizeRoleField(raw.reviewerProviderRole),
+		reviewerMode,
+		writerProviderRole: normalizeRoleField(raw.writerProviderRole),
+		editorProviderRole: normalizeRoleField(raw.editorProviderRole),
+		gameMasterProviderRole: normalizeRoleField(raw.gameMasterProviderRole),
+		summarizerProviderRole: normalizeRoleField(raw.summarizerProviderRole),
+		memoryProviderRole: normalizeRoleField(raw.memoryProviderRole),
+		embeddingProviderRole: normalizeRoleField(raw.embeddingProviderRole),
+	};
+}
+
+function normalizeRoleProfiles(value: unknown): RoleProfile[] {
+	if (!Array.isArray(value)) return [];
+	const profiles: RoleProfile[] = [];
+	const seenIds = new SvelteSet<string>();
+	for (const entry of value) {
+		if (!isPlainObject(entry)) continue;
+		const { id, name, snapshot } = entry;
+		if (typeof id !== 'string' || !id || seenIds.has(id)) continue;
+		const trimmedName = typeof name === 'string' ? name.trim() : '';
+		if (!trimmedName) continue;
+		if (!isPlainObject(snapshot)) continue;
+		seenIds.add(id);
+		profiles.push({ id, name: trimmedName, snapshot: normalizeRoleSnapshot(snapshot) });
+	}
+	return profiles;
+}
+
+function normalizeEnabledModels(value: unknown): CatalogModelEntry[] {
+	if (!Array.isArray(value)) return [];
+	return value.filter(
+		(entry): entry is CatalogModelEntry =>
+			isPlainObject(entry) &&
+			typeof entry.id === 'string' &&
+			entry.id.trim().length > 0 &&
+			isPlainObject(entry.snapshot)
+	);
+}
+
+function normalizeSettings(raw: Record<string, unknown>): Settings {
+	const normalized = { ...createDefaults(), ...raw, ...normalizeRoleSnapshot(raw) } as Settings;
+
+	if (Array.isArray(raw.providers)) {
+		normalized.providers = raw.providers.filter(isPlainObject).map((p) => ({
+			corsBypassEnabled: false,
+			wispProxyUrl: 'ws://localhost:6001',
+			...p,
+		})) as unknown as ProviderConfig[];
+	} else {
+		normalized.providers = [];
+	}
+
+	if (Array.isArray(raw.catalogProviders)) {
+		normalized.catalogProviders = raw.catalogProviders.filter(isPlainObject).map((e) => ({
+			corsBypassEnabled: false,
+			wispProxyUrl: 'ws://localhost:6001',
+			...e,
+			enabledModels: normalizeEnabledModels(e.enabledModels),
+		})) as unknown as CatalogProviderEntity[];
+	} else {
+		normalized.catalogProviders = [];
+	}
+
+	normalized.roleProfiles = normalizeRoleProfiles(raw.roleProfiles);
+	normalized.activeRoleProfileId =
+		typeof raw.activeRoleProfileId === 'string' && normalized.roleProfiles.some((p) => p.id === raw.activeRoleProfileId)
+			? raw.activeRoleProfileId
+			: null;
+
+	if (normalized.characterProfileUpdateMethod !== 'structuredMarkdown' && normalized.characterProfileUpdateMethod !== 'toolCalls') {
+		normalized.characterProfileUpdateMethod = 'structuredMarkdown';
+	}
+
+	if (isPlainObject(raw.cloudSync)) {
+		normalized.cloudSync = {
+			corsBypassEnabled: false,
+			wispProxyUrl: 'ws://localhost:6001',
+			...(raw.cloudSync as NonNullable<Settings['cloudSync']>),
+		};
+	} else {
+		delete normalized.cloudSync;
+	}
+
+	return normalized;
+}
+
 function loadSettings(): Settings {
 	try {
 		const stored = localStorage.getItem(STORAGE_KEY);
 		if (stored) {
-			const raw = JSON.parse(stored);
-			const merged = { ...createDefaults(), ...raw };
-			if (merged.providers) {
-				merged.providers = merged.providers.map((p: Record<string, unknown>) => ({
-					corsBypassEnabled: false,
-					wispProxyUrl: 'ws://localhost:6001',
-					...p,
-				}));
-			}
-			if (merged.characterProfileUpdateMethod !== 'structuredMarkdown' && merged.characterProfileUpdateMethod !== 'toolCalls') {
-				merged.characterProfileUpdateMethod = 'structuredMarkdown';
-			}
-			if (merged.cloudSync) {
-				merged.cloudSync = {
-					corsBypassEnabled: false,
-					wispProxyUrl: 'ws://localhost:6001',
-					...merged.cloudSync,
-				};
-			}
-			return merged;
+			const raw: unknown = JSON.parse(stored);
+			if (isPlainObject(raw)) return normalizeSettings(raw);
 		}
 	} catch {
 		// Invalid JSON or localStorage unavailable — use defaults
 	}
-	return { ...createDefaults() };
+	return createDefaults();
 }
 
 function persist(): void {
@@ -239,6 +399,8 @@ function persist(): void {
 
 // eslint-disable-next-line prefer-const -- $state requires let
 export let settings = $state<Settings>(loadSettings());
+
+let roleProfileRevision = $state(0);
 
 /** Apply initial preferences when store is initialized */
 applyFontSizePreference(settings.fontSize);
@@ -543,7 +705,213 @@ export function setRoleCallSettings(role: string, callSettings: LanguageModelCal
 	persist();
 }
 
-type UpdatableSettings = Omit<Settings, 'providers' | 'roleAssignments' | 'roleCallSettings'>;
+// --- Role Profiles ---
+
+const PIPELINE_ROLE_FIELDS = [
+	['minorTaskAgentProviderRole', 'minorTaskAgent'],
+	['plotPlannerProviderRole', 'plotPlanner'],
+	['reviewerProviderRole', 'reviewer'],
+	['writerProviderRole', 'writer'],
+	['editorProviderRole', 'editor'],
+	['gameMasterProviderRole', 'gameMaster'],
+	['summarizerProviderRole', 'summarizer'],
+	['memoryProviderRole', 'memory'],
+	['embeddingProviderRole', 'embedding'],
+] as const;
+
+function captureCurrentRoleSnapshot(): RoleProfileSnapshot {
+	return {
+		roleAssignments: { ...settings.roleAssignments },
+		roleCallSettings: cloneCallSettingsMap(settings.roleCallSettings),
+		minorTaskAgentProviderRole: settings.minorTaskAgentProviderRole,
+		plotPlannerEnabled: settings.plotPlannerEnabled,
+		plotPlannerProviderRole: settings.plotPlannerProviderRole,
+		defaultPlotMode: settings.defaultPlotMode,
+		reevaluationFrequency: settings.reevaluationFrequency,
+		reviewerEnabled: settings.reviewerEnabled,
+		reviewerProviderRole: settings.reviewerProviderRole,
+		reviewerMode: settings.reviewerMode,
+		writerProviderRole: settings.writerProviderRole,
+		editorProviderRole: settings.editorProviderRole,
+		gameMasterProviderRole: settings.gameMasterProviderRole,
+		summarizerProviderRole: settings.summarizerProviderRole,
+		memoryProviderRole: settings.memoryProviderRole,
+		embeddingProviderRole: settings.embeddingProviderRole,
+	};
+}
+
+function replaceSettings(next: Settings): void {
+	for (const key of Object.keys(settings)) {
+		if (!(key in next)) {
+			delete (settings as unknown as Record<string, unknown>)[key];
+		}
+	}
+	Object.assign(settings, next);
+	roleProfileRevision += 1;
+	persist();
+}
+
+export function getRoleProfileRevision(): number {
+	return roleProfileRevision;
+}
+
+function resolveRoleProfileSnapshot(snapshot: RoleProfileSnapshot): {
+	resolvedSnapshot: RoleProfileSnapshot;
+	missingProviderRoles: string[];
+} {
+	const missingProviderRoles: string[] = [];
+	const roleAssignments: Record<string, string> = {};
+
+	const savedMain = snapshot.roleAssignments['main'];
+	if (savedMain && getProviderConfig(savedMain)) {
+		roleAssignments['main'] = savedMain;
+	} else {
+		if (savedMain) missingProviderRoles.push('main');
+		const currentMain = settings.roleAssignments['main'];
+		if (currentMain && getProviderConfig(currentMain)) roleAssignments['main'] = currentMain;
+	}
+	for (const [roleKey, configId] of Object.entries(snapshot.roleAssignments)) {
+		if (roleKey === 'main') continue;
+		if (getProviderConfig(configId)) roleAssignments[roleKey] = configId;
+	}
+
+	const resolvedSnapshot: RoleProfileSnapshot = {
+		roleAssignments,
+		roleCallSettings: cloneCallSettingsMap(snapshot.roleCallSettings),
+		minorTaskAgentProviderRole: snapshot.minorTaskAgentProviderRole,
+		plotPlannerEnabled: snapshot.plotPlannerEnabled,
+		plotPlannerProviderRole: snapshot.plotPlannerProviderRole,
+		defaultPlotMode: snapshot.defaultPlotMode,
+		reevaluationFrequency: snapshot.reevaluationFrequency,
+		reviewerEnabled: snapshot.reviewerEnabled,
+		reviewerProviderRole: snapshot.reviewerProviderRole,
+		reviewerMode: snapshot.reviewerMode,
+		writerProviderRole: snapshot.writerProviderRole,
+		editorProviderRole: snapshot.editorProviderRole,
+		gameMasterProviderRole: snapshot.gameMasterProviderRole,
+		summarizerProviderRole: snapshot.summarizerProviderRole,
+		memoryProviderRole: snapshot.memoryProviderRole,
+		embeddingProviderRole: snapshot.embeddingProviderRole,
+	};
+
+	for (const [field, roleKey] of PIPELINE_ROLE_FIELDS) {
+		const savedValue = snapshot[field] || 'main';
+		if (savedValue === 'main' || getProviderConfig(savedValue) || roleAssignments[savedValue]) {
+			resolvedSnapshot[field] = savedValue;
+		} else {
+			missingProviderRoles.push(roleKey);
+			resolvedSnapshot[field] = 'main';
+		}
+	}
+
+	return { resolvedSnapshot, missingProviderRoles };
+}
+
+export function isActiveRoleProfileModified(): boolean {
+	const activeId = settings.activeRoleProfileId;
+	if (!activeId) return false;
+	const profile = settings.roleProfiles.find((p) => p.id === activeId);
+	if (!profile) return false;
+	return !isEqual(captureCurrentRoleSnapshot(), profile.snapshot);
+}
+
+export function canRevertActiveRoleProfile(): boolean {
+	const activeId = settings.activeRoleProfileId;
+	if (!activeId) return false;
+	const profile = settings.roleProfiles.find((p) => p.id === activeId);
+	if (!profile) return false;
+	return !isEqual(captureCurrentRoleSnapshot(), resolveRoleProfileSnapshot(profile.snapshot).resolvedSnapshot);
+}
+
+export function createRoleProfile(name: string): RoleProfile {
+	const trimmed = name.trim();
+	if (!trimmed) throw new Error('Profile name is required');
+	const profile: RoleProfile = {
+		id: uuidv4(),
+		name: trimmed,
+		snapshot: captureCurrentRoleSnapshot(),
+	};
+	settings.roleProfiles = [...settings.roleProfiles, profile];
+	settings.activeRoleProfileId = profile.id;
+	persist();
+	return profile;
+}
+
+export function applyRoleProfile(id: string): ApplyRoleProfileResult {
+	const profile = settings.roleProfiles.find((p) => p.id === id);
+	if (!profile) return { applied: false, missingProviderRoles: [] };
+
+	const { resolvedSnapshot, missingProviderRoles } = resolveRoleProfileSnapshot(profile.snapshot);
+
+	settings.roleAssignments = resolvedSnapshot.roleAssignments;
+	settings.roleCallSettings = resolvedSnapshot.roleCallSettings;
+
+	for (const [field] of PIPELINE_ROLE_FIELDS) {
+		settings[field] = resolvedSnapshot[field];
+	}
+
+	settings.plotPlannerEnabled = resolvedSnapshot.plotPlannerEnabled;
+	settings.defaultPlotMode = resolvedSnapshot.defaultPlotMode;
+	settings.reevaluationFrequency = resolvedSnapshot.reevaluationFrequency;
+	settings.reviewerEnabled = resolvedSnapshot.reviewerEnabled;
+	settings.reviewerMode = resolvedSnapshot.reviewerMode;
+	settings.activeRoleProfileId = profile.id;
+	roleProfileRevision += 1;
+	persist();
+	return { applied: true, missingProviderRoles };
+}
+
+export function updateRoleProfile(id: string): boolean {
+	const profile = settings.roleProfiles.find((p) => p.id === id);
+	if (!profile) return false;
+	profile.snapshot = captureCurrentRoleSnapshot();
+	settings.activeRoleProfileId = id;
+	persist();
+	return true;
+}
+
+export function renameRoleProfile(id: string, name: string): boolean {
+	const trimmed = name.trim();
+	if (!trimmed) return false;
+	const profile = settings.roleProfiles.find((p) => p.id === id);
+	if (!profile) return false;
+	profile.name = trimmed;
+	persist();
+	return true;
+}
+
+export function deleteRoleProfile(id: string): boolean {
+	const profile = settings.roleProfiles.find((p) => p.id === id);
+	if (!profile) return false;
+	settings.roleProfiles = settings.roleProfiles.filter((p) => p.id !== id);
+	if (settings.activeRoleProfileId === id) {
+		settings.activeRoleProfileId = null;
+	}
+	persist();
+	return true;
+}
+
+export function serializeSettings(): string {
+	return JSON.stringify(settings, null, 2);
+}
+
+export function importSettingsJson(json: string): void {
+	let parsed: unknown;
+	try {
+		parsed = JSON.parse(json);
+	} catch {
+		throw new Error('Invalid settings.json: expected a JSON object');
+	}
+	if (!isPlainObject(parsed)) {
+		throw new Error('Invalid settings.json: expected a JSON object');
+	}
+	replaceSettings(normalizeSettings(parsed));
+	applyFontSizePreference(settings.fontSize);
+	applyTheme(settings.themeMode, settings.colorTheme);
+	setLogLevel(settings.logLevel);
+}
+
+type UpdatableSettings = Omit<Settings, 'providers' | 'roleAssignments' | 'roleCallSettings' | 'roleProfiles' | 'activeRoleProfileId'>;
 
 // --- Global Settings ---
 
@@ -610,7 +978,6 @@ export async function resetConfiguration(): Promise<void> {
 		// config/ may not exist — that's fine
 	}
 	localStorage.removeItem(STORAGE_KEY);
-	Object.assign(settings, { ...createDefaults() });
+	replaceSettings(createDefaults());
 	setLogLevel(settings.logLevel);
-	persist();
 }
