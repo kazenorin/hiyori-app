@@ -25,4 +25,19 @@ describe('orderStories', () => {
 	it('ignores order entries for deleted stories', () => {
 		expect(orderStories(loaded, ['gone', 'a', 'b', 'c']).map((s) => s.id)).toEqual(['a', 'b', 'c']);
 	});
+
+	it('keeps newly synced unlisted stories on top in updated_at DESC order above preserved pre-sync order', () => {
+		const preSyncOrder = orderStories([makeStory('listed-b', 100), makeStory('listed-a', 200)], ['listed-a', 'listed-b']).map((s) => s.id);
+		expect(preSyncOrder).toEqual(['listed-a', 'listed-b']);
+
+		// New stories have updated_at both newer and older than pre-sync listed stories.
+		const postSyncLoaded = [
+			makeStory('new-newest', 300),
+			makeStory('listed-a', 200),
+			makeStory('listed-b', 100),
+			makeStory('new-oldest', 50),
+		];
+
+		expect(orderStories(postSyncLoaded, preSyncOrder).map((s) => s.id)).toEqual(['new-newest', 'new-oldest', 'listed-a', 'listed-b']);
+	});
 });

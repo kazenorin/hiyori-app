@@ -305,7 +305,7 @@ export async function loadStoryOverwrite(data: StoryExportData, selectedLineIds:
 	const storyId = data.story.id;
 
 	try {
-		await upsertStory(storyId, data.story.name, data.story.locale, data.story.createdAt);
+		await upsertStory(storyId, data.story.name, data.story.locale, data.story.createdAt, data.story.updatedAt);
 		await upsertStoryFolder(storyId, data.storyFolder.folderName, data.storyFolder.createdAt);
 
 		const selectedActLineIds = new Set(selectedLineIds);

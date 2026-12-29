@@ -117,6 +117,30 @@ describe('stories CRUD', () => {
 		expect(all[0].id).toBe('id-2');
 	});
 
+	it('upsertStory preserves explicit updatedAt including 0 and orders by updated_at DESC', async () => {
+		await stories.upsertStory('middle', 'Middle', 'en', 10, 150);
+		await stories.upsertStory('oldest', 'Oldest', 'en', 10, 50);
+		await stories.upsertStory('zero', 'Zero', 'en', 10, 0);
+		await stories.upsertStory('newest', 'Newest', 'en', 10, 300);
+
+		expect((await stories.getStory('zero'))!.updatedAt).toBe(0);
+		expect((await stories.getAllStories()).map((s) => s.id)).toEqual(['newest', 'middle', 'oldest', 'zero']);
+	});
+
+	it('upsertStory falls back to Date.now() when updatedAt is omitted or non-finite', async () => {
+		const before = Date.now();
+		await stories.upsertStory('omitted', 'Omitted', 'en', 10);
+		await stories.upsertStory('nan', 'NaN', 'en', 10, Number.NaN);
+		await stories.upsertStory('infinite', 'Infinite', 'en', 10, Number.POSITIVE_INFINITY);
+		const after = Date.now();
+
+		for (const id of ['omitted', 'nan', 'infinite']) {
+			const updatedAt = (await stories.getStory(id))!.updatedAt;
+			expect(updatedAt).toBeGreaterThanOrEqual(before);
+			expect(updatedAt).toBeLessThanOrEqual(after);
+		}
+	});
+
 	it('updates a story name', async () => {
 		await stories.createStory('id-1', 'Original', 'en');
 		await stories.updateStory('id-1', 'Updated');

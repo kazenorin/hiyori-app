@@ -46,14 +46,15 @@ export async function getStory(id: string): Promise<Story | null> {
 	return rows.length > 0 ? rowToStory(rows[0]) : null;
 }
 
-export async function upsertStory(id: string, name: string, locale: string, createdAt: number): Promise<void> {
+export async function upsertStory(id: string, name: string, locale: string, createdAt: number, updatedAt?: number): Promise<void> {
 	const db = getDatabase();
+	const resolvedUpdatedAt = typeof updatedAt === 'number' && Number.isFinite(updatedAt) ? updatedAt : Date.now();
 	await db.execute('INSERT OR REPLACE INTO stories (id, name, locale, created_at, updated_at) VALUES ($1, $2, $3, $4, $5)', [
 		id,
 		name,
 		locale,
 		createdAt,
-		Date.now(),
+		resolvedUpdatedAt,
 	]);
 }
 

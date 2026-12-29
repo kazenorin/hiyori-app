@@ -1,5 +1,7 @@
 import { getSettings, updateSettings } from '#lib/stores/settings.svelte.ts';
 import type { Settings } from '#lib/stores/settings.svelte.ts';
+import { getAllStories } from '#lib/db/stories.ts';
+import { loadStories, orderStories } from '#lib/stores/stories.svelte.ts';
 import { createBackendFromSettings } from './backend-factory';
 import { syncNow, removeStoryFromCloud, type SyncReport, type SyncProgress } from './sync-engine';
 import { AuthError, isAuthError } from './sync-backend';
@@ -62,6 +64,22 @@ export function resetCloudSyncState(): void {
 	syncProgress = null;
 }
 
+async function preservePreSyncStoryOrder(preSyncOrder: string[]): Promise<void> {
+	try {
+		const postSyncStories = await getAllStories();
+		if (!postSyncStories.some((s) => !preSyncOrder.includes(s.id))) return;
+		const currentOrder = getSettings().storySortOrder ?? [];
+		const alreadyIdentical = currentOrder.length === preSyncOrder.length && currentOrder.every((id, i) => id === preSyncOrder[i]);
+		if (!alreadyIdentical) {
+			await updateSettings({ storySortOrder: preSyncOrder });
+		}
+		await loadStories();
+	} catch (err) {
+		const message = err instanceof Error ? err.message : String(err);
+		await log.warn('cloud-sync', `Failed to preserve pre-sync story order: ${message}`);
+	}
+}
+
 export async function testCloudSyncConnection(): Promise<boolean> {
 	const currentSettings = getSettings();
 	const requestFp = getCloudSyncCredentialFingerprint(currentSettings.cloudSync);
@@ -97,11 +115,17 @@ export async function runCloudSync(): Promise<void> {
 	errorForAuthLock = false;
 	activeOp = 'syncing';
 	syncProgress = { total: 0, done: 0, current: '' };
+	let preSyncOrder: string[] = [];
 	try {
-		lastReport = await syncNow(backend, {
+		preSyncOrder = orderStories(await getAllStories(), currentSettings.storySortOrder ?? []).map((s) => s.id);
+		const report = await syncNow(backend, {
 			excludedStoryIds: currentSettings.cloudSync?.excludedStories?.map((s) => s.id),
 			onProgress: (progress) => (syncProgress = progress),
 		});
+		if (preSyncOrder.length > 0) {
+			await preservePreSyncStoryOrder(preSyncOrder);
+		}
+		lastReport = report;
 		lastSyncedAt = Date.now();
 		if (lastReport.errors.length > 0) {
 			errorMessage = lastReport.errors.join('\n');
@@ -112,6 +136,9 @@ export async function runCloudSync(): Promise<void> {
 		if (isAuthError(err)) {
 			authDisabledFingerprint = requestFp;
 			errorForAuthLock = true;
+		}
+		if (preSyncOrder.length > 0) {
+			await preservePreSyncStoryOrder(preSyncOrder);
 		}
 		await log.error('cloud-sync', `Sync failed: ${errorMessage}`);
 	} finally {

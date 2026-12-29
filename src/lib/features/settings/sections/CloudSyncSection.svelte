@@ -6,7 +6,7 @@
 	import ThemedSelect from '#lib/components/ThemedSelect.svelte';
 	import { isTauriSync } from '#lib/runtime.ts';
 	import { getUrlWarnings } from '#lib/utils/url-security.ts';
-	import { getAllStories, type Story } from '#lib/db/stories.ts';
+	import { getStories } from '#lib/stores/stories.svelte.ts';
 	import {
 		getCloudSyncStatus,
 		getCloudSyncError,
@@ -41,7 +41,7 @@
 	}
 
 	let testOk = $state(false);
-	let stories = $state<Story[]>([]);
+	const stories = $derived(getStories());
 	let storyFilter = $state('');
 
 	async function handleTestConnection(): Promise<void> {
@@ -53,17 +53,6 @@
 		testOk = false;
 		await runCloudSync();
 	}
-
-	$effect(() => {
-		if (sync.enabled) {
-			// Depend on the last-sync timestamp so stories pulled by a sync
-			// show up in the selection list without leaving the page.
-			getLastSyncedAt();
-			getAllStories()
-				.then((s) => (stories = s))
-				.catch(() => (stories = []));
-		}
-	});
 
 	function setStoryExcluded(id: string, name: string, excluded: boolean): void {
 		const current = sync.excludedStories ?? [];

@@ -1,8 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Settings } from '#lib/stores/settings.svelte.ts';
+import type { Story } from '#lib/db/stories.ts';
 
 const hoisted = vi.hoisted(() => ({
 	settings: { cloudSync: undefined } as Settings,
+	stories: [] as Story[],
+	loadStories: vi.fn(async () => {}),
 	backend: {
 		testConnection: vi.fn(),
 		list: vi.fn(),
@@ -22,6 +25,18 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
 		hoisted.settings = { ...hoisted.settings, ...partial };
 	}),
 }));
+
+vi.mock('#lib/db/stories.ts', () => ({
+	getAllStories: vi.fn(async () => [...hoisted.stories]),
+}));
+
+vi.mock('#lib/stores/stories.svelte.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/stores/stories.svelte.ts')>();
+	return {
+		...actual,
+		loadStories: hoisted.loadStories,
+	};
+});
 
 vi.mock('#lib/logging/logger.ts', () => ({
 	log: {
@@ -91,6 +106,14 @@ function cloudSync(overrides: Partial<NonNullable<Settings['cloudSync']>> = {}):
 	};
 }
 
+function makeStory(id: string, updatedAt: number): Story {
+	return { id, name: id, locale: 'en', createdAt: 0, updatedAt };
+}
+
+function settingsWithOrder(storySortOrder: string[]): Settings {
+	return { cloudSync: cloudSync(), storySortOrder } as Settings;
+}
+
 async function setCloudSync(overrides: Partial<NonNullable<Settings['cloudSync']>>): Promise<void> {
 	await updateSettings({
 		cloudSync: { ...(hoisted.settings.cloudSync ?? cloudSync()), ...overrides },
@@ -140,6 +163,7 @@ describe('cloud sync auth lockout state', () => {
 		vi.clearAllMocks();
 		resetCloudSyncState();
 		hoisted.settings = { cloudSync: cloudSync() } as Settings;
+		hoisted.stories = [];
 		hoisted.backend.testConnection.mockResolvedValue(undefined);
 		hoisted.engine.syncNow.mockResolvedValue({ entries: [], errors: [] });
 		hoisted.engine.removeStoryFromCloud.mockResolvedValue(undefined);
@@ -364,5 +388,167 @@ describe('cloud sync auth lockout state', () => {
 		expect(isCloudSyncAuthDisabled()).toBe(false);
 		expect(getCloudSyncStatus()).toBe('idle');
 		expect(getCloudSyncError()).toBe('network timeout');
+	});
+});
+
+describe('cloud sync story order preservation', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		resetCloudSyncState();
+		hoisted.settings = { cloudSync: cloudSync() } as Settings;
+		hoisted.stories = [];
+		hoisted.backend.testConnection.mockResolvedValue(undefined);
+		hoisted.engine.syncNow.mockResolvedValue({ entries: [], errors: [] });
+		hoisted.engine.removeStoryFromCloud.mockResolvedValue(undefined);
+	});
+
+	it('leaves storySortOrder untouched when sync adds no new stories', async () => {
+		hoisted.settings = settingsWithOrder(['a']);
+		hoisted.stories = [makeStory('b', 200), makeStory('a', 100)];
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('b', 250), makeStory('a', 200)];
+			return { entries: [{ storyId: 'b', storyName: 'b', action: 'merged' }], errors: [] };
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).not.toHaveBeenCalled();
+		expect(hoisted.loadStories).not.toHaveBeenCalled();
+		expect(hoisted.settings.storySortOrder).toEqual(['a']);
+	});
+
+	it('leaves storySortOrder untouched on a fresh device pulling multiple new stories', async () => {
+		hoisted.settings = settingsWithOrder([]);
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('new-b', 300), makeStory('new-a', 200)];
+			return {
+				entries: [
+					{ storyId: 'new-b', storyName: 'new-b', action: 'pulled-new' },
+					{ storyId: 'new-a', storyName: 'new-a', action: 'pulled-new' },
+				],
+				errors: [],
+			};
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).not.toHaveBeenCalled();
+		expect(hoisted.loadStories).not.toHaveBeenCalled();
+		expect(hoisted.settings.storySortOrder).toEqual([]);
+	});
+
+	it('sets storySortOrder to pre-sync updated_at DESC order when a new story is pulled', async () => {
+		hoisted.settings = settingsWithOrder([]);
+		hoisted.stories = [makeStory('b', 200), makeStory('a', 100)];
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('new', 300), makeStory('b', 200), makeStory('a', 100)];
+			return { entries: [{ storyId: 'new', storyName: 'new', action: 'pulled-new' }], errors: [] };
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).toHaveBeenCalledTimes(1);
+		expect(updateSettings).toHaveBeenCalledWith({ storySortOrder: ['b', 'a'] });
+		expect(hoisted.settings.storySortOrder).toEqual(['b', 'a']);
+		expect(hoisted.loadStories).toHaveBeenCalledTimes(1);
+	});
+
+	it('sets full pre-sync visible order when storySortOrder is partial and a new story is pulled', async () => {
+		hoisted.settings = settingsWithOrder(['b', 'a']);
+		hoisted.stories = [makeStory('unlisted', 300), makeStory('a', 100), makeStory('b', 200)];
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('new', 400), ...hoisted.stories];
+			return { entries: [{ storyId: 'new', storyName: 'new', action: 'pulled-new' }], errors: [] };
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).toHaveBeenCalledWith({ storySortOrder: ['unlisted', 'b', 'a'] });
+		expect(hoisted.settings.storySortOrder).toEqual(['unlisted', 'b', 'a']);
+		expect(hoisted.loadStories).toHaveBeenCalledTimes(1);
+	});
+
+	it('skips redundant updateSettings when storySortOrder already matches preSyncOrder', async () => {
+		hoisted.settings = settingsWithOrder(['b', 'a']);
+		hoisted.stories = [makeStory('b', 200), makeStory('a', 100)];
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('new', 300), ...hoisted.stories];
+			return { entries: [{ storyId: 'new', storyName: 'new', action: 'pulled-new' }], errors: [] };
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).not.toHaveBeenCalled();
+		expect(hoisted.loadStories).toHaveBeenCalledTimes(1);
+	});
+
+	it('leaves storySortOrder untouched when all new story pulls fail', async () => {
+		hoisted.settings = settingsWithOrder(['b', 'a']);
+		hoisted.stories = [makeStory('b', 200), makeStory('a', 100)];
+		hoisted.engine.syncNow.mockResolvedValueOnce({
+			entries: [],
+			errors: ['Pull failed for "New": network error'],
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).not.toHaveBeenCalled();
+		expect(hoisted.loadStories).not.toHaveBeenCalled();
+		expect(hoisted.settings.storySortOrder).toEqual(['b', 'a']);
+		expect(getCloudSyncError()).toContain('Pull failed for "New"');
+	});
+
+	it('preserves pre-sync order when a partial pull ends with report errors', async () => {
+		hoisted.settings = settingsWithOrder([]);
+		hoisted.stories = [makeStory('b', 200), makeStory('a', 100)];
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('pulled', 300), ...hoisted.stories];
+			return {
+				entries: [{ storyId: 'pulled', storyName: 'pulled', action: 'pulled-new' }],
+				errors: ['Pull failed for "Other": network error'],
+			};
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).toHaveBeenCalledWith({ storySortOrder: ['b', 'a'] });
+		expect(hoisted.settings.storySortOrder).toEqual(['b', 'a']);
+		expect(hoisted.loadStories).toHaveBeenCalledTimes(1);
+		expect(getCloudSyncError()).toContain('Pull failed for "Other"');
+		expect(isCloudSyncAuthDisabled()).toBe(false);
+	});
+
+	it('preserves pre-sync order when a partial pull throws AuthError', async () => {
+		hoisted.settings = settingsWithOrder([]);
+		hoisted.stories = [makeStory('b', 200), makeStory('a', 100)];
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('pulled', 300), ...hoisted.stories];
+			throw new AuthError('pull denied', { status: 403 });
+		});
+
+		await runCloudSync();
+
+		expect(updateSettings).toHaveBeenCalledWith({ storySortOrder: ['b', 'a'] });
+		expect(hoisted.settings.storySortOrder).toEqual(['b', 'a']);
+		expect(hoisted.loadStories).toHaveBeenCalledTimes(1);
+		expect(isCloudSyncAuthDisabled()).toBe(true);
+		expect(getCloudSyncStatus()).toBe('auth-disabled');
+		expect(getCloudSyncError()).toContain('pull denied');
+		expect(getLastSyncedAt()).toBeNull();
+	});
+
+	it('does not mask sync errors when story order preservation fails', async () => {
+		hoisted.settings = settingsWithOrder([]);
+		hoisted.stories = [makeStory('b', 200), makeStory('a', 100)];
+		hoisted.loadStories.mockRejectedValueOnce(new Error('load failed'));
+		hoisted.engine.syncNow.mockImplementationOnce(async () => {
+			hoisted.stories = [makeStory('pulled', 300), ...hoisted.stories];
+			return { entries: [], errors: ['Pull failed for "Other": network error'] };
+		});
+
+		await runCloudSync();
+
+		expect(getCloudSyncError()).toContain('Pull failed for "Other"');
+		expect(getCloudSyncStatus()).toBe('idle');
 	});
 });

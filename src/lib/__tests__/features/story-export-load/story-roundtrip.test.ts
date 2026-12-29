@@ -36,7 +36,7 @@ vi.mock('#lib/fs/story-folders.ts', () => ({ resolveStoryFolder: vi.fn(async () 
 
 import { createTestDatabase } from '../../helpers/test-database';
 import { runMigrations } from '#lib/db/migrations.ts';
-import { createStory } from '#lib/db/stories.ts';
+import { createStory, getAllStories, getStory, upsertStory } from '#lib/db/stories.ts';
 import { createAct } from '#lib/db/acts.ts';
 import { createActLine, insertActLineEntries } from '#lib/db/act-lines.ts';
 import { insertMessage, type Message } from '#lib/db/messages.ts';
@@ -111,6 +111,26 @@ describe('story load round-trips messagePhases', () => {
 			{ phase_name: 'WRITER', sequence: 0 },
 			{ phase_name: 'EDITOR', sequence: 1 },
 		]);
+	});
+
+	it('loadStoryOverwrite preserves archived story updatedAt in SQLite', async () => {
+		const olderData = await buildStoryExportData('story-1');
+		olderData.story.updatedAt = 1_000;
+		const newerData = await buildStoryExportData('story-1');
+		newerData.story.updatedAt = 2_000;
+
+		await upsertStory('story-newer', 'Newer', 'en', 1, 3_000);
+
+		const newerResult = await loadStoryOverwrite(newerData, ['line-1'], makeZip(newerData));
+		expect(newerResult.success).toBe(true);
+		expect((await getAllStories()).map((s) => s.id)).toEqual(['story-newer', 'story-1']);
+
+		// Loading an older archive must keep its archived timestamp instead of
+		// jumping to the top of updated_at DESC.
+		const olderResult = await loadStoryOverwrite(olderData, ['line-1'], makeZip(olderData));
+		expect(olderResult.success).toBe(true);
+		expect((await getStory('story-1'))!.updatedAt).toBe(1_000);
+		expect((await getAllStories()).map((s) => s.id)).toEqual(['story-newer', 'story-1']);
 	});
 
 	// WHY (archive v7): the compressor's run log (processedContent) must survive
