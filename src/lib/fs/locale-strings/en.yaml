@@ -1086,16 +1086,23 @@ ask:
 
 relive:
   headers:
-    sceneContext: Relive Scene Context
-    generalInstructions: Story General Instructions
+    originalScene: Original Scene to Relive
     quotedPassage: Relived passage
   descriptions:
     quotedPassage: >-
-      The player wants to relive the quoted passage above rather than replay the entire scene from its
-      opening. Preserve the scene's pre-passage text as written and do not replay it interactively.
-      Begin the interactive reliving with the moment the quoted passage starts. Follow the passage's
-      events where the player stays close to them, and allow a clean convergence back to the original
-      scene or an honest divergence through to the scene's end.
+      The player wants to relive the scene starting from the quoted passage above rather than from the
+      opening. Preserve all text before the quoted passage verbatim and do not replay it interactively.
+      Begin Turn 1 at the quoted passage — if it opens directly on a protagonist action or spoken line,
+      anchor the brief beat immediately before it in 1–2 sentences without repeating pre-passage text
+      or pre-narrating that action or line, stop right before it, and include that original action or
+      line among the 4 unmarked choices. Follow untouched original prose verbatim or near-verbatim when
+      the player stays on track, allowing either clean convergence back onto original beats or an
+      honest divergence through to the scene's end.
+  turn:
+    playerResponseResult: |-
+      Player response: {{response}}
+
+      Weave this response naturally into the scene in the original scene's exact grammatical person (1st, 2nd, or 3rd person), tense, and prose voice. When compatible with untouched original passages, resume verbatim or near-verbatim reproduction; otherwise play out the honest consequences. Stop immediately before the next natural protagonist decision point (1–3 short paragraphs) without skipping intermediate beats, and call `present_turn` (or `finish_relive` only if the scene has genuinely reached its ending).
   compile:
     instructions:
       finishEarly: >-
@@ -1110,6 +1117,17 @@ relive:
       finishEarly: 'The player chose to finish the relive session early.'
       afterEnding: 'The relive session has reached its ending.'
   recovery:
+    turnOneMissingTool: >-
+      Your previous response did not include a valid `present_turn` tool call. Turn 1 must end by
+      calling `present_turn` with no prose outside the tool call. Replay the opening of the scene
+      (or quoted passage) verbatim or near-verbatim in the original grammatical person, tense, and
+      prose voice up to the very first natural protagonist decision point, then call `present_turn`
+      with `narrativeSegment` and exactly 4 distinct, unmarked choices.
+    turnOneInvalidTool: >-
+      Your previous `{{toolName}}` tool call was invalid: {{error}}. On Turn 1 you must call
+      `present_turn` with valid arguments and no prose outside the tool call: a non-empty
+      `narrativeSegment` (1–3 short paragraphs stopping immediately before the first natural decision
+      point) and `choices` containing exactly 4 non-empty strings.
     activeMissingTool: >-
       Your previous response did not include a valid terminating tool call. Every active relive turn
       must end by calling exactly one of `present_turn` or `finish_relive`, with no prose outside the
@@ -1131,17 +1149,53 @@ relive:
   tools:
     presentTurn:
       description: >-
-        Deliver the next narrative segment of the relived scene and pause at a natural decision point
-        with exactly 4 distinct, unmarked, randomized choices (1 matching the original decision and 3
-        contextual alternatives). `narrativeSegment` must be non-empty and 1-3 concise paragraphs;
-        `choices` must contain exactly 4 non-empty strings. Never write prose outside this tool call.
+        Deliver the current turn's narrative segment of the relived scene in the original scene's exact
+        grammatical person (1st, 2nd, or 3rd person), tense, and prose voice — reproducing untouched
+        original passages verbatim or near-verbatim, adapting prose only to weave in player responses
+        or consequences — and pause at every natural protagonist decision point without skipping early
+        or intermediate beats, presenting exactly 4 distinct, unmarked, randomized choices. Never write
+        prose outside this tool call.
+      parameters:
+        narrativeSegment: >-
+          1–3 concise paragraphs in the original scene's exact grammatical person, tense, and prose
+          voice. Reproduce untouched original passages verbatim or near-verbatim; adapt prose only to
+          weave in the player's latest response, play out consequences, or bridge back onto untouched
+          beats. Stop immediately before the protagonist's next decision, action, or spoken line
+          without pre-narrating it or skipping intermediate beats.
+        choices: >-
+          Exactly 4 distinct, non-empty, randomized, unmarked strings (1 matching the original
+          protagonist decision when on track plus 3 contextual alternatives — active, cautious/hesitant,
+          and alternative angle — or 4 distinct contextual choices when fully diverged). Concise
+          concrete action or spoken intent with no numbering, bullets, or markdown; match the
+          protagonist's grammatical person if pronouns appear.
     finishRelive:
       description: >-
-        End the relive session once the scene reaches its original ending or a coherent divergent
-        outcome. Provide the closing prose in `endingSegment` (non-empty) and set `outcome` to
-        `original_ending` or `diverged`. Never write prose outside this tool call.
+        End the relive session (Turn 2+ only) once the scene genuinely reaches its original ending or a
+        coherent divergent outcome, written in the original scene's exact grammatical person, tense,
+        and prose voice. Never write prose outside this tool call.
+      parameters:
+        endingSegment: >-
+          Non-empty closing prose in the original scene's exact grammatical person, tense, and prose
+          voice — reproducing untouched original closing beats verbatim or near-verbatim when on track,
+          or landing the honest consequences of a divergence.
+        outcome: >-
+          Set to `original_ending` if the scene reached the ending of the original scene, or `diverged`
+          if the player's choices carried the scene onto a coherent divergent trajectory.
     submitCompiledScene:
       description: >-
-        Submit the final compiled scene after the relive session finishes. Provide the complete relived
-        scene as one cohesive `narrativeBody` (preserving any pre-passage text verbatim) and the updated
-        single-line `cg` description. Never write prose outside this tool call.
+        Submit the final compiled scene after the relive session finishes or ends early. Provide one
+        cohesive `narrativeBody` in the original scene's exact grammatical person, tense, and prose
+        voice (preserving untouched original passages verbatim or near-verbatim and any pre-passage
+        text verbatim) plus an updated single-line `cg` description. Never write prose outside this
+        tool call.
+      parameters:
+        narrativeBody: >-
+          Complete, uninterrupted narrative body matching the original scene's exact grammatical person,
+          tense, and prose voice. Preserve untouched original passages verbatim or near-verbatim and
+          any pre-passage text verbatim, integrate interactive decisions and consequences smoothly,
+          close cleanly on the final played beat if finished early without dangling prompts or invented
+          twists, and omit choice lists, tool names, ending labels, or meta commentary.
+        cg: >-
+          Updated single-line Visual Novel CG description in the original CG's visual style reflecting
+          the actual final visual state of the scene (or closely retaining the original CG description
+          if unchanged).
