@@ -379,6 +379,22 @@ src:
               hash: bd3a5c76cddc97485cdd349a7a8e28c3ad88feabb397b2cdcf00afe2ddfad116
               oldHashes: []
               updatedAt: "2026-12-15T08:47:44.192Z"
+          relive:
+            relive-compile-prompt.md:
+              configPath: en/prompt-templates/relive/relive-compile-prompt.md
+              hash: a97d36b606c9ab64fa362b0cadf8402f5caeeacc106153ad94d9c6b6437eed18
+              oldHashes: []
+              updatedAt: "2026-12-29T13:14:42.507Z"
+            relive-context-template.md:
+              configPath: en/prompt-templates/relive/relive-context-template.md
+              hash: c9025a0ca4ad26ba445888bd1606c52dfa0bbc48bab297e4f3af61f67e37b35d
+              oldHashes: []
+              updatedAt: "2026-12-29T13:14:42.507Z"
+            relive-system-prompt.md:
+              configPath: en/prompt-templates/relive/relive-system-prompt.md
+              hash: d2bfc2ed5f53fdc70a95d6738f09e62084e62076bff838e4ac37fb9ad375202b
+              oldHashes: []
+              updatedAt: "2026-12-29T13:14:42.507Z"
         view-templates:
           story-message-template.md:
             configPath: en/view-templates/story-message-template.md
@@ -835,6 +851,22 @@ src:
               hash: 842c622e9c923839d38fe8674e46aa259f5281422cbae549eab2aaecbbdb7068
               oldHashes: []
               updatedAt: "2026-12-15T08:47:44.192Z"
+          relive:
+            relive-compile-prompt.md:
+              configPath: zh-Hant-HK/prompt-templates/relive/relive-compile-prompt.md
+              hash: f11c9e970adf83c09f7ee869c42ccf005703a067ea5bc3b7149118e82c1d75b0
+              oldHashes: []
+              updatedAt: "2026-12-29T13:14:42.507Z"
+            relive-context-template.md:
+              configPath: zh-Hant-HK/prompt-templates/relive/relive-context-template.md
+              hash: 7c16664208179dcb2337836283acc36496b5f9aa6d8961f67ed8d9e8ca49c9a3
+              oldHashes: []
+              updatedAt: "2026-12-29T13:14:42.507Z"
+            relive-system-prompt.md:
+              configPath: zh-Hant-HK/prompt-templates/relive/relive-system-prompt.md
+              hash: c22100ffa62b871370b0dcbcba5cd326ca2741d1f78fd7a7f54fcbd5fa6b382b
+              oldHashes: []
+              updatedAt: "2026-12-29T13:14:42.507Z"
         view-templates:
           story-message-template.md:
             configPath: zh-Hant-HK/view-templates/story-message-template.md
@@ -911,8 +943,9 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: 20a901d1b72c2063f98d78fa1ec1d6e9e0fd9e90335b26f042c000671fe9ec12
+          hash: ed0e520024a88d9bd72f95e1ee3409ccaaf7773828d258c04dd859200be5a59a
           oldHashes:
+            - 20a901d1b72c2063f98d78fa1ec1d6e9e0fd9e90335b26f042c000671fe9ec12
             - 49ecf8c35aad79f3e8dd1b3dc3b00c81451ffff79f175dccc28886316094cec4
             - df8da8b4c89682831104fd4ad781900fb645bfa621d735426f8f7232a80a3017
             - 17a1c3b028ca2355aa9e36b623e3005c24146f1e76033b59ecaf25514d0367dd
@@ -932,11 +965,12 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-27T09:58:53.765Z"
+          updatedAt: "2026-12-29T13:14:42.507Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: a31e0606e214f9064907cfdef288e30f815c59a491cd6532c9db65f9264f27de
+          hash: 6b4ca9d51d2355598d165893e6d71859246d6b88b6e490b39e297a6970cab09d
           oldHashes:
+            - a31e0606e214f9064907cfdef288e30f815c59a491cd6532c9db65f9264f27de
             - 662be4b65cae1d4e1159b0a5d2cfaf157ab42eb0c34069a98d10a101235fb6bf
             - fc7f6abb9551555a4090fbc24bccdedf5c19074f03ba1995b901ddaadf290f31
             - f740088a22aad11eef4ae646014a74fc05b7c6c16ffa347a640edcd96a1aeb5b
@@ -956,4 +990,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-27T09:58:53.765Z"
+          updatedAt: "2026-12-29T13:14:42.507Z"

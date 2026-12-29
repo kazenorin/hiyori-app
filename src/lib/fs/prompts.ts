@@ -92,6 +92,12 @@ export const worldBuilderSystemPromptLoader = createLoader('world/world-builder-
 export const askSystemPromptLoader = createLoader('ask/ask-system-prompt.md');
 export const askContextTemplateLoader = createLoader('ask/ask-context-template.md');
 
+// === Scene relive ===
+
+export const reliveSystemPromptLoader = createLoader('relive/relive-system-prompt.md');
+export const reliveContextTemplateLoader = createLoader('relive/relive-context-template.md');
+export const reliveCompilePromptLoader = createLoader('relive/relive-compile-prompt.md');
+
 // === Act plot ===
 
 export const guidanceActPlotTemplateLoader = createLoader('act/guidance-act-plot-template.md');

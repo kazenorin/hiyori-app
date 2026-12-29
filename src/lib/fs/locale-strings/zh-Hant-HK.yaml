@@ -1072,3 +1072,52 @@ ask:
   headers:
     sceneContext: 場景背景
     quotedExcerpt: '### 讀者引用段落：'
+
+relive:
+  headers:
+    sceneContext: 重歷場景背景
+    generalInstructions: 故事通用指示
+    quotedPassage: 重歷的段落
+  descriptions:
+    quotedPassage: >-
+      玩家想重歷上方引用的段落，而非從場景開頭完整重演。請保留引用段落之前的原文，不要以互動方式重演。
+      從引用段落開始的那一刻起進行互動重歷。當玩家的選擇貼近原文時跟隨段落事件發展，並容許自然回歸原場景，
+      或誠實地偏離至場景結尾。
+  compile:
+    instructions:
+      finishEarly: >-
+        玩家已選擇提早結束重歷。請將目前為止實際發生的場景內容彙整成完整場景（若有引用段落前的原文，必須逐字保留），
+        並呼叫 `submit_compiled_scene` 提交完整的 `narrativeBody` 與更新後的 `cg`。
+      afterEnding: >-
+        重歷已到達結局。請將整段重歷場景編織成一篇連貫的 `narrativeBody`，並更新單行的 `cg` 描述
+        （若有引用段落前的原文，必須逐字保留），然後呼叫 `submit_compiled_scene`。
+  recovery:
+    activeMissingTool: >-
+      你上一次回應沒有包含有效的終止工具呼叫。每個進行中的重歷回合都必須以呼叫且僅呼叫 `present_turn` 或
+      `finish_relive` 作結，工具呼叫以外不得輸出任何散文。請從目前時刻繼續：呼叫 `present_turn` 提供下一段
+      `narrativeSegment` 與 4 個選項；若場景已結束，則呼叫 `finish_relive` 提供 `endingSegment` 與 `outcome`。
+    activeInvalidTool: >-
+      你上一次的 `{{toolName}}` 工具呼叫無效：{{error}}。請以有效參數再次呼叫 `present_turn` 或
+      `finish_relive`，工具呼叫以外不得輸出任何散文。`present_turn` 需要非空的 `narrativeSegment` 與剛好
+      4 個非空的 `choices`；`finish_relive` 需要非空的 `endingSegment`，且 `outcome` 必須是
+      `original_ending` 或 `diverged`。
+    compileMissingTool: >-
+      你上一次回應沒有包含 `submit_compiled_scene` 工具呼叫。你必須呼叫 `submit_compiled_scene`，提供完整的
+      `narrativeBody` 與單行的 `cg` 描述，工具呼叫以外不得輸出任何散文。
+    compileInvalidTool: >-
+      你上一次的 `submit_compiled_scene` 工具呼叫無效：{{error}}。請再次呼叫 `submit_compiled_scene`，提供
+      非空的 `narrativeBody` 與 `cg` 字串，工具呼叫以外不得輸出任何散文。
+  tools:
+    presentTurn:
+      description: >-
+        呈現重歷場景的下一段敘事，並在自然的決定點暫停，提供剛好 4 個彼此不同、不標示且隨機排序的選項
+        （1 個符合原本決定，3 個符合當下情境的替代選項）。`narrativeSegment` 必須非空且為 1 至 3 段精簡文字；
+        `choices` 必須包含剛好 4 個非空字串。工具呼叫以外不得輸出任何散文。
+    finishRelive:
+      description: >-
+        當場景到達原本結局或合理的分歧結局時結束重歷。在 `endingSegment` 提供收尾散文（必須非空），並將
+        `outcome` 設為 `original_ending` 或 `diverged`。工具呼叫以外不得輸出任何散文。
+    submitCompiledScene:
+      description: >-
+        在重歷結束後提交最終彙整的場景。以一篇連貫的 `narrativeBody` 提供完整的重歷場景（若有引用段落前的
+        原文，必須逐字保留），並提供更新後的單行 `cg` 描述。工具呼叫以外不得輸出任何散文。
