@@ -1,25 +1,34 @@
 import type { ModelMessage } from 'ai';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
+import type { PlotMode } from '#lib/ai/narrative-types.ts';
+import type { PipelineContext } from '#lib/ai/pipeline/types.ts';
+import { buildPhaseMessages } from '#lib/ai/pipeline/message-builder.ts';
+import { resolveSharedSystemPrompt } from '#lib/definitions/pipeline-prompts.ts';
+import { cgHeader, resolveCommonHeaderPlaceholders } from '#lib/definitions/common-headers.ts';
 import { ls } from '#lib/localization/index.ts';
-import { actWithNumberLabel, sceneWithNumberLabel } from '#lib/definitions/common-labels.ts';
-import { generalInstructionsLoader, reliveContextTemplateLoader, reliveSystemPromptLoader, type PromptLoader } from '#lib/fs/prompts.ts';
+import { sceneWithNumberLabel } from '#lib/definitions/common-labels.ts';
+import { generalInstructionsLoader, mainChatSystemPromptLoader, reliveRolePromptLoader, type PromptLoader } from '#lib/fs/prompts.ts';
 
 export interface RelivePreviousActSummary {
 	actNumber: number;
 	summary: string;
 }
 
-export interface ReliveContextParams {
+export interface BuildReliveInitialMessagesParams {
+	storyId?: string;
+	storyName?: string;
 	message: UIMessage;
 	quotedPassage?: string | null;
 	worldContent: string;
+	actPlot?: string;
 	previousActSummaries: readonly RelivePreviousActSummary[];
+	summarizationPoint?: number;
+	actSummaryAtSP?: string;
+	scenesSections?: string[];
+	characterProfiles?: string[];
+	plotMode?: PlotMode;
+	mainChatSystemPrompt?: string | null;
 	generalInstructions?: string | null;
-}
-
-export interface BuildReliveInitialMessagesParams extends ReliveContextParams {
-	storyId?: string;
-	storyName?: string;
 }
 
 export interface ReliveInitialMessages {
@@ -33,49 +42,34 @@ function buildSection(header: string, body: string): string {
 	return `### ${header}\n\n${text}`;
 }
 
-function buildStorySoFar(entries: readonly RelivePreviousActSummary[]): string {
-	return entries
-		.filter((entry) => entry.summary.trim().length > 0)
-		.map((entry) => `**${actWithNumberLabel(entry.actNumber)}:** ${entry.summary.trim()}`)
-		.join('\n\n');
+export function resolveRelivePromptHeaders(text: string): string {
+	return resolveCommonHeaderPlaceholders(text)
+		.replaceAll('{{cgHeader}}', () => cgHeader())
+		.replaceAll('{{originalSceneHeader}}', () => ls('relive.headers.originalScene'));
 }
 
-function buildSceneContext(params: ReliveContextParams): string {
+export function buildOriginalSceneSection(message: UIMessage): string {
 	const sections: string[] = [];
 
-	if (params.message.sceneNumber != null) {
-		sections.push(sceneWithNumberLabel(params.message.sceneNumber));
+	if (message.sceneNumber != null && message.sceneNumber > 0) {
+		sections.push(sceneWithNumberLabel(message.sceneNumber));
 	}
 
-	const title = params.message.variables?.sceneTitle?.trim();
+	const title = message.variables?.sceneTitle?.trim();
 	if (title) sections.push(buildSection(ls('common.headers.sceneTitle'), title));
 
-	const background = params.message.variables?.background?.trim();
+	const background = message.variables?.background?.trim();
 	if (background) sections.push(buildSection(ls('common.headers.background'), background));
 
-	// Same narrative rule as the chat transcript: the parsed body wins over the raw content.
-	const narrative = params.message.variables?.narrativeBody?.trim() || params.message.content.trim();
-	if (narrative) sections.push(buildSection(ls('common.headers.narrativeBody'), narrative));
-
-	const cg = params.message.variables?.cg?.trim();
+	const cg = message.variables?.cg?.trim();
 	if (cg) sections.push(buildSection(ls('common.headers.cg'), cg));
 
-	const actSummary = params.message.actSummary?.trim();
-	if (actSummary) sections.push(buildSection(ls('common.headers.actSummary'), actSummary));
-
-	const storySoFar = buildStorySoFar(params.previousActSummaries);
-	if (storySoFar) sections.push(buildSection(ls('common.headers.storySoFar'), storySoFar));
-
-	const generalInstructions = params.generalInstructions?.trim();
-	if (generalInstructions) {
-		sections.push(buildSection(ls('relive.headers.generalInstructions'), generalInstructions));
-	}
-
-	const world = params.worldContent.trim();
-	if (world) sections.push(buildSection(ls('common.headers.worldContent'), world));
+	// Same narrative rule as the chat transcript: the parsed body wins over the raw content.
+	const narrative = message.variables?.narrativeBody?.trim() || message.content.trim();
+	if (narrative) sections.push(buildSection(ls('common.headers.narrativeBody'), narrative));
 
 	if (sections.length === 0) return '';
-	return `## ${ls('relive.headers.sceneContext')}\n\n${sections.join('\n\n')}`;
+	return `## ${ls('relive.headers.originalScene')}\n\n${sections.join('\n\n')}`;
 }
 
 function buildQuotedPassageBlock(quotedPassage: string | null | undefined): string {
@@ -88,11 +82,11 @@ function buildQuotedPassageBlock(quotedPassage: string | null | undefined): stri
 	return `\n\n### ${ls('relive.headers.quotedPassage')}\n\n${blockquote}\n\n${ls('relive.descriptions.quotedPassage')}`;
 }
 
-export function fillReliveContext(template: string, params: ReliveContextParams): string {
-	// Function replacements: a `$` sequence in the context is prose, not a replace substitution pattern.
-	return template
-		.replaceAll('{{sceneContext}}', () => buildSceneContext(params))
-		.replaceAll('{{quotedPassage}}', () => buildQuotedPassageBlock(params.quotedPassage));
+export function fillReliveRolePrompt(template: string, quotedPassage?: string | null): string {
+	// Function replacements: a `$` sequence in the quoted passage is prose, not a replace substitution pattern.
+	return resolveRelivePromptHeaders(template)
+		.replaceAll('{{quotedPassage}}', () => buildQuotedPassageBlock(quotedPassage))
+		.replace(/(?:\r?\n){3,}/g, '\n\n');
 }
 
 async function loadPrompt(loader: PromptLoader, storyId?: string, storyName?: string): Promise<string> {
@@ -100,24 +94,39 @@ async function loadPrompt(loader: PromptLoader, storyId?: string, storyName?: st
 }
 
 export async function buildReliveInitialMessages(params: BuildReliveInitialMessagesParams): Promise<ReliveInitialMessages> {
-	const [systemPrompt, contextTemplate, generalInstructions] = await Promise.all([
-		loadPrompt(reliveSystemPromptLoader, params.storyId, params.storyName),
-		loadPrompt(reliveContextTemplateLoader, params.storyId, params.storyName),
+	const [mainChatSystemPrompt, generalInstructions, roleTemplate] = await Promise.all([
+		params.mainChatSystemPrompt !== undefined
+			? Promise.resolve(params.mainChatSystemPrompt ?? '')
+			: loadPrompt(mainChatSystemPromptLoader, params.storyId, params.storyName),
 		params.generalInstructions !== undefined
-			? Promise.resolve(params.generalInstructions)
+			? Promise.resolve(params.generalInstructions ?? '')
 			: loadPrompt(generalInstructionsLoader, params.storyId, params.storyName),
+		loadPrompt(reliveRolePromptLoader, params.storyId, params.storyName),
 	]);
 
-	const content = fillReliveContext(contextTemplate, {
-		message: params.message,
-		quotedPassage: params.quotedPassage,
-		worldContent: params.worldContent,
-		previousActSummaries: params.previousActSummaries,
-		generalInstructions,
+	const systemPrompt = resolveSharedSystemPrompt({
+		mainChatSystemPrompt,
+		generalInstructions: generalInstructions ?? '',
 	});
 
-	return {
-		systemPrompt,
-		messages: [{ role: 'user', content }],
+	const originalScene = buildOriginalSceneSection(params.message);
+	const rolePrompt = fillReliveRolePrompt(roleTemplate, params.quotedPassage);
+	const pipelineContext: PipelineContext = {
+		worldContent: params.worldContent,
+		actPlot: params.actPlot ?? '',
+		previousActSummaries: [...params.previousActSummaries],
+		summarizationPoint: params.summarizationPoint ?? 0,
+		characterProfiles: params.characterProfiles ?? [],
+		actSummaryAtSP: params.actSummaryAtSP ?? '',
+		scenesSections: params.scenesSections ?? [],
+		upcomingScenePlot: undefined,
+		plotMode: params.plotMode ?? 'guidance',
+		phaseEventStates: undefined,
 	};
+
+	const messages: ModelMessage[] = buildPhaseMessages(pipelineContext, originalScene ? [originalScene] : [], rolePrompt, '').map(
+		(message) => ({ role: message.role, content: message.content })
+	);
+
+	return { systemPrompt, messages };
 }

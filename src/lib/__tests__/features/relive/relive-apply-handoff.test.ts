@@ -75,8 +75,12 @@ vi.mock('#lib/ai/world-generator/ensure-world-file.ts', async (importOriginal) =
 	const actual = await importOriginal<typeof import('#lib/ai/world-generator/ensure-world-file.ts')>();
 	return { ...actual, ensureWorldFile: vi.fn(async () => 'WORLD CONTENT') };
 });
+vi.mock('#lib/ai/act-plot/index.ts', () => ({
+	readActPlotIfExists: vi.fn(async () => ''),
+}));
 vi.mock('#lib/features/relive/relive-context.ts', () => ({
 	buildReliveInitialMessages: vi.fn(async () => ({ systemPrompt: 'SYSTEM PROMPT', messages: [] })),
+	resolveRelivePromptHeaders: vi.fn((text: string) => text),
 }));
 vi.mock('#lib/features/relive/relive-tools.ts', () => ({
 	buildReliveActiveTools: vi.fn(async () => ({})),

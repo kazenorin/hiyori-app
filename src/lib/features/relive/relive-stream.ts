@@ -221,8 +221,12 @@ function validateRelevantToolCalls(
 	};
 }
 
-function buildCorrectiveMessage(phase: Phase, failure: PhaseFailure): string {
+function buildCorrectiveMessage(phase: Phase, failure: PhaseFailure, allowFinish: boolean): string {
 	if (phase === 'active') {
+		if (!allowFinish) {
+			if (failure.kind === 'missing') return ls('relive.recovery.turnOneMissingTool');
+			return ls('relive.recovery.turnOneInvalidTool', { toolName: failure.toolName, error: failure.error });
+		}
 		if (failure.kind === 'missing') return ls('relive.recovery.activeMissingTool');
 		return ls('relive.recovery.activeInvalidTool', { toolName: failure.toolName, error: failure.error });
 	}
@@ -230,8 +234,8 @@ function buildCorrectiveMessage(phase: Phase, failure: PhaseFailure): string {
 	return ls('relive.recovery.compileInvalidTool', { error: failure.error });
 }
 
-function describeFailure(phase: Phase, failure: PhaseFailure): string {
-	const expected = phase === 'active' ? '`present_turn` or `finish_relive`' : '`submit_compiled_scene`';
+function describeFailure(phase: Phase, failure: PhaseFailure, allowFinish: boolean): string {
+	const expected = phase === 'active' ? (allowFinish ? '`present_turn` or `finish_relive`' : '`present_turn`') : '`submit_compiled_scene`';
 	if (failure.kind === 'missing') {
 		return `no valid ${expected} tool call was produced`;
 	}
@@ -312,6 +316,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 	let workingMessages: ModelMessage[] = [...options.messages];
 	const startedAt = Date.now();
 	let lastFailure: PhaseFailure = { kind: 'missing' };
+	const allowFinish = options.phase === 'active' && 'finish_relive' in options.tools;
 
 	for (let attempt = 0; attempt <= maxRecoveryAttempts; attempt++) {
 		throwIfAborted(options.abortSignal);
@@ -414,7 +419,13 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 			const responseMessages = await captureResponseMessages(result);
 			throwIfAborted(options.abortSignal);
 
-			const expectedNames: readonly string[] = options.phase === 'active' ? ACTIVE_TERMINATING_TOOLS : COMPILE_TERMINATING_TOOLS;
+			const activeTerminatingTools = options.phase === 'active' ? ACTIVE_TERMINATING_TOOLS.filter((name) => name in options.tools) : [];
+			const expectedNames: readonly string[] =
+				options.phase === 'active'
+					? activeTerminatingTools.length > 0
+						? activeTerminatingTools
+						: ACTIVE_TERMINATING_TOOLS
+					: COMPILE_TERMINATING_TOOLS;
 			const relevant = capturedCalls.filter(
 				(call) => expectedNames.includes(call.toolName) && !call.invalid && !erroredCallIds.has(call.toolCallId)
 			);
@@ -426,7 +437,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 					workingMessages = applyCorrectiveTurn(
 						workingMessages,
 						responseMessages,
-						buildCorrectiveMessage(options.phase, validation.failure)
+						buildCorrectiveMessage(options.phase, validation.failure, allowFinish)
 					);
 					continue;
 				}
@@ -467,7 +478,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 
 	const attempts = maxRecoveryAttempts + 1;
 	throw new Error(
-		`Relive ${options.phase === 'active' ? 'turn' : 'compilation'} failed after ${attempts} attempts (${maxRecoveryAttempts} recovery attempts): ${describeFailure(options.phase, lastFailure)}`
+		`Relive ${options.phase === 'active' ? 'turn' : 'compilation'} failed after ${attempts} attempts (${maxRecoveryAttempts} recovery attempts): ${describeFailure(options.phase, lastFailure, allowFinish)}`
 	);
 }
 

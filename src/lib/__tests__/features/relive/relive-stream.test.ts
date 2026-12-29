@@ -133,6 +133,11 @@ function streamOptionsAt(index: number): Record<string, unknown> {
 	return calls[index][0] as Record<string, unknown>;
 }
 
+function fieldDescription(schema: unknown, field: string): string | undefined {
+	const shape = (schema as { shape?: Record<string, { description?: string }> }).shape;
+	return shape?.[field]?.description;
+}
+
 const INITIAL_MESSAGES: ModelMessage[] = [{ role: 'user', content: 'HIDDEN CONTEXT' }];
 
 beforeAll(async () => {
@@ -179,6 +184,82 @@ describe('relive tool definitions', () => {
 		expect(tools['submit_compiled_scene'].execute).toBeUndefined();
 		expect(tools['read-scene'].execute).toBe(hoisted.askToolSet['read-scene'].execute);
 		expect(tools['submit_compiled_scene'].description).toBe(ls('relive.tools.submitCompiledScene.description'));
+	});
+
+	it('omits finish_relive when allowFinish is false', async () => {
+		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } }, { allowFinish: false });
+		expect(Object.keys(tools).sort()).toEqual(['present_turn', 'query-memories', 'read-scene']);
+		expect(tools['finish_relive']).toBeUndefined();
+	});
+
+	it('omits read-scene on Scene 1 while keeping read-distant-scene, and keeps read-scene on later scenes', async () => {
+		const askToolsWithDistant = {
+			'read-scene': hoisted.askToolSet['read-scene'],
+			'read-distant-scene': {
+				description: 'read a distant scene',
+				inputSchema: {},
+				execute: vi.fn(async () => 'Distant scene text'),
+			},
+			'query-memories': hoisted.askToolSet['query-memories'],
+		};
+		hoisted.buildAskTools.mockResolvedValueOnce(askToolsWithDistant).mockResolvedValueOnce(askToolsWithDistant);
+
+		const sceneOne = await buildReliveActiveTools({
+			storyId: 's1',
+			actLine: { id: 'l1', actId: 'a1' },
+			currentSceneNumber: 1,
+		});
+		expect(Object.keys(sceneOne).sort()).toEqual(['finish_relive', 'present_turn', 'query-memories', 'read-distant-scene']);
+
+		const sceneTwo = await buildReliveActiveTools({
+			storyId: 's1',
+			actLine: { id: 'l1', actId: 'a1' },
+			currentSceneNumber: 2,
+		});
+		expect(Object.keys(sceneTwo).sort()).toEqual(['finish_relive', 'present_turn', 'query-memories', 'read-distant-scene', 'read-scene']);
+
+		const compileSceneOne = await buildReliveCompileTools({
+			storyId: 's1',
+			actLine: { id: 'l1', actId: 'a1' },
+			currentSceneNumber: 1,
+		});
+		expect(Object.keys(compileSceneOne).sort()).toEqual(['query-memories', 'submit_compiled_scene']);
+	});
+
+	it('populates parameter descriptions dynamically in the active locale', async () => {
+		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+		const compileTools = await buildReliveCompileTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+
+		expect(fieldDescription(tools['present_turn'].inputSchema, 'narrativeSegment')).toBe(
+			ls('relive.tools.presentTurn.parameters.narrativeSegment')
+		);
+		expect(fieldDescription(tools['present_turn'].inputSchema, 'choices')).toBe(ls('relive.tools.presentTurn.parameters.choices'));
+		expect(fieldDescription(tools['finish_relive'].inputSchema, 'endingSegment')).toBe(
+			ls('relive.tools.finishRelive.parameters.endingSegment')
+		);
+		expect(fieldDescription(tools['finish_relive'].inputSchema, 'outcome')).toBe(ls('relive.tools.finishRelive.parameters.outcome'));
+		expect(fieldDescription(compileTools['submit_compiled_scene'].inputSchema, 'narrativeBody')).toBe(
+			ls('relive.tools.submitCompiledScene.parameters.narrativeBody')
+		);
+		expect(fieldDescription(compileTools['submit_compiled_scene'].inputSchema, 'cg')).toBe(
+			ls('relive.tools.submitCompiledScene.parameters.cg')
+		);
+
+		const enNarrativeDescription = fieldDescription(tools['present_turn'].inputSchema, 'narrativeSegment');
+		await loadLocaleStrings('zh-Hant-HK');
+		try {
+			const zhTools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+			const zhCompileTools = await buildReliveCompileTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+			const zhNarrativeDescription = fieldDescription(zhTools['present_turn'].inputSchema, 'narrativeSegment');
+			expect(zhNarrativeDescription).toBe(ls('relive.tools.presentTurn.parameters.narrativeSegment'));
+			expect(zhNarrativeDescription).not.toBe(enNarrativeDescription);
+			expect(fieldDescription(zhTools['finish_relive'].inputSchema, 'outcome')).toBe(ls('relive.tools.finishRelive.parameters.outcome'));
+			expect(fieldDescription(zhCompileTools['submit_compiled_scene'].inputSchema, 'cg')).toBe(
+				ls('relive.tools.submitCompiledScene.parameters.cg')
+			);
+		} finally {
+			await loadLocaleStrings('en');
+		}
 	});
 });
 
@@ -390,6 +471,129 @@ describe('runReliveTurn', () => {
 		// Corrective prompts remain scratch-only and are never persisted into the returned history.
 		expect(result.modelMessages).toEqual([...INITIAL_MESSAGES, ...thirdResponse]);
 		expect(callbacks.onTextReset).toHaveBeenCalledTimes(2);
+	});
+
+	it('uses turn-one recovery messages when finish_relive is unavailable', async () => {
+		const tools = await buildReliveActiveTools(
+			{ storyId: 's1', actLine: { id: 'l1', actId: 'a1' }, currentSceneNumber: 1 },
+			{ allowFinish: false }
+		);
+		const badPresent = { narrativeSegment: 'Too few choices.', choices: ['a'] };
+		const goodPresent = { narrativeSegment: 'Recovered opening.', choices: ['a', 'b', 'c', 'd'] };
+		const firstResponse = [{ role: 'assistant', content: 'Prose outside tools.' }];
+		const secondResponse = [
+			{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'bad-1', toolName: 'present_turn', input: badPresent }] },
+		];
+		const thirdResponse = [
+			{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'good-1', toolName: 'present_turn', input: goodPresent }] },
+		];
+
+		hoisted.streamText
+			.mockReturnValueOnce(makeStreamResult([{ type: 'text-delta', id: 't1', text: 'Plain prose.' }], { responseMessages: firstResponse }))
+			.mockReturnValueOnce(makeStreamResult(chunkedToolParts('bad-1', 'present_turn', badPresent), { responseMessages: secondResponse }))
+			.mockReturnValueOnce(makeStreamResult(chunkedToolParts('good-1', 'present_turn', goodPresent), { responseMessages: thirdResponse }));
+		const callbacks = makeCallbacks();
+
+		const result = await runReliveTurn({
+			systemPrompt: 'SYSTEM',
+			messages: INITIAL_MESSAGES,
+			tools,
+			providerConfig: PROVIDER_CONFIG,
+			callbacks,
+		});
+
+		expect(result.toolName).toBe('present_turn');
+		expect(result.toolCallId).toBe('good-1');
+		expect(hoisted.streamText).toHaveBeenCalledTimes(3);
+
+		const secondMessages = streamOptionsAt(1).messages as ModelMessage[];
+		expect(secondMessages).toEqual([
+			...INITIAL_MESSAGES,
+			{ role: 'assistant', content: 'Prose outside tools.' },
+			{ role: 'user', content: ls('relive.recovery.turnOneMissingTool') },
+		]);
+		expect(secondMessages[2].content).not.toBe(ls('relive.recovery.activeMissingTool'));
+
+		const thirdMessages = streamOptionsAt(2).messages as ModelMessage[];
+		const parsed = presentTurnSchema.safeParse(badPresent);
+		const issue = parsed.success
+			? ''
+			: parsed.error.issues.map((entry) => `${entry.path.map(String).join('.') || 'input'}: ${entry.message}`).join('; ');
+		expect(thirdMessages[2]).toEqual({
+			role: 'user',
+			content: `${ls('relive.recovery.turnOneMissingTool')}\n\n${ls('relive.recovery.turnOneInvalidTool', {
+				toolName: 'present_turn',
+				error: issue,
+			})}`,
+		});
+		expect(thirdMessages[2].content).not.toContain('finish_relive');
+	});
+
+	it('rejects a hallucinated finish_relive when the tool is absent and reports present_turn as the only expected tool', async () => {
+		const tools = await buildReliveActiveTools(
+			{ storyId: 's1', actLine: { id: 'l1', actId: 'a1' }, currentSceneNumber: 2 },
+			{ allowFinish: false }
+		);
+		const finishInput = { endingSegment: 'Premature ending.', outcome: 'original_ending' };
+
+		hoisted.streamText
+			.mockReturnValueOnce(makeStreamResult(chunkedToolParts('finish-1', 'finish_relive', finishInput)))
+			.mockReturnValueOnce(makeStreamResult(chunkedToolParts('finish-2', 'finish_relive', finishInput)))
+			.mockReturnValueOnce(makeStreamResult(chunkedToolParts('finish-3', 'finish_relive', finishInput)));
+		const callbacks = makeCallbacks();
+
+		await expect(
+			runReliveTurn({
+				systemPrompt: 'SYSTEM',
+				messages: INITIAL_MESSAGES,
+				tools,
+				providerConfig: PROVIDER_CONFIG,
+				callbacks,
+			})
+		).rejects.toThrow('Relive turn failed after 3 attempts (2 recovery attempts): no valid `present_turn` tool call was produced');
+
+		expect(hoisted.streamText).toHaveBeenCalledTimes(3);
+		const secondMessages = streamOptionsAt(1).messages as ModelMessage[];
+		expect(secondMessages).toEqual([{ role: 'user', content: `HIDDEN CONTEXT\n\n${ls('relive.recovery.turnOneMissingTool')}` }]);
+	});
+
+	it('preserves multi-message shared-prefix inputs across retries and returned modelMessages', async () => {
+		const tools = await buildReliveActiveTools({
+			storyId: 's1',
+			actLine: { id: 'l1', actId: 'a1' },
+			currentSceneNumber: 2,
+		});
+		const prefixMessages: ModelMessage[] = [
+			{ role: 'user', content: '# World Content\n\n---\n\nWORLD' },
+			{ role: 'user', content: '# Act Plot\n\n---\n\nPLOT' },
+			{ role: 'user', content: '## Original Scene to Relive\n\n### Narrative Body\n\nScene prose.' },
+			{ role: 'user', content: '# Your Role\n\nROLE PROMPT' },
+		];
+		const input = { narrativeSegment: 'Opening prose.', choices: ['a', 'b', 'c', 'd'] };
+		const firstResponse = [{ role: 'assistant', content: 'Prose outside tools.' }];
+		const secondResponse = [{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'present_turn', input }] }];
+
+		hoisted.streamText
+			.mockReturnValueOnce(makeStreamResult([{ type: 'text-delta', id: 't1', text: 'Plain prose.' }], { responseMessages: firstResponse }))
+			.mockReturnValueOnce(makeStreamResult(chunkedToolParts('call-1', 'present_turn', input), { responseMessages: secondResponse }));
+
+		const result = await runReliveTurn({
+			systemPrompt: 'SYSTEM',
+			messages: prefixMessages,
+			tools,
+			providerConfig: PROVIDER_CONFIG,
+		});
+
+		const firstMessages = streamOptionsAt(0).messages as ModelMessage[];
+		const secondMessages = streamOptionsAt(1).messages as ModelMessage[];
+		expect(firstMessages).toEqual(prefixMessages);
+		expect(secondMessages).toEqual([
+			...prefixMessages,
+			{ role: 'assistant', content: 'Prose outside tools.' },
+			{ role: 'user', content: ls('relive.recovery.activeMissingTool') },
+		]);
+		expect(result.modelMessages).toEqual([...prefixMessages, ...secondResponse]);
+		expect(result.modelMessages.slice(0, prefixMessages.length)).toEqual(prefixMessages);
 	});
 
 	it('ignores invalid tool calls and resets per-step stream state when streamText auto-loops into the next step', async () => {

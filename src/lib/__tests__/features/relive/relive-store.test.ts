@@ -26,11 +26,23 @@ const hoisted = vi.hoisted(() => {
 	}));
 	const buildReliveActiveTools = vi.fn(async () => ({}));
 	const buildReliveCompileTools = vi.fn(async () => ({}));
-	const buildReliveInitialMessages = vi.fn(async () => ({
+	const buildReliveInitialMessages = vi.fn(async (_params: unknown) => ({
 		systemPrompt: 'SYSTEM PROMPT',
 		messages: [{ role: 'user', content: 'CONTEXT' }] as ModelMessage[],
 	}));
 	const ensureWorldFile = vi.fn(async () => 'WORLD CONTENT');
+	const readActPlotIfExists = vi.fn(async () => '');
+	const loadActLineMessagesFromDB = vi.fn(async () => [] as UIMessage[]);
+	const getProfilesAtScene = vi.fn(async () => [] as unknown[]);
+	const loadLocaleStrings = vi.fn(async () => {});
+	const setActiveLocale = vi.fn();
+	const resolveRelivePromptHeaders = vi.fn((text: string) =>
+		text
+			.replaceAll('{{originalSceneHeader}}', 'Original Scene to Relive')
+			.replaceAll('{{narrativeBodyHeader}}', 'Narrative Body')
+			.replaceAll('{{cgHeader}}', 'CG')
+			.replaceAll('{{worldContentHeader}}', 'World Content')
+	);
 	return {
 		applyReliveToLatestScene,
 		runReliveTurn,
@@ -40,6 +52,12 @@ const hoisted = vi.hoisted(() => {
 		buildReliveCompileTools,
 		buildReliveInitialMessages,
 		ensureWorldFile,
+		readActPlotIfExists,
+		loadActLineMessagesFromDB,
+		getProfilesAtScene,
+		loadLocaleStrings,
+		setActiveLocale,
+		resolveRelivePromptHeaders,
 	};
 });
 
@@ -65,12 +83,13 @@ vi.mock('#lib/features/relive/relive-tools.ts', () => ({
 
 vi.mock('#lib/features/relive/relive-context.ts', () => ({
 	buildReliveInitialMessages: hoisted.buildReliveInitialMessages,
+	resolveRelivePromptHeaders: hoisted.resolveRelivePromptHeaders,
 }));
 
 vi.mock('#lib/fs/prompts.ts', () => ({
 	reliveCompilePromptLoader: {
-		loadByStory: vi.fn(async () => 'COMPILE PROMPT'),
-		loadDefault: vi.fn(async () => 'COMPILE PROMPT'),
+		loadByStory: vi.fn(async () => 'COMPILE PROMPT {{originalSceneHeader}} {{narrativeBodyHeader}} {{cgHeader}} {{worldContentHeader}}'),
+		loadDefault: vi.fn(async () => 'COMPILE PROMPT {{originalSceneHeader}} {{narrativeBodyHeader}} {{cgHeader}} {{worldContentHeader}}'),
 	},
 }));
 
@@ -78,13 +97,38 @@ vi.mock('#lib/ai/world-generator/ensure-world-file.ts', () => ({
 	ensureWorldFile: hoisted.ensureWorldFile,
 }));
 
+vi.mock('#lib/ai/act-plot/index.ts', () => ({
+	readActPlotIfExists: hoisted.readActPlotIfExists,
+}));
+
+vi.mock('#lib/ai/chat/persistence.ts', () => ({
+	loadActLineMessagesFromDB: hoisted.loadActLineMessagesFromDB,
+}));
+
+vi.mock('#lib/db/character-profiles.ts', () => ({
+	getProfilesAtScene: hoisted.getProfilesAtScene,
+}));
+
+vi.mock('#lib/stores/settings.svelte.ts', () => ({
+	settings: {
+		summarizationPointInterval: 2,
+		characterProfileImportanceThreshold: 2,
+		characterProfileMaxIncluded: 10,
+	},
+}));
+
 vi.mock('#lib/fs/prompt-loader.ts', () => ({
-	setActiveLocale: vi.fn(),
+	setActiveLocale: hoisted.setActiveLocale,
 }));
 
 vi.mock('#lib/localization/index.ts', () => ({
-	ls: (key: string) => key,
-	loadLocaleStrings: vi.fn(async () => {}),
+	ls: (key: string, params?: Record<string, string | number>) => {
+		if (key === 'relive.turn.playerResponseResult' && params) {
+			return `${key}:${String(params.response)}`;
+		}
+		return key;
+	},
+	loadLocaleStrings: hoisted.loadLocaleStrings,
 }));
 
 vi.mock('#lib/logging/logger.ts', () => ({
@@ -305,6 +349,9 @@ beforeEach(async () => {
 		messages: [{ role: 'user', content: 'CONTEXT' }],
 	});
 	hoisted.ensureWorldFile.mockReset().mockResolvedValue('WORLD CONTENT');
+	hoisted.readActPlotIfExists.mockReset().mockResolvedValue('');
+	hoisted.loadActLineMessagesFromDB.mockReset().mockResolvedValue([]);
+	hoisted.getProfilesAtScene.mockReset().mockResolvedValue([]);
 	await seedStoryLine();
 	await addMessage('m1', 'assistant', 'She opened the door.', 1, SCENE_VARS);
 });
@@ -367,10 +414,14 @@ describe('relive store — session lifecycle', () => {
 		const options = hoisted.runReliveTurn.mock.calls[0]![0] as { systemPrompt: string; messages: ModelMessage[] };
 		expect(options.systemPrompt).toBe('SYSTEM PROMPT');
 		expect(options.messages).toEqual([{ role: 'user', content: 'CONTEXT' }]);
-		expect(hoisted.buildReliveActiveTools).toHaveBeenCalledWith({
-			storyId: STORY_ID,
-			actLine: { id: LINE, actId: ACT_ID },
-		});
+		expect(hoisted.buildReliveActiveTools).toHaveBeenCalledWith(
+			{
+				storyId: STORY_ID,
+				actLine: { id: LINE, actId: ACT_ID },
+				currentSceneNumber: 1,
+			},
+			{ allowFinish: false }
+		);
 
 		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
 		expect(persisted).not.toBeNull();
@@ -410,10 +461,11 @@ describe('relive store — session lifecycle', () => {
 					type: 'tool-result',
 					toolCallId: 'call-1',
 					toolName: 'present_turn',
-					output: { type: 'text', value: 'A' },
+					output: { type: 'text', value: ls('relive.turn.playerResponseResult', { response: 'A' }) },
 				},
 			],
 		});
+		expect(ls('relive.turn.playerResponseResult', { response: 'A' })).not.toBe('A');
 
 		await store.submitReliveResponse('I do something else');
 
@@ -429,7 +481,11 @@ describe('relive store — session lifecycle', () => {
 		expect(thirdCall.messages[thirdCall.messages.length - 1]).toMatchObject({
 			role: 'tool',
 			content: [
-				expect.objectContaining({ toolName: 'present_turn', toolCallId: 'call-2', output: { type: 'text', value: 'I do something else' } }),
+				expect.objectContaining({
+					toolName: 'present_turn',
+					toolCallId: 'call-2',
+					output: { type: 'text', value: ls('relive.turn.playerResponseResult', { response: 'I do something else' }) },
+				}),
 			],
 		});
 
@@ -598,6 +654,14 @@ describe('relive store — session lifecycle', () => {
 		const resumedCall = hoisted.runReliveTurn.mock.calls[2]![0] as { systemPrompt: string; messages: ModelMessage[] };
 		expect(resumedCall.systemPrompt).toBe('COLD SYSTEM PROMPT');
 		expect(resumedCall.messages).toHaveLength(5);
+		expect(hoisted.buildReliveActiveTools).toHaveBeenLastCalledWith(
+			{
+				storyId: STORY_ID,
+				actLine: { id: LINE, actId: ACT_ID },
+				currentSceneNumber: 1,
+			},
+			{ allowFinish: true }
+		);
 		expect(store.getReliveTurns()).toHaveLength(5);
 		expect(store.getReliveCurrentChoices()).toEqual(['I', 'J', 'K', 'L']);
 	});
@@ -862,6 +926,7 @@ describe('relive store — finish, compilation, and apply', () => {
 		expect(hoisted.buildReliveCompileTools).toHaveBeenCalledWith({
 			storyId: STORY_ID,
 			actLine: { id: LINE, actId: ACT_ID },
+			currentSceneNumber: 1,
 		});
 		const compileOptions = hoisted.runReliveCompile.mock.calls[0]![0] as { systemPrompt: string; messages: ModelMessage[] };
 		expect(compileOptions.systemPrompt).toBe('SYSTEM PROMPT');
@@ -1098,7 +1163,14 @@ describe('relive store — finish, compilation, and apply', () => {
 		expect(nextCall.messages).toHaveLength(4);
 		expect(nextCall.messages[3]).toEqual({
 			role: 'tool',
-			content: [{ type: 'tool-result', toolCallId: 'call-p1', toolName: 'present_turn', output: { type: 'text', value: 'A' } }],
+			content: [
+				{
+					type: 'tool-result',
+					toolCallId: 'call-p1',
+					toolName: 'present_turn',
+					output: { type: 'text', value: ls('relive.turn.playerResponseResult', { response: 'A' }) },
+				},
+			],
 		});
 	});
 
@@ -1221,5 +1293,260 @@ describe('relive store — finish, compilation, and apply', () => {
 				],
 			})
 		);
+	});
+});
+
+describe('relive store — shared-prefix architecture', () => {
+	const MULTI_PREFIX: ModelMessage[] = [
+		{ role: 'user', content: '# World Content\n\n---\n\nWORLD' },
+		{ role: 'user', content: '# Story So Far\n\n---\n\nPRIOR' },
+		{ role: 'user', content: '# Act Plot\n\n---\n\nPLOT' },
+		{ role: 'user', content: '## Original Scene to Relive\n\n### Narrative Body\n\nScene body.' },
+		{ role: 'user', content: '# Your Role\n\nROLE PROMPT' },
+	];
+
+	const PROFILE = {
+		id: 'p1',
+		actLineId: LINE,
+		sceneNumber: 1,
+		canonicalName: 'sera',
+		preferredName: 'Sera',
+		aliases: ['Sera'],
+		logline: 'A lamplighter.',
+		state: null,
+		goal: null,
+		relationships: null,
+		voice: null,
+		traits: [],
+		sceneDetails: '',
+		importance: 1,
+		removed: false,
+		createdAt: 1,
+		updatedAt: 1,
+	};
+
+	function sceneMessage(id: string, sceneNumber: number, narrativeBody: string, actSummary?: string): UIMessage {
+		return {
+			id,
+			role: 'assistant',
+			content: narrativeBody,
+			sceneNumber,
+			...(actSummary ? { actSummary } : {}),
+			variables: {
+				sceneTitle: `${id} title`,
+				background: `${id} background`,
+				narrativeBody,
+				cg: `${id} cg`,
+				turnOfEvents: null,
+				gameData: null,
+			} as UIMessage['variables'],
+		};
+	}
+
+	it('loads shared-prefix inputs for startReliveSession with prior messages strictly before the target', async () => {
+		const actSummary = '# Act Summary\n\n## Scene Summaries\n\n- Scene 2: Old summary.';
+		const earlierAssistant = sceneMessage('m3', 3, 'Earlier scene body.', actSummary);
+		const earlierPlayer: UIMessage = { id: 'm4', role: 'user', content: 'I chose earlier.', sceneNumber: 4 };
+		const target = sceneMessage('target', 5, 'Target narrative body.');
+		const afterTarget = sceneMessage('after', 6, 'AFTER TARGET SHOULD NOT APPEAR');
+
+		hoisted.loadActLineMessagesFromDB.mockResolvedValue([earlierAssistant, earlierPlayer, target, afterTarget]);
+		hoisted.readActPlotIfExists.mockResolvedValue('ACT PLOT MARKER');
+		hoisted.getProfilesAtScene.mockResolvedValue([PROFILE]);
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+
+		await store.startReliveSession({
+			actLineId: LINE,
+			storyId: STORY_ID,
+			message: target,
+		});
+
+		expect(hoisted.setActiveLocale).toHaveBeenCalledWith('en');
+		expect(hoisted.loadLocaleStrings).toHaveBeenCalledWith('en', STORY_ID, 'Test Story');
+		expect(hoisted.loadLocaleStrings.mock.invocationCallOrder[0]).toBeLessThan(
+			hoisted.buildReliveInitialMessages.mock.invocationCallOrder[0]
+		);
+		expect(hoisted.loadActLineMessagesFromDB).toHaveBeenCalledWith(LINE);
+		expect(hoisted.readActPlotIfExists).toHaveBeenCalledWith(
+			expect.objectContaining({ id: STORY_ID, name: 'Test Story' }),
+			expect.objectContaining({ id: LINE, actId: ACT_ID }),
+			1
+		);
+		expect(hoisted.getProfilesAtScene).toHaveBeenCalledWith(LINE, 4);
+
+		const initialParams = hoisted.buildReliveInitialMessages.mock.calls[0]![0] as {
+			message: UIMessage;
+			quotedPassage?: string | null;
+			worldContent: string;
+			actPlot?: string;
+			previousActSummaries: { actNumber: number; summary: string }[];
+			summarizationPoint?: number;
+			actSummaryAtSP?: string;
+			scenesSections?: string[];
+			characterProfiles?: string[];
+		};
+		expect(initialParams.message).toBe(target);
+		expect(initialParams.quotedPassage).toBeUndefined();
+		expect(initialParams.worldContent).toBe('WORLD CONTENT');
+		expect(initialParams.actPlot).toBe('ACT PLOT MARKER');
+		expect(initialParams.previousActSummaries).toEqual([]);
+		expect(initialParams.summarizationPoint).toBe(2);
+		expect(initialParams.actSummaryAtSP).toBe(actSummary);
+
+		const scenesJoined = initialParams.scenesSections!.join('\n');
+		expect(scenesJoined).toContain('m3 title');
+		expect(scenesJoined).toContain('Earlier scene body.');
+		expect(scenesJoined).toContain('I chose earlier.');
+		expect(scenesJoined).not.toContain('Target narrative body.');
+		expect(scenesJoined).not.toContain('AFTER TARGET SHOULD NOT APPEAR');
+
+		const profilesJoined = initialParams.characterProfiles!.join('\n');
+		expect(profilesJoined).toContain('Sera');
+		expect(profilesJoined).toContain('A lamplighter.');
+		expect(hoisted.buildReliveActiveTools).toHaveBeenCalledWith(
+			{
+				storyId: STORY_ID,
+				actLine: { id: LINE, actId: ACT_ID },
+				currentSceneNumber: 5,
+			},
+			{ allowFinish: false }
+		);
+	});
+
+	it('passes allowFinish false on Turn 1 and Turn-1 regeneration, and true from Turn 2 onward', async () => {
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Regenerated opening.', choices: ['E', 'F', 'G', 'H'] },
+			{ kind: 'present', toolCallId: 'call-3', narrativeSegment: 'After response.', choices: ['I', 'J', 'K', 'L'] },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+
+		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(
+			1,
+			{ storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 },
+			{ allowFinish: false }
+		);
+
+		await store.regenerateLastReliveTurn();
+		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(
+			2,
+			{ storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 },
+			{ allowFinish: false }
+		);
+		expect(store.getReliveTurns()).toHaveLength(1);
+		expect(store.getReliveTurns()[0].text).toBe('Regenerated opening.');
+
+		await store.submitReliveResponse('A');
+		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(
+			3,
+			{ storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 },
+			{ allowFinish: true }
+		);
+	});
+
+	it('preserves multi-message shared prefixes across deleteLastReliveTurn, regenerateLastReliveTurn, and resolveCompileBoundary', async () => {
+		hoisted.buildReliveInitialMessages.mockResolvedValueOnce({
+			systemPrompt: 'SYSTEM PROMPT',
+			messages: MULTI_PREFIX,
+		});
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Second.', choices: ['E', 'F', 'G', 'H'] },
+			{ kind: 'present', toolCallId: 'call-3', narrativeSegment: 'Regenerated.', choices: ['I', 'J', 'K', 'L'] },
+		]);
+		queueCompiles([{ narrativeBody: 'Compiled.', cg: 'cg-compiled' }]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+
+		expect(store.getReliveTurns()[0].modelMessageCountBeforeTurn).toBe(6);
+
+		await store.submitReliveResponse('A');
+		const turnTwoCall = hoisted.runReliveTurn.mock.calls[1]![0] as { messages: ModelMessage[] };
+		expect(turnTwoCall.messages.slice(0, MULTI_PREFIX.length)).toEqual(MULTI_PREFIX);
+		expect(store.getReliveTurns()[2].modelMessageCountBeforeTurn).toBe(8);
+
+		await store.regenerateLastReliveTurn();
+		const regenCall = hoisted.runReliveTurn.mock.calls[2]![0] as { messages: ModelMessage[] };
+		expect(regenCall.messages.slice(0, MULTI_PREFIX.length)).toEqual(MULTI_PREFIX);
+		expect(regenCall.messages).toHaveLength(MULTI_PREFIX.length + 2);
+		expect(store.getReliveTurns()).toHaveLength(3);
+		expect(store.getReliveTurns()[2]).toMatchObject({
+			role: 'narrator',
+			text: 'Regenerated.',
+			modelMessageCountBeforeTurn: 8,
+		});
+
+		await store.deleteLastReliveTurn();
+		expect(store.getReliveTurns()).toHaveLength(1);
+		let persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.modelMessages).toHaveLength(7);
+		expect((persisted!.modelMessages as ModelMessage[]).slice(1, 1 + MULTI_PREFIX.length)).toEqual(MULTI_PREFIX);
+
+		await store.requestCompileRelive(true);
+		expect(store.getReliveStatus()).toBe('preview');
+		const compileCall = hoisted.runReliveCompile.mock.calls[0]![0] as { messages: ModelMessage[] };
+		expect(compileCall.messages.slice(0, MULTI_PREFIX.length)).toEqual(MULTI_PREFIX);
+		const compileInstruction = compileCall.messages.at(-1) as { role: string; content: string };
+		expect(compileInstruction.role).toBe('user');
+		expect(compileInstruction.content).toContain('COMPILE PROMPT Original Scene to Relive Narrative Body CG World Content');
+		expect(compileInstruction.content).toContain(ls('relive.compile.instructions.finishEarly'));
+		expect(compileInstruction.content).not.toContain('{{');
+
+		await store.returnFromPreviewToRelive();
+		persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.modelMessages).toHaveLength(7);
+		expect((persisted!.modelMessages as ModelMessage[]).slice(1, 1 + MULTI_PREFIX.length)).toEqual(MULTI_PREFIX);
+
+		await store.deleteLastReliveTurn();
+		expect(store.getReliveTurns()).toHaveLength(0);
+		persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.modelMessages).toHaveLength(6);
+		expect((persisted!.modelMessages as ModelMessage[]).slice(1)).toEqual(MULTI_PREFIX);
+	});
+
+	it('resolveCompileBoundary preserves multi-message prefixes when resuming a cold preview', async () => {
+		const parallelAssistant = {
+			role: 'assistant',
+			content: [
+				{ type: 'tool-call', toolCallId: 'read-1', toolName: 'read-scene', input: { sceneNumber: 1 } },
+				{
+					type: 'tool-call',
+					toolCallId: 'call-p1',
+					toolName: 'present_turn',
+					input: { narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+				},
+			],
+		};
+		const readResult = {
+			role: 'tool',
+			content: [{ type: 'tool-result', toolCallId: 'read-1', toolName: 'read-scene', output: { type: 'text', value: 'Scene text' } }],
+		};
+		await dbReliveSessions.upsertReliveSession(
+			makeStoredSession({
+				status: 'preview',
+				turns: [narratorTurn('n1', 'Opening.', ['A', 'B', 'C', 'D'], 'call-p1', 6)],
+				compiledOutput: { narrativeBody: 'Compiled.', cg: 'cg-compiled' },
+				modelMessages: [
+					{ role: 'system', content: 'SYSTEM PROMPT' },
+					...MULTI_PREFIX,
+					parallelAssistant,
+					readResult,
+					{ role: 'user', content: 'COMPILE INSTRUCTION' },
+					{
+						role: 'assistant',
+						content: [{ type: 'tool-call', toolCallId: 'compile-1', toolName: 'submit_compiled_scene', input: {} }],
+					},
+				],
+			})
+		);
+
+		expect(await store.resumeReliveSession(LINE)).toBe(true);
+		expect(store.getReliveStatus()).toBe('preview');
+		await store.returnFromPreviewToRelive();
+
+		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.modelMessages).toHaveLength(1 + MULTI_PREFIX.length + 2);
+		expect((persisted!.modelMessages as ModelMessage[]).slice(1, 1 + MULTI_PREFIX.length)).toEqual(MULTI_PREFIX);
+		expect((persisted!.modelMessages as ModelMessage[])[1 + MULTI_PREFIX.length]).toEqual(parallelAssistant);
+		expect((persisted!.modelMessages as ModelMessage[])[1 + MULTI_PREFIX.length + 1]).toEqual(readResult);
 	});
 });

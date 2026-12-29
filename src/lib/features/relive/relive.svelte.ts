@@ -2,6 +2,8 @@ import type { ModelMessage } from 'ai';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbStories from '#lib/db/stories.ts';
 import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
+import * as dbMessages from '#lib/db/messages.ts';
+import { getProfilesAtScene, type CharacterProfileEntity } from '#lib/db/character-profiles.ts';
 import type {
 	ReliveCompiledOutput,
 	ReliveOriginalScene,
@@ -11,9 +13,15 @@ import type {
 } from '#lib/db/relive-sessions.ts';
 import { traceActLineChain } from '#lib/db/acts.ts';
 import { ensureWorldFile } from '#lib/ai/world-generator/ensure-world-file.ts';
+import { readActPlotIfExists } from '#lib/ai/act-plot/index.ts';
+import { loadActLineMessagesFromDB } from '#lib/ai/chat/persistence.ts';
+import { resolveSummariesSnapshot } from '#lib/ai/pipeline/summarization-point.ts';
+import { buildScenesSections } from '#lib/ai/pipeline/scenes-builder.ts';
+import { formatCharacterProfilesSection } from '#lib/definitions/pipeline-sections.ts';
 import { reliveCompilePromptLoader } from '#lib/fs/prompts.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { setActiveLocale } from '#lib/fs/prompt-loader.ts';
+import { settings } from '#lib/stores/settings.svelte.ts';
 import { log } from '#lib/logging/logger.ts';
 import { applyReliveToLatestScene } from '#lib/ai/chat.svelte.ts';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
@@ -21,7 +29,7 @@ import type { ReliveReconciliationPayload } from '#lib/ai/pipeline/types.ts';
 import { t } from '#lib/i18n/index.ts';
 import { isAbortLikeError } from '#lib/utils/async.ts';
 import { getUserFacingErrorMessage } from '#lib/utils/error-handling.ts';
-import { buildReliveInitialMessages } from './relive-context.ts';
+import { buildReliveInitialMessages, resolveRelivePromptHeaders, type RelivePreviousActSummary } from './relive-context.ts';
 import { buildReliveActiveTools, buildReliveCompileTools } from './relive-tools.ts';
 import { createToolResultMessage, runReliveCompile, runReliveTurn } from './relive-stream.ts';
 import { getIsActLineEligibleForRelive } from './relive-eligibility.ts';
@@ -61,6 +69,7 @@ let abortController: AbortController | null = null;
 let sessionGeneration = 0;
 let currentActId = '';
 let storyName: string | null = null;
+let currentSceneNumber: number | null = null;
 let pausedSessionSyncId = 0;
 
 // --- Getters ---
@@ -220,6 +229,7 @@ function resetActiveSessionState(): void {
 	updatedAt = 0;
 	currentActId = '';
 	storyName = null;
+	currentSceneNumber = null;
 }
 
 export function clearReliveStateForDeletedTarget(target: { type: 'story' | 'act' | 'actLine'; id: string }): void {
@@ -307,7 +317,8 @@ async function buildCompileInstruction(early: boolean): Promise<string> {
 	}
 	await loadDefault();
 	const instruction = ls(early ? 'relive.compile.instructions.finishEarly' : 'relive.compile.instructions.afterEnding');
-	return [compilePrompt.trim(), instruction.trim()].filter(Boolean).join('\n\n');
+	const resolvedPrompt = resolveRelivePromptHeaders(compilePrompt);
+	return [resolvedPrompt.trim(), instruction.trim()].filter(Boolean).join('\n\n');
 }
 
 function resolveCompileBoundary(): number {
@@ -372,6 +383,71 @@ async function loadStoryContext(storyIdValue: string): Promise<void> {
 	}
 }
 
+async function loadWorldForRelive(storyIdValue: string, storyNameValue: string | undefined, signal: AbortSignal): Promise<string> {
+	try {
+		return await ensureWorldFile(storyIdValue, storyNameValue, signal);
+	} catch (err) {
+		if (!isAbortLikeError(err)) {
+			await log.warn('relive', `World document unavailable, starting relive without it: ${err}`);
+		}
+		return '';
+	}
+}
+
+async function loadActPlotForRelive(
+	story: { id: string; name: string } | null,
+	actLineMeta: { id: string; actId: string; isMainLine: boolean } | null,
+	actNumber: number
+): Promise<string> {
+	if (!story || !actLineMeta) return '';
+	try {
+		return await readActPlotIfExists(story, actLineMeta, actNumber);
+	} catch (err) {
+		if (!isAbortLikeError(err)) {
+			await log.warn('relive', `Act plot unavailable for relive: ${err}`);
+		}
+		return '';
+	}
+}
+
+async function loadPreviousActSummariesForRelive(actLineIdValue: string): Promise<RelivePreviousActSummary[]> {
+	const previousActSummaries: RelivePreviousActSummary[] = [];
+	try {
+		const chain = await traceActLineChain(actLineIdValue);
+		for (const ancestor of chain.slice(0, -1)) {
+			const summary = await dbActLines.getActShortSummary(ancestor.actLineId);
+			if (summary) previousActSummaries.push({ actNumber: ancestor.actNumber, summary });
+		}
+	} catch (err) {
+		if (!isAbortLikeError(err)) {
+			await log.warn('relive', `Previous act summaries unavailable for relive: ${err}`);
+		}
+	}
+	return previousActSummaries;
+}
+
+async function loadLineMessagesForRelive(actLineIdValue: string): Promise<UIMessage[]> {
+	try {
+		return await loadActLineMessagesFromDB(actLineIdValue);
+	} catch (err) {
+		if (!isAbortLikeError(err)) {
+			await log.warn('relive', `Act line messages unavailable for relive: ${err}`);
+		}
+		return [];
+	}
+}
+
+async function loadProfilesForRelive(actLineIdValue: string, sceneNumber: number): Promise<CharacterProfileEntity[]> {
+	try {
+		return await getProfilesAtScene(actLineIdValue, Math.max(0, sceneNumber - 1));
+	} catch (err) {
+		if (!isAbortLikeError(err)) {
+			await log.warn('relive', `Character profiles unavailable for relive: ${err}`);
+		}
+		return [];
+	}
+}
+
 // --- Active turn + compile flows ---
 
 async function runActiveTurn(): Promise<void> {
@@ -390,10 +466,15 @@ async function runActiveTurn(): Promise<void> {
 
 	let shouldAutoCompile = false;
 	try {
-		const tools = await buildReliveActiveTools({
-			storyId: activeStoryId,
-			actLine: { id: activeActLineId, actId: currentActId },
-		});
+		const allowFinish = turns.some((turn) => turn.role === 'player');
+		const tools = await buildReliveActiveTools(
+			{
+				storyId: activeStoryId,
+				actLine: { id: activeActLineId, actId: currentActId },
+				currentSceneNumber,
+			},
+			{ allowFinish }
+		);
 		if (generation !== sessionGeneration || controller.signal.aborted) return;
 
 		const result = await runReliveTurn({
@@ -472,6 +553,7 @@ async function runCompileFlow(early: boolean): Promise<void> {
 		const tools = await buildReliveCompileTools({
 			storyId: activeStoryId,
 			actLine: { id: activeActLineId, actId: currentActId },
+			currentSceneNumber,
 		});
 		if (generation !== sessionGeneration || controller.signal.aborted) return;
 
@@ -566,6 +648,9 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 	abortLiveStream();
 	const generation = ++sessionGeneration;
 
+	const sceneNumber = params.message.sceneNumber || 1;
+	currentSceneNumber = params.message.sceneNumber ?? null;
+
 	isActive = true;
 	actLineId = params.actLineId;
 	storyId = params.storyId;
@@ -615,6 +700,15 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 		}
 		if (generation !== sessionGeneration) return;
 		storyName = story?.name ?? null;
+
+		let actNumber = 1;
+		try {
+			actNumber = (await dbActLines.getActNumberForActLine(params.actLineId)) ?? 1;
+		} catch (err) {
+			await log.warn('relive', `Failed to load act number for relive: ${err}`);
+		}
+		if (generation !== sessionGeneration) return;
+
 		if (story) {
 			try {
 				setActiveLocale(story.locale || 'en');
@@ -625,31 +719,29 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 			if (generation !== sessionGeneration) return;
 		}
 
-		let worldContent = '';
-		try {
-			worldContent = await ensureWorldFile(params.storyId, story?.name, buildController.signal);
-		} catch (err) {
-			if (generation !== sessionGeneration) return;
-			if (!isAbortLikeError(err)) {
-				await log.warn('relive', `World document unavailable, starting relive without it: ${err}`);
-			}
-		}
-		if (generation !== sessionGeneration) return;
+		const [worldContent, actPlot, previousActSummaries, lineMessages, profiles] = await Promise.all([
+			loadWorldForRelive(params.storyId, story?.name, buildController.signal),
+			loadActPlotForRelive(story, actLineMeta, actNumber),
+			loadPreviousActSummariesForRelive(params.actLineId),
+			loadLineMessagesForRelive(params.actLineId),
+			loadProfilesForRelive(params.actLineId, sceneNumber),
+		]);
+		if (generation !== sessionGeneration || buildController.signal.aborted) return;
 
-		const previousActSummaries: { actNumber: number; summary: string }[] = [];
-		try {
-			const chain = await traceActLineChain(params.actLineId);
-			for (const ancestor of chain.slice(0, -1)) {
-				const summary = await dbActLines.getActShortSummary(ancestor.actLineId);
-				if (summary) previousActSummaries.push({ actNumber: ancestor.actNumber, summary });
-			}
-		} catch (err) {
-			if (generation !== sessionGeneration) return;
-			if (!isAbortLikeError(err)) {
-				await log.warn('relive', `Previous act summaries unavailable for relive: ${err}`);
-			}
-		}
-		if (generation !== sessionGeneration) return;
+		const targetIdx = lineMessages.findIndex((m) => m.id === params.message.id);
+		const priorMessages = targetIdx >= 0 ? lineMessages.slice(0, targetIdx) : [];
+		const { summarizationPoint, actSummaryAtSP, scenesFromScene } = resolveSummariesSnapshot(
+			priorMessages,
+			sceneNumber,
+			settings.summarizationPointInterval
+		);
+		const scenesSections = buildScenesSections(priorMessages, scenesFromScene);
+		const characterProfiles = formatCharacterProfilesSection(
+			profiles,
+			settings.characterProfileImportanceThreshold,
+			settings.characterProfileMaxIncluded,
+			summarizationPoint
+		);
 
 		const initial = await buildReliveInitialMessages({
 			storyId: params.storyId,
@@ -657,7 +749,12 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 			message: params.message,
 			quotedPassage: params.quotedExcerpt,
 			worldContent,
+			actPlot,
 			previousActSummaries,
+			summarizationPoint,
+			actSummaryAtSP,
+			scenesSections,
+			characterProfiles,
 		});
 		if (generation !== sessionGeneration) return;
 
@@ -728,6 +825,7 @@ export async function resumeReliveSession(actLineIdValue: string): Promise<boole
 	updatedAt = record.updatedAt;
 	currentActId = '';
 	storyName = null;
+	currentSceneNumber = null;
 
 	try {
 		const actLineMeta = await dbActLines.getActLine(actLineIdValue);
@@ -738,6 +836,15 @@ export async function resumeReliveSession(actLineIdValue: string): Promise<boole
 	}
 	if (generation !== sessionGeneration) return true;
 	await loadStoryContext(record.storyId);
+	if (generation !== sessionGeneration) return true;
+
+	try {
+		const [targetMessage] = await dbMessages.getMessagesByIds([record.targetMessageId]);
+		if (generation !== sessionGeneration) return true;
+		currentSceneNumber = targetMessage?.sceneNumber ?? null;
+	} catch (err) {
+		await log.warn('relive', `Failed to load target scene number on relive resume: ${err}`);
+	}
 	if (generation !== sessionGeneration) return true;
 
 	const lastNarrator = [...turns].reverse().find((turn) => turn.role === 'narrator');
@@ -823,7 +930,10 @@ export async function submitReliveResponse(text: string): Promise<void> {
 		modelMessageCountBeforeTurn,
 	};
 	turns = [...turns, playerTurn];
-	modelMessages = [...modelMessages, createToolResultMessage(toolCallId, 'present_turn', trimmed)];
+	modelMessages = [
+		...modelMessages,
+		createToolResultMessage(toolCallId, 'present_turn', ls('relive.turn.playerResponseResult', { response: trimmed })),
+	];
 	inputDraft = '';
 	error = null;
 	updatedAt = Date.now();

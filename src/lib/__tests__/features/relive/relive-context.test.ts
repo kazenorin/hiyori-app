@@ -1,35 +1,49 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const promptMocks = vi.hoisted(() => ({
-	system: {
-		loadByStory: vi.fn(async () => 'SYSTEM PROMPT'),
-		loadDefault: vi.fn(async () => 'SYSTEM PROMPT'),
-	},
-	context: {
-		loadByStory: vi.fn(async () => '{{sceneContext}}{{quotedPassage}}\n\nBEGIN'),
-		loadDefault: vi.fn(async () => '{{sceneContext}}{{quotedPassage}}\n\nBEGIN'),
-	},
-	general: {
-		loadByStory: vi.fn(async () => 'LOADED GENERAL'),
-		loadDefault: vi.fn(async () => 'LOADED GENERAL'),
-	},
-}));
+const promptMocks = vi.hoisted(() => {
+	const MAIN = 'MAIN SYSTEM\n\n{{generalInstructions}}';
+	const GENERAL = 'LOADED GENERAL';
+	const ROLE = 'ROLE PROMPT\n\n{{originalSceneHeader}}\n\n{{quotedPassage}}';
+	return {
+		MAIN,
+		GENERAL,
+		ROLE,
+		role: {
+			loadByStory: vi.fn(async () => ROLE),
+			loadDefault: vi.fn(async () => ROLE),
+		},
+		mainChat: {
+			loadByStory: vi.fn(async () => MAIN),
+			loadDefault: vi.fn(async () => MAIN),
+		},
+		general: {
+			loadByStory: vi.fn(async () => GENERAL),
+			loadDefault: vi.fn(async () => GENERAL),
+		},
+	};
+});
 
 vi.mock('#lib/fs/prompts.ts', () => ({
-	reliveSystemPromptLoader: promptMocks.system,
-	reliveContextTemplateLoader: promptMocks.context,
+	reliveRolePromptLoader: promptMocks.role,
+	mainChatSystemPromptLoader: promptMocks.mainChat,
 	generalInstructionsLoader: promptMocks.general,
 }));
 
-import { buildReliveInitialMessages, fillReliveContext } from '#lib/features/relive/relive-context.ts';
+import {
+	buildOriginalSceneSection,
+	buildReliveInitialMessages,
+	fillReliveRolePrompt,
+	resolveRelivePromptHeaders,
+} from '#lib/features/relive/relive-context.ts';
+import { resolveSharedSystemPrompt } from '#lib/definitions/pipeline-prompts.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
-import enTemplate from '../../../fs/en/prompts/relive/relive-context-template.md?raw';
-import zhTemplate from '../../../fs/zh-Hant-HK/prompts/relive/relive-context-template.md?raw';
+import enRolePrompt from '../../../fs/en/prompts/relive/relive-role-prompt.md?raw';
+import zhRolePrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-role-prompt.md?raw';
+import enCompilePrompt from '../../../fs/en/prompts/relive/relive-compile-prompt.md?raw';
+import zhCompilePrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-compile-prompt.md?raw';
 
-const TEMPLATE = '{{sceneContext}}{{quotedPassage}}\n\nBEGIN RELIVE.';
 const WORLD = 'The city runs on captured starlight.';
-const GENERAL = 'Write with restraint and sensory clarity.';
 
 function makeMessage(overrides: Partial<UIMessage> = {}): UIMessage {
 	return {
@@ -49,25 +63,11 @@ function makeMessage(overrides: Partial<UIMessage> = {}): UIMessage {
 	};
 }
 
-function fill(
-	overrides: Partial<UIMessage> = {},
-	options: {
-		quotedPassage?: string;
-		worldContent?: string;
-		generalInstructions?: string;
-		previousActSummaries?: { actNumber: number; summary: string }[];
-	} = {}
-): string {
-	return fillReliveContext(TEMPLATE, {
-		message: makeMessage(overrides),
-		quotedPassage: options.quotedPassage ?? '',
-		worldContent: options.worldContent ?? WORLD,
-		previousActSummaries: options.previousActSummaries ?? [],
-		generalInstructions: options.generalInstructions ?? GENERAL,
-	});
-}
-
 beforeAll(async () => {
+	await loadLocaleStrings('en');
+});
+
+afterAll(async () => {
 	await loadLocaleStrings('en');
 });
 
@@ -75,79 +75,66 @@ beforeEach(() => {
 	vi.clearAllMocks();
 });
 
-describe('fillReliveContext', () => {
-	it('renders the scene context header, scene number, and title', () => {
-		const out = fill();
-		expect(out).toContain(ls('relive.headers.sceneContext'));
-		expect(out).toContain(ls('common.labels.sceneWithNumber', { sceneNumber: 7 }));
-		expect(out).toContain('7');
+describe('resolveRelivePromptHeaders', () => {
+	it('resolves every main-context header plus CG and the original-scene header', () => {
+		const template = [
+			'{{originalSceneHeader}}',
+			'{{worldContentHeader}}',
+			'{{storySoFarHeader}}',
+			'{{actPlotHeader}}',
+			'{{actSummaryHeader}}',
+			'{{scenesHeader}}',
+			'{{characterProfilesHeader}}',
+			'{{sceneTitleHeader}}',
+			'{{backgroundHeader}}',
+			'{{narrativeBodyHeader}}',
+			'{{cgHeader}}',
+		].join('\n');
+
+		const out = resolveRelivePromptHeaders(template);
+
+		expect(out).not.toMatch(/\{\{[^}]*\}\}/);
+		expect(out).toContain(ls('relive.headers.originalScene'));
+		expect(out).toContain(ls('common.headers.worldContent'));
+		expect(out).toContain(ls('common.headers.storySoFar'));
+		expect(out).toContain(ls('common.headers.actPlot'));
+		expect(out).toContain(ls('common.headers.actSummary'));
+		expect(out).toContain(ls('common.headers.scenes'));
+		expect(out).toContain(ls('common.headers.characterProfiles'));
 		expect(out).toContain(ls('common.headers.sceneTitle'));
-		expect(out).toContain('The Lantern Gallery');
+		expect(out).toContain(ls('common.headers.background'));
+		expect(out).toContain(ls('common.headers.narrativeBody'));
+		expect(out).toContain(ls('common.headers.cg'));
 	});
 
-	it('includes background, parsed narrative body, and CG; prefers narrative body over raw content', () => {
-		const out = fill();
-		expect(out).toContain(ls('common.headers.background'));
-		expect(out).toContain('Fog presses against the gallery windows.');
-		expect(out).toContain(ls('common.headers.narrativeBody'));
-		expect(out).toContain('Sera steps into the gallery.');
+	it('preserves dollar sequences in prose', () => {
+		const out = resolveRelivePromptHeaders('Price $& $1 $$ {{cgHeader}}');
+		expect(out).toBe(`Price $& $1 $$ ${ls('common.headers.cg')}`);
+	});
+});
+
+describe('buildOriginalSceneSection', () => {
+	it('orders scene number, title, background, CG, and narrative body dead-last', () => {
+		const out = buildOriginalSceneSection(makeMessage());
+		expect(out).toBe(
+			`## ${ls('relive.headers.originalScene')}\n\n` +
+				`${ls('common.labels.sceneWithNumber', { sceneNumber: 7 })}\n\n` +
+				`### ${ls('common.headers.sceneTitle')}\n\nThe Lantern Gallery\n\n` +
+				`### ${ls('common.headers.background')}\n\nFog presses against the gallery windows.\n\n` +
+				`### ${ls('common.headers.cg')}\n\nLow angle on Sera in the doorway.\n\n` +
+				`### ${ls('common.headers.narrativeBody')}\n\nSera steps into the gallery.`
+		);
 		expect(out).not.toContain('Raw content body');
-		expect(out).toContain(ls('common.headers.cg'));
-		expect(out).toContain('Low angle on Sera in the doorway.');
 	});
 
 	it('falls back to raw content when the narrative body is empty', () => {
 		const variables = { ...makeMessage().variables, narrativeBody: '   ' } as UIMessage['variables'];
-		const out = fill({ variables, content: 'Fallback body' });
+		const out = buildOriginalSceneSection(makeMessage({ variables, content: 'Fallback body' }));
 		expect(out).toContain('Fallback body');
+		expect(out.endsWith(`### ${ls('common.headers.narrativeBody')}\n\nFallback body`)).toBe(true);
 	});
 
-	it('includes act summary, Story So Far, general instructions, and world content under localized headers', () => {
-		const out = fill(
-			{ actSummary: 'Act 2 summary.' },
-			{
-				previousActSummaries: [
-					{ actNumber: 1, summary: 'The gate fell.' },
-					{ actNumber: 2, summary: 'The city burned.' },
-				],
-			}
-		);
-		expect(out).toContain(ls('common.headers.actSummary'));
-		expect(out).toContain('Act 2 summary.');
-		expect(out).toContain(ls('common.headers.storySoFar'));
-		expect(out).toContain('Act 1');
-		expect(out).toContain('The gate fell.');
-		expect(out).toContain('The city burned.');
-		expect(out.indexOf('The gate fell.')).toBeLessThan(out.indexOf('The city burned.'));
-		expect(out).toContain(ls('relive.headers.generalInstructions'));
-		expect(out).toContain(GENERAL);
-		expect(out).toContain(ls('common.headers.worldContent'));
-		expect(out).toContain(WORLD);
-	});
-
-	it('orders sections: title, background, narrative body, CG, act summary, Story So Far, general instructions, world', () => {
-		const out = fill({ actSummary: 'Act 2 summary.' }, { previousActSummaries: [{ actNumber: 1, summary: 'The gate fell.' }] });
-		const markers = [
-			ls('common.headers.sceneTitle'),
-			ls('common.headers.background'),
-			ls('common.headers.narrativeBody'),
-			ls('common.headers.cg'),
-			ls('common.headers.actSummary'),
-			ls('common.headers.storySoFar'),
-			ls('relive.headers.generalInstructions'),
-			ls('common.headers.worldContent'),
-		];
-		const indexes = markers.map((marker) => out.indexOf(marker));
-		for (const index of indexes) expect(index).toBeGreaterThanOrEqual(0);
-		expect([...indexes].sort((a, b) => a - b)).toEqual(indexes);
-	});
-
-	it('never includes the scene plot', () => {
-		const out = fill({ scenePlot: 'PLOTMARKER Sera enters the gallery.' });
-		expect(out).not.toContain('PLOTMARKER');
-	});
-
-	it('omits empty optional sections', () => {
+	it('omits empty sections and returns an empty string when everything is empty', () => {
 		const variables = {
 			sceneTitle: null,
 			background: '  ',
@@ -156,110 +143,53 @@ describe('fillReliveContext', () => {
 			turnOfEvents: null,
 			gameData: null,
 		} as UIMessage['variables'];
-		const out = fillReliveContext(TEMPLATE, {
-			message: makeMessage({ variables, sceneNumber: undefined as unknown as number, content: '' }),
-			quotedPassage: '',
-			worldContent: '',
-			previousActSummaries: [],
-			generalInstructions: '',
-		});
-		expect(out).toContain(ls('common.headers.narrativeBody'));
+		const out = buildOriginalSceneSection(makeMessage({ sceneNumber: 0, content: '', variables }));
+		expect(out).toBe(`## ${ls('relive.headers.originalScene')}\n\n### ${ls('common.headers.narrativeBody')}\n\nOnly body.`);
 		expect(out).not.toContain(ls('common.headers.sceneTitle'));
 		expect(out).not.toContain(ls('common.headers.background'));
 		expect(out).not.toContain(ls('common.headers.cg'));
-		expect(out).not.toContain(ls('common.headers.actSummary'));
-		expect(out).not.toContain(ls('common.headers.storySoFar'));
-		expect(out).not.toContain(ls('relive.headers.generalInstructions'));
-		expect(out).not.toContain(ls('common.headers.worldContent'));
-	});
+		expect(out).not.toContain(ls('common.labels.sceneWithNumber', { sceneNumber: 0 }));
 
-	it('omits the scene context section when nothing is available', () => {
-		const out = fillReliveContext(TEMPLATE, {
-			message: makeMessage({ sceneNumber: undefined as unknown as number, content: '', variables: undefined }),
-			worldContent: '',
-			previousActSummaries: [],
-			generalInstructions: '',
-		});
-		expect(out).not.toContain(ls('relive.headers.sceneContext'));
-		expect(out.trimEnd().endsWith('BEGIN RELIVE.')).toBe(true);
+		expect(buildOriginalSceneSection(makeMessage({ sceneNumber: undefined, content: '', variables: undefined }))).toBe('');
 	});
+});
 
-	it('formats the quoted passage directive with a header, blockquote, and instructions', () => {
-		const out = fill({}, { quotedPassage: 'Sera did not draw her blade.\nEven so, the room went quiet.' });
+describe('fillReliveRolePrompt', () => {
+	const TEMPLATE = '{{originalSceneHeader}} {{quotedPassage}}\n\nBEGIN RELIVE.';
+
+	it('resolves headers and formats the quoted passage directive', () => {
+		const out = fillReliveRolePrompt(TEMPLATE, 'Sera did not draw her blade.\nEven so, the room went quiet.');
+		expect(out).toContain(ls('relive.headers.originalScene'));
 		expect(out).toContain(ls('relive.headers.quotedPassage'));
 		expect(out).toContain('> Sera did not draw her blade.\n> Even so, the room went quiet.');
 		expect(out).toContain(ls('relive.descriptions.quotedPassage'));
+		expect(out).not.toMatch(/\{\{[^}]*\}\}/);
 	});
 
 	it('treats a whitespace-only quoted passage as absent', () => {
-		const out = fill({}, { quotedPassage: '  \n ' });
+		const out = fillReliveRolePrompt(TEMPLATE, '  \n ');
 		expect(out).not.toContain(ls('relive.headers.quotedPassage'));
 		expect(out).not.toContain(ls('relive.descriptions.quotedPassage'));
 	});
 
-	it('preserves replacement patterns in prose without substituting them', () => {
-		const out = fillReliveContext(TEMPLATE, {
-			message: makeMessage({ actSummary: "Costs $$5, $&, $`, $' here" }),
-			quotedPassage: "Quoted $& and $'",
-			worldContent: "World prices: $& and $'",
-			previousActSummaries: [],
-			generalInstructions: 'General $` text',
-		});
-		expect(out).toContain("Costs $$5, $&, $`, $' here");
-		expect(out).toContain("> Quoted $& and $'");
-		expect(out).toContain("World prices: $& and $'");
-		expect(out).toContain('General $` text');
-		expect(out).not.toContain('{{sceneContext}}');
+	it('collapses three or more consecutive newlines', () => {
+		const out = fillReliveRolePrompt('A\n\n\n\nB\n\n\n\n\nC', 'Passage.');
+		expect(out).not.toMatch(/(?:\r?\n){3,}/);
+		expect(out).toContain('A\n\nB\n\nC');
+	});
+
+	it('preserves dollar replacement patterns in prose and quoted passages', () => {
+		const passage = "Costs $$5, $&, $`, $' here";
+		const out = fillReliveRolePrompt('Intro $& $1 $$.\n\n{{originalSceneHeader}}\n\n{{quotedPassage}}', passage);
+		expect(out).toContain('Intro $& $1 $$.');
+		expect(out).toContain(`> ${passage}`);
+		expect(out).not.toContain('{{originalSceneHeader}}');
 		expect(out).not.toContain('{{quotedPassage}}');
 	});
 });
 
-describe('shipped relive context templates match the fill contract', () => {
-	const shipped = [
-		{ name: 'en', template: enTemplate },
-		{ name: 'zh-Hant-HK', template: zhTemplate },
-	];
-
-	it.each(shipped)('$name declares each placeholder exactly once', ({ template }) => {
-		expect(template.split('{{sceneContext}}').length - 1).toBe(1);
-		expect(template.split('{{quotedPassage}}').length - 1).toBe(1);
-	});
-
-	it.each(shipped)('$name fills scene context, general instructions, and quoted passage', ({ template }) => {
-		const out = fillReliveContext(template, {
-			message: makeMessage({ actSummary: 'Act summary.' }),
-			quotedPassage: 'A quoted line.',
-			worldContent: 'World doc.',
-			previousActSummaries: [{ actNumber: 1, summary: 'Prior act.' }],
-			generalInstructions: 'General doc.',
-		});
-		expect(out).not.toContain('{{');
-		expect(out).toContain('The Lantern Gallery');
-		expect(out).toContain('Fog presses against the gallery windows.');
-		expect(out).toContain('Sera steps into the gallery.');
-		expect(out).toContain('Low angle on Sera in the doorway.');
-		expect(out).toContain('Act summary.');
-		expect(out).toContain('Prior act.');
-		expect(out).toContain('General doc.');
-		expect(out).toContain('World doc.');
-		expect(out).toContain('> A quoted line.');
-	});
-
-	it.each(shipped)('$name drops the quoted passage header when no passage is provided', ({ template }) => {
-		const out = fillReliveContext(template, {
-			message: makeMessage(),
-			quotedPassage: '',
-			worldContent: '',
-			previousActSummaries: [],
-			generalInstructions: '',
-		});
-		expect(out).not.toContain('{{');
-		expect(out).not.toContain(ls('relive.headers.quotedPassage'));
-	});
-});
-
 describe('buildReliveInitialMessages', () => {
-	it('loads prompt templates by story and returns the system prompt plus a hidden user context message', async () => {
+	it('loads all prompts by story and composes the system prompt via resolveSharedSystemPrompt', async () => {
 		const result = await buildReliveInitialMessages({
 			storyId: 's1',
 			storyName: 'Story',
@@ -267,32 +197,182 @@ describe('buildReliveInitialMessages', () => {
 			quotedPassage: 'Quoted line.',
 			worldContent: WORLD,
 			previousActSummaries: [],
-			generalInstructions: GENERAL,
 		});
 
-		expect(promptMocks.system.loadByStory).toHaveBeenCalledWith('s1', 'Story');
-		expect(promptMocks.context.loadByStory).toHaveBeenCalledWith('s1', 'Story');
-		expect(result.systemPrompt).toBe('SYSTEM PROMPT');
-		expect(result.messages).toHaveLength(1);
-		expect(result.messages[0].role).toBe('user');
-		const content = typeof result.messages[0].content === 'string' ? result.messages[0].content : '';
-		expect(content).toContain('The Lantern Gallery');
-		expect(content).toContain('> Quoted line.');
-		expect(content).toContain(GENERAL);
-		expect(content).toContain(WORLD);
+		expect(promptMocks.role.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.mainChat.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.general.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(result.systemPrompt).toBe(
+			resolveSharedSystemPrompt({
+				mainChatSystemPrompt: promptMocks.MAIN,
+				generalInstructions: promptMocks.GENERAL,
+			})
+		);
+		expect(result.systemPrompt).toBe(`MAIN SYSTEM\n\n${promptMocks.GENERAL}`);
 	});
 
-	it('falls back to default prompt loaders and loads general instructions when not provided', async () => {
+	it('honors system-prompt overrides without loading the overridden prompts', async () => {
+		const result = await buildReliveInitialMessages({
+			storyId: 's1',
+			storyName: 'Story',
+			message: makeMessage(),
+			worldContent: WORLD,
+			previousActSummaries: [],
+			mainChatSystemPrompt: 'OVERRIDE {{generalInstructions}}',
+			generalInstructions: 'OVERRIDE GENERAL',
+		});
+
+		expect(promptMocks.role.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.mainChat.loadByStory).not.toHaveBeenCalled();
+		expect(promptMocks.general.loadByStory).not.toHaveBeenCalled();
+		expect(result.systemPrompt).toBe(
+			resolveSharedSystemPrompt({
+				mainChatSystemPrompt: 'OVERRIDE {{generalInstructions}}',
+				generalInstructions: 'OVERRIDE GENERAL',
+			})
+		);
+		expect(result.systemPrompt).toBe('OVERRIDE OVERRIDE GENERAL');
+	});
+
+	it('falls back to default prompt loaders when no story is supplied', async () => {
 		const result = await buildReliveInitialMessages({
 			message: makeMessage(),
 			worldContent: WORLD,
 			previousActSummaries: [],
 		});
 
-		expect(promptMocks.system.loadDefault).toHaveBeenCalled();
-		expect(promptMocks.context.loadDefault).toHaveBeenCalled();
+		expect(promptMocks.role.loadDefault).toHaveBeenCalled();
+		expect(promptMocks.mainChat.loadDefault).toHaveBeenCalled();
 		expect(promptMocks.general.loadDefault).toHaveBeenCalled();
-		const content = typeof result.messages[0].content === 'string' ? result.messages[0].content : '';
-		expect(content).toContain('LOADED GENERAL');
+		expect(result.systemPrompt).toBe(`MAIN SYSTEM\n\n${promptMocks.GENERAL}`);
 	});
+
+	it('assembles Tiers 0–2, the original scene, and the role prompt in exact order without the upcoming scene plot', async () => {
+		const result = await buildReliveInitialMessages({
+			message: makeMessage(),
+			quotedPassage: 'A quoted line.',
+			worldContent: WORLD,
+			actPlot: 'ACT PLOT MARKER',
+			previousActSummaries: [{ actNumber: 1, summary: 'Prior act summary.' }],
+			summarizationPoint: 4,
+			actSummaryAtSP: '## Scene Summaries\n\n- Scene 1: Old summary.',
+			scenesSections: ['## Scene 5\n\n### Narrative Body\n\nPrior scene body.'],
+			characterProfiles: [`## ${ls('common.headers.characterProfiles')}\n\n### Sera\n- Aliases: [Sera]`],
+			plotMode: 'phaseEvent',
+			mainChatSystemPrompt: 'OVERRIDE {{generalInstructions}}',
+			generalInstructions: 'GENERAL OVERRIDE',
+		});
+
+		const contents = result.messages.map((message) => (typeof message.content === 'string' ? message.content : ''));
+		const expectedMarkers = [
+			`# ${ls('common.headers.worldContent')}`,
+			`# ${ls('common.headers.storySoFar')}`,
+			`# ${ls('common.headers.actPlot')}`,
+			`# ${ls('common.headers.actSummary')}`,
+			`# ${ls('common.headers.scenes')}`,
+			`## ${ls('common.headers.characterProfiles')}`,
+			`## ${ls('relive.headers.originalScene')}`,
+			'ROLE PROMPT',
+		];
+
+		expect(contents).toHaveLength(expectedMarkers.length);
+		expect(result.messages.every((message) => message.role === 'user')).toBe(true);
+
+		const joined = contents.join('\n\n');
+		const indexes = expectedMarkers.map((marker) => joined.indexOf(marker));
+		for (const index of indexes) expect(index).toBeGreaterThanOrEqual(0);
+		expect([...indexes].sort((a, b) => a - b)).toEqual(indexes);
+
+		const originalSceneMessage = contents[contents.length - 2];
+		expect(originalSceneMessage.startsWith(`## ${ls('relive.headers.originalScene')}`)).toBe(true);
+		const subsectionMarkers = [
+			ls('common.headers.sceneTitle'),
+			ls('common.headers.background'),
+			ls('common.headers.cg'),
+			ls('common.headers.narrativeBody'),
+		].map((header) => originalSceneMessage.lastIndexOf(`### ${header}`));
+		for (const index of subsectionMarkers) expect(index).toBeGreaterThanOrEqual(0);
+		expect([...subsectionMarkers].sort((a, b) => a - b)).toEqual(subsectionMarkers);
+		expect(originalSceneMessage.indexOf(`### ${ls('common.headers.narrativeBody')}`)).toBe(originalSceneMessage.lastIndexOf('### '));
+		expect(originalSceneMessage).toContain('The Lantern Gallery');
+		expect(originalSceneMessage).toContain('Sera steps into the gallery.');
+		expect(originalSceneMessage).not.toContain('Raw content body');
+
+		const roleMessage = contents[contents.length - 1];
+		expect(roleMessage).toContain('ROLE PROMPT');
+		expect(roleMessage).toContain(ls('relive.headers.originalScene'));
+		expect(roleMessage).toContain('> A quoted line.');
+		expect(roleMessage).not.toMatch(/\{\{[^}]*\}\}/);
+
+		expect(joined).not.toContain(`# ${ls('common.headers.upcomingScenePlot')}`);
+		expect(joined).not.toContain('Upcoming Scene Plot');
+	});
+
+	it('omits optional tiers when their input is empty', async () => {
+		const result = await buildReliveInitialMessages({
+			message: makeMessage(),
+			worldContent: WORLD,
+			previousActSummaries: [],
+			mainChatSystemPrompt: 'MAIN {{generalInstructions}}',
+			generalInstructions: '',
+		});
+
+		const contents = result.messages.map((message) => (typeof message.content === 'string' ? message.content : ''));
+		expect(contents).toHaveLength(3);
+		expect(contents[0]).toContain(`# ${ls('common.headers.worldContent')}`);
+		expect(contents[1].startsWith(`## ${ls('relive.headers.originalScene')}`)).toBe(true);
+		expect(contents[2]).toContain('ROLE PROMPT');
+		const joined = contents.join('\n');
+		expect(joined).not.toContain(`# ${ls('common.headers.actPlot')}`);
+		expect(joined).not.toContain(`# ${ls('common.headers.actSummary')}`);
+		expect(joined).not.toContain(`# ${ls('common.headers.scenes')}`);
+		expect(joined).not.toContain(`## ${ls('common.headers.characterProfiles')}`);
+		expect(joined).not.toContain(`# ${ls('common.headers.upcomingScenePlot')}`);
+	});
+});
+
+describe('shipped relive prompts resolve cleanly across locales', () => {
+	const shippedRolePrompts = [
+		{ locale: 'en', template: enRolePrompt },
+		{ locale: 'zh-Hant-HK', template: zhRolePrompt },
+	];
+	const shippedCompilePrompts = [
+		{ locale: 'en', template: enCompilePrompt },
+		{ locale: 'zh-Hant-HK', template: zhCompilePrompt },
+	];
+
+	it.each(shippedRolePrompts)(
+		'$locale relive-role-prompt.md resolves every placeholder and preserves $ prose',
+		async ({ locale, template }) => {
+			await loadLocaleStrings(locale);
+			const passage = 'Quoted $& $1 $$ prose.';
+			const out = fillReliveRolePrompt(template, passage);
+
+			expect(out).not.toMatch(/\{\{[^}]*\}\}/);
+			expect(out).not.toContain('{{');
+			expect(out).toContain(`> ${passage}`);
+			expect(out).toContain(ls('relive.headers.originalScene'));
+			expect(out).toContain(ls('common.headers.narrativeBody'));
+			expect(out).toContain(ls('common.headers.cg'));
+			expect(out).not.toContain('common.headers.');
+			expect(out).not.toMatch(/(?:\r?\n){3,}/);
+		}
+	);
+
+	it.each(shippedCompilePrompts)(
+		'$locale relive-compile-prompt.md resolves every placeholder and preserves $ prose',
+		async ({ locale, template }) => {
+			await loadLocaleStrings(locale);
+			const out = resolveRelivePromptHeaders(`${template}\n\nKeep literal $& $1 $$ prose.`);
+
+			expect(out).not.toMatch(/\{\{[^}]*\}\}/);
+			expect(out).not.toContain('{{');
+			expect(out).toContain('Keep literal $& $1 $$ prose.');
+			expect(out).toContain(ls('relive.headers.originalScene'));
+			expect(out).toContain(ls('common.headers.narrativeBody'));
+			expect(out).toContain(ls('common.headers.cg'));
+			expect(out).toContain(ls('common.headers.worldContent'));
+			expect(out).not.toContain('common.headers.');
+		}
+	);
 });

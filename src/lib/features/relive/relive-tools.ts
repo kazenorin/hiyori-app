@@ -6,6 +6,11 @@ import { buildAskTools } from '#lib/ai/tools/tools.ts';
 export interface ReliveToolDeps {
 	storyId: string;
 	actLine: { id: string; actId: string };
+	currentSceneNumber?: number | null;
+}
+
+export interface BuildReliveActiveToolsOptions {
+	allowFinish?: boolean;
 }
 
 export const presentTurnSchema = z.object({
@@ -28,30 +33,62 @@ export type PresentTurnInput = z.infer<typeof presentTurnSchema>;
 export type FinishReliveInput = z.infer<typeof finishReliveSchema>;
 export type SubmitCompiledSceneInput = z.infer<typeof submitCompiledSceneSchema>;
 
-export async function buildReliveActiveTools(deps: ReliveToolDeps): Promise<ToolSet> {
-	const askTools = (await buildAskTools(deps.storyId, deps.actLine)) ?? {};
+function buildPresentTurnInputSchema() {
+	return z.object({
+		narrativeSegment: presentTurnSchema.shape.narrativeSegment.describe(ls('relive.tools.presentTurn.parameters.narrativeSegment')),
+		choices: presentTurnSchema.shape.choices.describe(ls('relive.tools.presentTurn.parameters.choices')),
+	});
+}
 
-	return {
+function buildFinishReliveInputSchema() {
+	return z.object({
+		endingSegment: finishReliveSchema.shape.endingSegment.describe(ls('relive.tools.finishRelive.parameters.endingSegment')),
+		outcome: finishReliveSchema.shape.outcome.describe(ls('relive.tools.finishRelive.parameters.outcome')),
+	});
+}
+
+function buildSubmitCompiledSceneInputSchema() {
+	return z.object({
+		narrativeBody: submitCompiledSceneSchema.shape.narrativeBody.describe(ls('relive.tools.submitCompiledScene.parameters.narrativeBody')),
+		cg: submitCompiledSceneSchema.shape.cg.describe(ls('relive.tools.submitCompiledScene.parameters.cg')),
+	});
+}
+
+function prepareAskTools(askTools: ToolSet, currentSceneNumber: number | null | undefined): ToolSet {
+	const tools = { ...askTools };
+	if (currentSceneNumber != null && currentSceneNumber <= 1) {
+		delete tools['read-scene'];
+	}
+	return tools;
+}
+
+export async function buildReliveActiveTools(deps: ReliveToolDeps, options?: BuildReliveActiveToolsOptions): Promise<ToolSet> {
+	const askTools = prepareAskTools((await buildAskTools(deps.storyId, deps.actLine)) ?? {}, deps.currentSceneNumber);
+
+	const tools: ToolSet = {
 		...askTools,
 		present_turn: tool({
 			description: ls('relive.tools.presentTurn.description'),
-			inputSchema: presentTurnSchema,
-		}),
-		finish_relive: tool({
-			description: ls('relive.tools.finishRelive.description'),
-			inputSchema: finishReliveSchema,
+			inputSchema: buildPresentTurnInputSchema(),
 		}),
 	};
+	if (options?.allowFinish !== false) {
+		tools.finish_relive = tool({
+			description: ls('relive.tools.finishRelive.description'),
+			inputSchema: buildFinishReliveInputSchema(),
+		});
+	}
+	return tools;
 }
 
 export async function buildReliveCompileTools(deps: ReliveToolDeps): Promise<ToolSet> {
-	const askTools = (await buildAskTools(deps.storyId, deps.actLine)) ?? {};
+	const askTools = prepareAskTools((await buildAskTools(deps.storyId, deps.actLine)) ?? {}, deps.currentSceneNumber);
 
 	return {
 		...askTools,
 		submit_compiled_scene: tool({
 			description: ls('relive.tools.submitCompiledScene.description'),
-			inputSchema: submitCompiledSceneSchema,
+			inputSchema: buildSubmitCompiledSceneInputSchema(),
 		}),
 	};
 }
