@@ -21,6 +21,12 @@ const DIALOGUE_PATTERN = /"([^"\\]|\\.)*"|「[^」]*」|“[^”]*”/g;
 const PLACEHOLDER_PREFIX = '\x00DIALOGUE_MASK_';
 const PLACEHOLDER_SUFFIX = '\x00';
 
+function hasClass(tag: string, className: string): boolean {
+	const match = tag.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+	if (!match) return false;
+	return (match[1] ?? match[2] ?? match[3] ?? '').split(/\s+/).includes(className);
+}
+
 /**
  * Mask block-level HTML regions using a nesting-aware state machine.
  * Correctly handles nested block elements like <div><div>nested</div>text</div>.
@@ -39,16 +45,20 @@ function maskBlockRegions(content: string, maskFn: (text: string) => string): st
 			}
 
 			const tag = content.slice(i, tagEnd + 1);
-			const tagNameMatch = tag.match(/^<\/?(\w+)/);
+			const tagNameMatch = tag.match(/^<(\/?)(\w+)/);
 
-			if (tagNameMatch && HTML_BLOCK_TAGS.has(tagNameMatch[1].toLowerCase())) {
+			if (tagNameMatch && tagNameMatch[1] !== '/' && HTML_BLOCK_TAGS.has(tagNameMatch[2].toLowerCase())) {
 				// Found a block-level opening tag — capture the entire region
-				const tagName = tagNameMatch[1].toLowerCase();
-				const region = extractBlockRegion(content, i, tagName);
-				if (region) {
-					result.push(maskFn(content.slice(region.start, region.end)));
-					i = region.end;
-					continue;
+				// The narrative body wrapper is transparent so prose inside it stays eligible for highlighting.
+				const tagName = tagNameMatch[2].toLowerCase();
+				const isTransparentNarrativeBody = tagName === 'div' && hasClass(tag, 'narrative-body');
+				if (!isTransparentNarrativeBody) {
+					const region = extractBlockRegion(content, i, tagName);
+					if (region) {
+						result.push(maskFn(content.slice(region.start, region.end)));
+						i = region.end;
+						continue;
+					}
 				}
 			}
 

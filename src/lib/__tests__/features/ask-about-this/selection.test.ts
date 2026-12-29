@@ -337,4 +337,32 @@ describe('detectSelectionSection', () => {
 		expect(detectSelectionSection(container, contentsRange(background.querySelector('p')!))).toBe('background');
 		expect(detectSelectionSection(container, contentsRange(aside))).toBe('cg');
 	});
+
+	it('does not classify a drag from narrative into CG as narrative', () => {
+		const { container, aside } = mountTemplate();
+		const blocks = findNarrativeBlocks(container);
+		const narrativeText = blocks[4].querySelector('.dialogue')!.firstChild!;
+		const asideText = aside.querySelector('strong')!.firstChild!;
+		const range = document.createRange();
+		range.setStart(narrativeText, 0);
+		range.setEnd(asideText, 2);
+
+		expect(detectSelectionSection(container, range)).toBe('cg');
+	});
+
+	it('keeps narrative classification for triple-click ranges ending before the next sibling element', () => {
+		const { container, aside } = mountTemplate();
+		const blocks = findNarrativeBlocks(container);
+		const lastNarrativeText = blocks[4].querySelector('.dialogue')!.firstChild!;
+		const asideText = aside.querySelector('strong')!.firstChild!;
+		const elementEndRange = document.createRange();
+		elementEndRange.setStart(lastNarrativeText, 0);
+		elementEndRange.setEnd(aside, 0);
+		const textEndRange = document.createRange();
+		textEndRange.setStart(lastNarrativeText, 0);
+		textEndRange.setEnd(asideText, 0);
+
+		expect(detectSelectionSection(container, elementEndRange)).toBe('narrative');
+		expect(detectSelectionSection(container, textEndRange)).toBe('narrative');
+	});
 });

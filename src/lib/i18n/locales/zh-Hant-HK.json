@@ -649,7 +649,6 @@
 				"finishEarly": "提早結束",
 				"compileScene": "編譯場景",
 				"backToChat": "返回聊天",
-				"pause": "暫停",
 				"discard": "捨棄",
 				"confirmDiscard": "確認捨棄",
 				"cancel": "取消",
@@ -666,8 +665,7 @@
 			"turnActions": {
 				"regenerate": "重新生成回合",
 				"delete": "刪除回合",
-				"retry": "重試",
-				"stop": "停止"
+				"retry": "重試"
 			},
 			"originalScene": {
 				"title": "原始場景",
@@ -695,7 +693,6 @@
 			},
 			"resume": {
 				"title": "可繼續的重歷草稿",
-				"notice": "此場景有一份已暫停的重歷草稿。",
 				"resume": "繼續重歷",
 				"discard": "捨棄草稿",
 				"confirmDiscard": "確認捨棄草稿",
@@ -710,8 +707,7 @@
 				"description": "以你自己的方式重歷這一幕。選擇方向或輸入你的行動來開始。"
 			},
 			"error": {
-				"generic": "重歷請求失敗。",
-				"retry": "重試"
+				"generic": "重歷請求失敗。"
 			}
 		},
 		"selection": {

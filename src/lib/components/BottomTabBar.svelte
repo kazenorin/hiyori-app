@@ -2,6 +2,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { mobileNav, mobileFeatures } from '#lib/stores/mobile-nav.svelte.ts';
 	import { getIsActive as getIsWorldBuilderActive } from '#lib/features/world-builder/world-builder.svelte.ts';
+	import { getIsReliveActive, getReliveStatus } from '#lib/features/relive/relive.svelte.ts';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -16,6 +17,7 @@
 
 	let isOnChat = $derived(page.route.id === '/');
 	let isWorldBuilder = $derived(getIsWorldBuilderActive());
+	let isReliveInactive = $derived(getIsReliveActive() && getReliveStatus() !== 'active');
 
 	type TabId = 'chat' | 'choices' | 'menu';
 	type Tab = { id: TabId; icon: IconName; labelKey: string; hasBadge?: boolean; hidden?: boolean; highlight?: boolean };
@@ -23,7 +25,7 @@
 	let tabs = $derived.by(() => {
 		const allTabs: Tab[] = [
 			{ id: 'chat', icon: 'chat-bubble', labelKey: 'bottomNav.chat', highlight: isWorldBuilder },
-			{ id: 'choices', icon: 'bolt', labelKey: 'bottomNav.choices', hasBadge: true, hidden: isWorldBuilder },
+			{ id: 'choices', icon: 'bolt', labelKey: 'bottomNav.choices', hasBadge: true, hidden: isWorldBuilder || isReliveInactive },
 			{ id: 'menu', icon: 'menu', labelKey: 'bottomNav.menu' },
 		];
 		return allTabs.filter((tab) => !tab.hidden);

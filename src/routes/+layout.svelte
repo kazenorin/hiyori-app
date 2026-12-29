@@ -37,7 +37,14 @@
 	import WorldBuilderContextDialog from '#lib/components/chat/WorldBuilderContextDialog.svelte';
 	import AskDialog from '#lib/components/chat/AskDialog.svelte';
 	import { getAskSessions, openRecentAskDialog } from '#lib/features/ask-about-this/ask-dialog-state.svelte.ts';
-	import { getIsReliveActive, leaveReliveMode, syncPausedReliveSession } from '#lib/features/relive/relive.svelte.ts';
+	import {
+		discardReliveSession,
+		getIsReliveActive,
+		getReliveActLineId,
+		getReliveStoryId,
+		leaveReliveMode,
+		syncPausedReliveSession,
+	} from '#lib/features/relive/relive.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ExportMdDialog from '#lib/components/chat/ExportMdDialog.svelte';
 	import { isSettingsDialogOpen } from '#lib/features/settings/settings-dialog-state.svelte.ts';
@@ -60,7 +67,7 @@
 	let suppressSidebarClose = $state(false);
 	let isOnChat = $derived(page.route.id === '/');
 	let askSessionCount = $derived(getAskSessions().length);
-	let showMobileAskReopen = $derived(isOnChat && !getIsWorldBuilderActive() && askSessionCount > 0);
+	let showMobileAskReopen = $derived(isOnChat && !getIsWorldBuilderActive() && !getIsReliveActive() && askSessionCount > 0);
 
 	// --- Left sidebar resize/collapse (md+) ---
 	let liveSidebarWidth = $state<number | null>(null);
@@ -282,12 +289,34 @@
 		return !!createBackendFromSettings(getSettings());
 	}
 
+	async function isDeletingActiveReliveTarget(type: 'story' | 'act' | 'line', id: string): Promise<boolean> {
+		if (!getIsReliveActive()) return false;
+		if (type === 'story') return getReliveStoryId() === id;
+		const reliveLineId = getReliveActLineId();
+		if (!reliveLineId) return false;
+		if (type === 'line') return reliveLineId === id;
+		if (type === 'act') {
+			if (getActiveActId() === id) return true;
+			try {
+				const act = await getActByActLineId(reliveLineId);
+				return act?.id === id;
+			} catch {
+				return false;
+			}
+		}
+		return false;
+	}
+
 	async function confirmDeleteAction(removeFolder: boolean = false) {
 		if (!confirmDelete) return;
 		const { type, id, name } = confirmDelete;
 		const alsoFromCloud = type === 'story' && removeFromCloud && !isCloudSyncAuthDisabled();
 		confirmDelete = null;
 		removeFromCloud = false;
+
+		if (await isDeletingActiveReliveTarget(type, id)) {
+			await discardReliveSession();
+		}
 
 		try {
 			if (type === 'story') {
@@ -314,6 +343,7 @@
 				await deleteActLine(id, removeFolder);
 				clearMessages();
 			}
+			await syncPausedReliveSession(getActiveActLineId());
 		} catch (err) {
 			await log.error('delete', 'Failed to delete', err);
 		}

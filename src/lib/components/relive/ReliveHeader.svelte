@@ -7,6 +7,7 @@
 		sceneTitle: string;
 		status: ReliveSessionStatus;
 		isStreaming: boolean;
+		isApplying?: boolean;
 		canFinishEarly: boolean;
 		canCompileFinished: boolean;
 		showOriginalScene: boolean;
@@ -21,6 +22,7 @@
 		sceneTitle,
 		status,
 		isStreaming,
+		isApplying = false,
 		canFinishEarly,
 		canCompileFinished,
 		showOriginalScene,
@@ -71,8 +73,8 @@
 		{#if showFinishEarly}
 			<button
 				type="button"
-				class="btn btn-sm preset-tonal gap-1.5 min-h-10 sm:min-h-9 px-2.5"
-				disabled={isStreaming}
+				class="btn btn-sm preset-tonal gap-1.5 min-h-10 sm:min-h-9 px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+				disabled={isStreaming || isApplying}
 				aria-label={t('chat.relive.header.finishEarly')}
 				title={t('chat.relive.header.finishEarly')}
 				onclick={onFinishEarly}
@@ -85,8 +87,8 @@
 		{#if showCompileScene}
 			<button
 				type="button"
-				class="btn btn-sm preset-filled-primary-500 gap-1.5 min-h-10 sm:min-h-9 px-2.5"
-				disabled={isStreaming}
+				class="btn btn-sm preset-filled-primary-500 gap-1.5 min-h-10 sm:min-h-9 px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+				disabled={isStreaming || isApplying}
 				aria-label={t('chat.relive.header.compileScene')}
 				title={t('chat.relive.header.compileScene')}
 				onclick={onCompileFinished}
@@ -98,7 +100,8 @@
 
 		<button
 			type="button"
-			class="btn btn-sm preset-tonal gap-1.5 min-h-10 sm:min-h-9 px-2.5"
+			class="btn btn-sm preset-tonal gap-1.5 min-h-10 sm:min-h-9 px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+			disabled={isApplying}
 			aria-label={t('chat.relive.header.backToChat')}
 			title={t('chat.relive.header.leaveHint')}
 			onclick={onLeave}
@@ -109,7 +112,12 @@
 
 		{#if confirmingDiscard}
 			<div class="flex items-center gap-1.5" role="group" aria-label={t('chat.relive.header.discard')}>
-				<button type="button" class="btn btn-sm preset-filled-error-500 gap-1.5 min-h-10 sm:min-h-9 px-2.5" onclick={handleConfirmDiscard}>
+				<button
+					type="button"
+					class="btn btn-sm preset-filled-error-500 gap-1.5 min-h-10 sm:min-h-9 px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+					disabled={isApplying}
+					onclick={handleConfirmDiscard}
+				>
 					<Icon name="trash" class="size-3.5" aria-hidden="true" />
 					{t('chat.relive.header.confirmDiscard')}
 				</button>
@@ -120,7 +128,8 @@
 		{:else}
 			<button
 				type="button"
-				class="btn btn-sm preset-tonal text-error-500 gap-1.5 min-h-10 sm:min-h-9 px-2.5"
+				class="btn btn-sm preset-tonal text-error-500 gap-1.5 min-h-10 sm:min-h-9 px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+				disabled={isApplying}
 				aria-label={t('chat.relive.header.discard')}
 				title={t('chat.relive.header.discard')}
 				onclick={() => (confirmingDiscard = true)}

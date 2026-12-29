@@ -245,31 +245,80 @@ function singleBlockSelection(section: SelectionSection, block: HTMLElement): Mo
 }
 
 export function detectSelectionSection(container: HTMLElement, range: Range): SelectionSection {
-	const startElement = elementAtNode(range.startContainer);
-	const commonElement = elementAtNode(range.commonAncestorContainer);
-	const candidates = [startElement, commonElement];
-
-	for (const candidate of candidates) {
-		if (!candidate) continue;
-		const aside = candidate.closest('aside');
-		if (aside && container.contains(aside)) return 'cg';
-		const body = candidate.closest('.narrative-body');
-		if (body && container.contains(body)) return 'narrative';
-	}
-
 	const blocks = findNarrativeBlocks(container);
-	for (const candidate of candidates) {
-		if (!candidate) continue;
-		if (blocks.some((block) => block === candidate || block.contains(candidate))) return 'narrative';
-	}
+	const startElement = resolveStartElement(range);
+	const endElement = resolveEndElement(range);
+	const startSection = classifyEndpoint(container, startElement, blocks);
+	const endSection = classifyEndpoint(container, endElement, blocks);
 
-	for (const candidate of candidates) {
-		if (!candidate) continue;
-		const header = candidate.closest('header');
-		if (header && container.contains(header)) return 'background';
-		if (findBackgroundContainer(container, candidate)) return 'background';
-	}
+	if (startSection === 'narrative' && endSection === 'narrative') return 'narrative';
+	if (startSection === 'cg' || endSection === 'cg') return 'cg';
+	return 'background';
+}
 
+function findPreviousMeaningfulNode(node: Node): Node | null {
+	let current: Node | null = node;
+	while (current) {
+		let sibling = current.previousSibling;
+		while (sibling) {
+			if (sibling.nodeType === Node.TEXT_NODE && (sibling.textContent ?? '').trim() === '') {
+				sibling = sibling.previousSibling;
+				continue;
+			}
+			return sibling;
+		}
+		current = current.parentNode;
+	}
+	return null;
+}
+
+function resolveStartElement(range: Range): Element | null {
+	const container = range.startContainer;
+	const offset = range.startOffset;
+	if (container.nodeType === Node.TEXT_NODE) return container.parentElement;
+	if (container.nodeType !== Node.ELEMENT_NODE) return elementAtNode(container);
+	const element = container as Element;
+	if (element.childNodes.length === 0) return element;
+	const child = element.childNodes[Math.min(offset, element.childNodes.length - 1)];
+	return elementAtNode(child) ?? element;
+}
+
+function resolveEndElement(range: Range): Element | null {
+	const container = range.endContainer;
+	const offset = range.endOffset;
+	if (container.nodeType === Node.TEXT_NODE) {
+		if (offset > 0) return container.parentElement;
+		const previous = findPreviousMeaningfulNode(container);
+		return elementAtNode(previous) ?? container.parentElement;
+	}
+	if (container.nodeType !== Node.ELEMENT_NODE) return elementAtNode(container);
+	const element = container as Element;
+	const children = element.childNodes;
+	if (offset > 0 && children.length > 0) {
+		const child = children[Math.min(offset - 1, children.length - 1)];
+		return elementAtNode(child) ?? element;
+	}
+	if (children.length > 0) {
+		// Triple-click ranges can end at (nextSiblingElement, 0), pointing before that
+		// element rather than inside it; resolve to the content the selection actually ends in.
+		const previous = findPreviousMeaningfulNode(children[0]);
+		if (previous) return elementAtNode(previous) ?? element;
+	}
+	const previousElement = findPreviousMeaningfulNode(element);
+	if (previousElement) return elementAtNode(previousElement) ?? element;
+	return element;
+}
+
+function classifyEndpoint(container: HTMLElement, element: Element | null, blocks: HTMLElement[]): SelectionSection {
+	if (!element) return 'background';
+	const aside = element.closest('aside');
+	if (aside && container.contains(aside)) return 'cg';
+	const body = element.closest('.narrative-body');
+	if (body && container.contains(body)) return 'narrative';
+	if (blocks.some((block) => block === element || block.contains(element) || element.contains(block))) return 'narrative';
+	const header = element.closest('header');
+	if (header && container.contains(header)) return 'background';
+	if (findBackgroundContainer(container, element)) return 'background';
 	return 'background';
 }
 

@@ -110,7 +110,11 @@
 			</div>
 		{/if}
 
-		<p class="border-l-4 border-primary-500 bg-primary-500/10 pl-3 py-2 text-sm italic text-surface-600-400">{excerpt}</p>
+		<p
+			class="border-l-4 border-primary-500 bg-primary-500/10 pl-3 py-2 text-sm italic text-surface-600-400 whitespace-pre-wrap max-h-48 overflow-y-auto"
+		>
+			{excerpt}
+		</p>
 
 		{#each actions as action (action.id)}
 			<button

@@ -649,7 +649,6 @@
 				"finishEarly": "Finish Early",
 				"compileScene": "Compile Scene",
 				"backToChat": "Back to Chat",
-				"pause": "Pause",
 				"discard": "Discard",
 				"confirmDiscard": "Confirm Discard",
 				"cancel": "Cancel",
@@ -666,8 +665,7 @@
 			"turnActions": {
 				"regenerate": "Regenerate turn",
 				"delete": "Delete turn",
-				"retry": "Retry",
-				"stop": "Stop"
+				"retry": "Retry"
 			},
 			"originalScene": {
 				"title": "Original Scene",
@@ -695,7 +693,6 @@
 			},
 			"resume": {
 				"title": "Resumable Relive draft",
-				"notice": "A paused Relive draft is available for this scene.",
 				"resume": "Resume Relive",
 				"discard": "Discard Draft",
 				"confirmDiscard": "Confirm Discard Draft",
@@ -710,8 +707,7 @@
 				"description": "Relive this scene your own way. Pick a direction or write your action to begin."
 			},
 			"error": {
-				"generic": "The Relive request failed.",
-				"retry": "Retry"
+				"generic": "The Relive request failed."
 			}
 		},
 		"selection": {

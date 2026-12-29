@@ -20,6 +20,7 @@
 		onRegenerateLastTurn: () => void;
 		onDeleteLastTurn: () => void;
 		onRetry: () => void;
+		onReturnToRelive?: () => void;
 		onCompileFinished?: () => void;
 	}
 
@@ -35,6 +36,7 @@
 		onRegenerateLastTurn,
 		onDeleteLastTurn,
 		onRetry,
+		onReturnToRelive,
 		onCompileFinished,
 	}: Props = $props();
 
@@ -67,6 +69,10 @@
 					<h2 class="h2 font-display text-surface-700-300 mb-2">{t('chat.relive.empty.title')}</h2>
 					<p class="text-surface-400-500 max-w-md mx-auto">{t('chat.relive.empty.description')}</p>
 				</div>
+				<button type="button" class="btn preset-filled-primary-500 min-h-11 gap-1.5" onclick={onRetry}>
+					<Icon name="regenerate" class="size-4" aria-hidden="true" />
+					{t('chat.relive.turnActions.retry')}
+				</button>
 			</div>
 		{/if}
 
@@ -81,7 +87,7 @@
 							<div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-primary-200-800">
 								<button
 									type="button"
-									class="flex items-center gap-1 text-xs text-primary-400-500 hover:text-primary-700-300 transition-colors"
+									class="flex items-center gap-1 text-xs text-primary-400-500 hover:text-primary-700-300 transition-colors py-1 px-1.5"
 									title={t('chat.relive.turnActions.regenerate')}
 									onclick={onRegenerateLastTurn}
 								>
@@ -90,7 +96,7 @@
 								</button>
 								<button
 									type="button"
-									class="flex items-center gap-1 text-xs text-error-500 hover:text-error-700 transition-colors"
+									class="flex items-center gap-1 text-xs text-error-500 hover:text-error-700-300 transition-colors py-1 px-1.5"
 									title={t('chat.relive.turnActions.delete')}
 									onclick={onDeleteLastTurn}
 								>
@@ -139,7 +145,7 @@
 							{/if}
 							<button
 								type="button"
-								class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors"
+								class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors py-1 px-1.5"
 								title={t('chat.relive.turnActions.regenerate')}
 								onclick={onRegenerateLastTurn}
 							>
@@ -148,7 +154,7 @@
 							</button>
 							<button
 								type="button"
-								class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-error-500 transition-colors"
+								class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-error-500 transition-colors py-1 px-1.5"
 								title={t('chat.relive.turnActions.delete')}
 								onclick={onDeleteLastTurn}
 							>
@@ -161,18 +167,21 @@
 			{/if}
 		{/each}
 
-		{#if status === 'compiling'}
+		{#if status === 'compiling' && isStreaming}
 			<div class="rounded-(--radius-container) bg-surface-50-950 p-3 md:p-5 shadow-message border border-surface-200-800 space-y-3">
 				<div class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-surface-500" role="status" aria-live="polite">
 					<Icon name="loader-circle" class="size-4 animate-spin text-primary-500" aria-hidden="true" />
 					<span>{t('chat.relive.status.compilingCohesive')}</span>
 				</div>
+				{#if streamingReasoning}
+					<ReasoningAccordion label={t('chat.reasoning')} value="compiling-reasoning" defaultOpen={true}>
+						{streamingReasoning}
+					</ReasoningAccordion>
+				{/if}
 				{#if streamingText}
 					<div class="leading-relaxed text-surface-800-200">
 						<MarkdownContent content={streamingText} {characterNames} />
-						{#if isStreaming}
-							<span data-streaming-cursor class="inline-block w-2 h-5 bg-primary-500 animate-pulse rounded-sm mt-2"></span>
-						{/if}
+						<span data-streaming-cursor class="inline-block w-2 h-5 bg-primary-500 animate-pulse rounded-sm mt-2"></span>
 					</div>
 				{:else}
 					<div class="flex items-center gap-2 text-sm text-surface-500">
@@ -209,10 +218,18 @@
 					<Icon name="triangle-alert" class="size-5 shrink-0 text-error-500 mt-0.5" aria-hidden="true" />
 					<p class="text-sm text-error-700-300 break-words">{error}</p>
 				</div>
-				<button type="button" class="btn btn-sm preset-tonal shrink-0 gap-1.5 min-h-11 sm:min-h-0" onclick={onRetry}>
-					<Icon name="regenerate" class="size-3.5" aria-hidden="true" />
-					{t('chat.relive.turnActions.retry')}
-				</button>
+				<div class="flex flex-col sm:flex-row gap-2 shrink-0">
+					{#if status === 'compiling' && !isStreaming && onReturnToRelive}
+						<button type="button" class="btn btn-sm preset-tonal gap-1.5 min-h-11 sm:min-h-0" onclick={onReturnToRelive}>
+							<Icon name="history" class="size-3.5" aria-hidden="true" />
+							{t('chat.relive.preview.continueReliving')}
+						</button>
+					{/if}
+					<button type="button" class="btn btn-sm preset-tonal gap-1.5 min-h-11 sm:min-h-0" onclick={onRetry}>
+						<Icon name="regenerate" class="size-3.5" aria-hidden="true" />
+						{t('chat.relive.turnActions.retry')}
+					</button>
+				</div>
 			</div>
 		{/if}
 	</div>

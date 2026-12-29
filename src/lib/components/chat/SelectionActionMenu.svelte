@@ -7,6 +7,11 @@
 	interface Props {
 		x: number;
 		y: number;
+		selectionBottom: number;
+		minX: number;
+		maxX: number;
+		minY: number;
+		maxY: number;
 		messageId: string;
 		excerpt: string;
 		onDismiss: () => void;
@@ -15,8 +20,32 @@
 		onRelive?: (excerpt: string) => void;
 	}
 
-	let { x, y, messageId, excerpt, onDismiss, isLatestEligibleScene = false, section = 'narrative', onRelive }: Props = $props();
+	let {
+		x,
+		y,
+		selectionBottom,
+		minX,
+		maxX,
+		minY,
+		maxY,
+		messageId,
+		excerpt,
+		onDismiss,
+		isLatestEligibleScene = false,
+		section = 'narrative',
+		onRelive,
+	}: Props = $props();
 	let actions = $derived(getSelectionActions({ isLatestEligibleScene, section }));
+	let menuWidth = $state(0);
+	let menuHeight = $state(0);
+
+	const MENU_GAP = 8;
+	const left = $derived(Math.max(minX, Math.min(x - menuWidth / 2, Math.max(minX, maxX - menuWidth))));
+	const top = $derived.by(() => {
+		const above = y - menuHeight - MENU_GAP;
+		const preferred = above >= minY ? above : selectionBottom + MENU_GAP;
+		return Math.max(minY, Math.min(preferred, Math.max(minY, maxY - menuHeight)));
+	});
 
 	function clearNativeSelection(): void {
 		window.getSelection()?.removeAllRanges();
@@ -26,7 +55,9 @@
 <!-- svelte-ignore a11y_interactive_supports_focus -->
 <div
 	class="absolute z-40 flex items-center gap-1 p-1 rounded-lg bg-surface-100-900 border border-surface-200-800 shadow-xl"
-	style="left: {x}px; top: {y}px"
+	style="left: {left}px; top: {top}px; visibility: {menuWidth > 0 && menuHeight > 0 ? 'visible' : 'hidden'}"
+	bind:clientWidth={menuWidth}
+	bind:clientHeight={menuHeight}
 	role="menu"
 	onmousedown={(e) => e.stopPropagation()}
 	onkeydown={(e) => e.key === 'Escape' && onDismiss()}

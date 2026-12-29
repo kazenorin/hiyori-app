@@ -119,7 +119,15 @@
 		submitReliveResponse,
 	} from '#lib/features/relive/relive.svelte.ts';
 	import { getActiveActLineId, getActiveDirectorNotes, getActiveStory, getIsSelectingStory } from '#lib/stores/stories.svelte.ts';
-	import { settings, isDirectorModeEnabled, isPlotPlannerEnabled, getTTSVoiceByLocale, getTTSSpeed } from '#lib/stores/settings.svelte.ts';
+	import {
+		settings,
+		getSettings,
+		updateSettings,
+		isDirectorModeEnabled,
+		isPlotPlannerEnabled,
+		getTTSVoiceByLocale,
+		getTTSSpeed,
+	} from '#lib/stores/settings.svelte.ts';
 	import { isTTSSupportedLocale } from '#lib/kokoro/locale-mapping.ts';
 	import { ttsPlayer } from '#lib/kokoro/player.svelte.ts';
 	import { buildTTSPassage } from '#lib/kokoro/passage.ts';
@@ -184,10 +192,16 @@
 	let hasActPlot = $state(false);
 	let showOriginalScene = $state(false);
 	let isApplyingRelive = $state(false);
+	let confirmingDiscardPaused = $state(false);
 	let reliveTextarea = $state<HTMLTextAreaElement | null>(null);
 	let selectionMenu = $state<{
 		x: number;
 		y: number;
+		selectionBottom: number;
+		minX: number;
+		maxX: number;
+		minY: number;
+		maxY: number;
 		messageId: string;
 		messageIndex: number;
 		excerpt: string;
@@ -200,6 +214,15 @@
 	let askSessionCount = $derived(getAskSessions().length);
 	let reliveOriginalScene = $derived(getReliveOriginalScene());
 	let reliveStatus = $derived(getReliveStatus());
+	let reliveTurns = $derived(getReliveTurns());
+	let isReliveStreaming = $derived(getIsReliveStreaming());
+	let canSubmitReliveInput = $derived(
+		reliveStatus === 'active' &&
+			!isReliveStreaming &&
+			reliveTurns.length > 0 &&
+			reliveTurns[reliveTurns.length - 1]?.role === 'narrator' &&
+			Boolean(reliveTurns[reliveTurns.length - 1]?.toolCallId)
+	);
 	let reliveCompiledOutput = $derived(getReliveCompiledOutput());
 	let reliveChoices = $derived(getReliveCurrentChoices());
 	let pausedReliveSession = $derived.by(() => {
@@ -236,7 +259,6 @@
 			mobileBlockSelection.endIndex > mobileBlockSelection.pivotIndex
 	);
 
-	const SELECTION_MENU_WIDTH = 260;
 	const SELECTION_MENU_MARGIN = 8;
 
 	function dismissSelectionMenu(): void {
@@ -259,12 +281,20 @@
 		const section = detectSelectionSection(container, range);
 		const parentRect = scrollParent.getBoundingClientRect();
 		const minX = scrollParent.scrollLeft + SELECTION_MENU_MARGIN;
-		const maxX = Math.max(scrollParent.scrollLeft + scrollParent.clientWidth - SELECTION_MENU_WIDTH - SELECTION_MENU_MARGIN, minX);
+		const maxX = scrollParent.scrollLeft + scrollParent.clientWidth - SELECTION_MENU_MARGIN;
 		const anchorX = captured.rect.x + captured.rect.width / 2 - parentRect.left + scrollParent.scrollLeft;
-		const rawX = anchorX - SELECTION_MENU_WIDTH / 2;
+		const selectionTop = captured.rect.y - parentRect.top + scrollParent.scrollTop;
+		const selectionBottom = selectionTop + captured.rect.height;
+		const minY = scrollParent.scrollTop + SELECTION_MENU_MARGIN;
+		const maxY = scrollParent.scrollTop + scrollParent.clientHeight - SELECTION_MENU_MARGIN;
 		selectionMenu = {
-			x: Math.max(minX, Math.min(rawX, maxX)),
-			y: Math.max(captured.rect.y - parentRect.top + scrollParent.scrollTop - 44, 8),
+			x: anchorX,
+			y: selectionTop,
+			selectionBottom,
+			minX,
+			maxX,
+			minY,
+			maxY,
 			messageId: message.id,
 			messageIndex,
 			excerpt: captured.text,
@@ -366,24 +396,26 @@
 
 	async function handleResumeRelive(): Promise<void> {
 		const actLineId = getActiveActLineId();
-		if (!actLineId) return;
+		if (!actLineId || getIsBusy()) return;
+		confirmingDiscardPaused = false;
 		showOriginalScene = false;
 		await resumeReliveSession(actLineId);
 	}
 
 	async function handleDiscardPausedRelive(): Promise<void> {
 		const actLineId = getActiveActLineId();
-		if (!actLineId) return;
+		if (!actLineId || getIsBusy()) return;
+		confirmingDiscardPaused = false;
 		await discardReliveSession(actLineId);
 	}
 
 	function handleReliveChoiceClick(choice: string): void {
-		if (reliveStatus !== 'active' || getIsReliveStreaming()) return;
+		if (!canSubmitReliveInput) return;
 		void submitReliveResponse(choice);
 	}
 
 	function handleReliveAppendChoice(choice: string): void {
-		if (reliveStatus !== 'active' || getIsReliveStreaming()) return;
+		if (!canSubmitReliveInput) return;
 		const current = getReliveInputDraft().trim();
 		setReliveInputDraft(current ? `${current}\n${choice}` : choice);
 		if (mobileFeatures.isPhone) {
@@ -395,7 +427,7 @@
 	}
 
 	function handleReliveSubmit(): void {
-		if (reliveStatus !== 'active' || getIsReliveStreaming()) return;
+		if (!canSubmitReliveInput) return;
 		const text = getReliveInputDraft().trim();
 		if (!text) return;
 		void submitReliveResponse(text);
@@ -410,10 +442,14 @@
 	}
 
 	function toggleOriginalScene(): void {
-		showOriginalScene = !showOriginalScene;
-		if (showOriginalScene && mobileFeatures.isPhone) {
+		const next = !showOriginalScene;
+		showOriginalScene = next;
+		if (!next) return;
+		if (mobileFeatures.isPhone) {
 			mobileNav.inputSheetOpen = false;
 			mobileNav.activeTab = 'chat';
+		} else if (getSettings().rightPanelCollapsed) {
+			updateSettings({ rightPanelCollapsed: false });
 		}
 	}
 
@@ -427,6 +463,41 @@
 			window.removeEventListener('mousedown', onDown);
 			window.removeEventListener('keydown', onKey);
 		};
+	});
+
+	$effect(() => {
+		return () => clearSentenceHighlight();
+	});
+
+	$effect(() => {
+		const actLineId = getActiveActLineId();
+		const reliveActive = getIsReliveActive();
+		const worldBuilderActive = getIsWorldBuilderActive();
+		const isPhone = mobileFeatures.isPhone;
+		const busy = getIsBusy();
+		const activeTab = mobileNav.activeTab;
+		const inputSheetOpen = mobileNav.inputSheetOpen;
+		const isInteractiveMainChat =
+			Boolean(actLineId) && !reliveActive && !worldBuilderActive && !busy && (!isPhone || (activeTab === 'chat' && !inputSheetOpen));
+		if (isInteractiveMainChat) return;
+		clearSentenceHighlight();
+		mobileBlockSelection = null;
+		mobileSelectionMessageId = null;
+		mobileSelectionMessageIndex = null;
+		selectionMenu = null;
+	});
+
+	$effect(() => {
+		if (getIsReliveActive() && reliveStatus !== 'active') {
+			mobileNav.inputSheetOpen = false;
+			mobileNav.activeTab = 'chat';
+		}
+	});
+
+	$effect(() => {
+		void getActiveActLineId();
+		void pausedReliveSession;
+		confirmingDiscardPaused = false;
 	});
 
 	$effect(() => {
@@ -915,6 +986,7 @@
 				sceneTitle={reliveOriginalScene?.sceneTitle ?? ''}
 				status={reliveStatus}
 				isStreaming={getIsReliveStreaming()}
+				isApplying={isApplyingRelive}
 				canFinishEarly={getCanFinishReliveEarly()}
 				canCompileFinished={getCanCompileFinishedRelive()}
 				{showOriginalScene}
@@ -950,6 +1022,7 @@
 					onRegenerateLastTurn={() => void regenerateLastReliveTurn()}
 					onDeleteLastTurn={() => void deleteLastReliveTurn()}
 					onRetry={() => void retryReliveAction()}
+					onReturnToRelive={returnFromPreviewToRelive}
 					onCompileFinished={() => void requestCompileRelive(false)}
 				/>
 			{/if}
@@ -957,22 +1030,24 @@
 
 		<RightPanelShell label={showOriginalScene ? t('chat.relive.originalScene.title') : t('chat.relive.brand')}>
 			{#if showOriginalScene && reliveOriginalScene}
-				<ReliveOriginalScenePanel
-					originalScene={reliveOriginalScene}
-					quotedExcerpt={getReliveQuotedExcerpt()}
-					{characterNames}
-					onClose={() => (showOriginalScene = false)}
-				/>
+				<div class="flex min-h-0 flex-1 flex-col max-h-[45vh] lg:max-h-none">
+					<ReliveOriginalScenePanel
+						originalScene={reliveOriginalScene}
+						quotedExcerpt={getReliveQuotedExcerpt()}
+						{characterNames}
+						onClose={() => (showOriginalScene = false)}
+					/>
+				</div>
 			{:else}
 				<div class="flex min-h-0 flex-1 flex-col gap-3">
 					{#if reliveChoices.length > 0}
-						<div>
+						<div class="max-h-[45%] overflow-y-auto">
 							<div class="text-xs font-medium text-surface-500 uppercase tracking-wider mb-1">
 								{t('components.chatControls.decisions')}
 							</div>
 							<DecisionChoicesList
 								decisions={reliveChoices}
-								isBusy={reliveStatus !== 'active' || getIsReliveStreaming()}
+								isBusy={!canSubmitReliveInput}
 								onDecisionClick={handleReliveChoiceClick}
 								onAppendDecision={handleReliveAppendChoice}
 							/>
@@ -981,17 +1056,17 @@
 
 					<textarea
 						bind:this={reliveTextarea}
-						class="input flex-1 resize-none text-sm leading-relaxed"
+						class="input flex-1 resize-none text-sm leading-relaxed min-h-24"
 						placeholder={t('chat.relive.input.placeholder')}
 						aria-label={t('chat.relive.input.ariaLabel')}
 						bind:value={getReliveInputDraft, setReliveInputDraft}
 						onkeydown={handleReliveKeydown}
-						disabled={reliveStatus !== 'active'}></textarea>
+						disabled={!canSubmitReliveInput}></textarea>
 
 					<div>
 						{#if getIsReliveStreaming()}
 							<Button variant="filled-error" fullWidth onclick={stopReliveGeneration}>{t('chat.stop')}</Button>
-						{:else if reliveStatus !== 'active'}
+						{:else if !canSubmitReliveInput}
 							<Button fullWidth disabled>{t('chat.send')}</Button>
 						{:else}
 							<button
@@ -1008,30 +1083,32 @@
 			{/if}
 		</RightPanelShell>
 
-		<ChoicesSheet
-			decisions={reliveChoices}
-			activePlotThreads={[]}
-			decisionContext={null}
-			decisionsUnavailable={false}
-			actEnded={false}
-			storyConcluded={false}
-			isBusy={reliveStatus !== 'active' || getIsReliveStreaming()}
-			onDecisionClick={handleReliveChoiceClick}
-			onAppendDecision={handleReliveAppendChoice}
-		/>
-
-		<div class="md:hidden">
-			<MobileInputSheet
-				bind:value={getReliveInputDraft, setReliveInputDraft}
-				isStreaming={getIsReliveStreaming()}
-				isDisabled={reliveStatus !== 'active'}
-				placeholder={t('chat.relive.input.placeholder')}
-				showDirectorNotes={false}
-				onSubmit={handleReliveSubmit}
-				onStop={stopReliveGeneration}
-				onKeydown={handleReliveKeydown}
+		{#if reliveStatus === 'active'}
+			<ChoicesSheet
+				decisions={reliveChoices}
+				activePlotThreads={[]}
+				decisionContext={null}
+				decisionsUnavailable={false}
+				actEnded={false}
+				storyConcluded={false}
+				isBusy={!canSubmitReliveInput}
+				onDecisionClick={handleReliveChoiceClick}
+				onAppendDecision={handleReliveAppendChoice}
 			/>
-		</div>
+
+			<div class="md:hidden">
+				<MobileInputSheet
+					bind:value={getReliveInputDraft, setReliveInputDraft}
+					isStreaming={isReliveStreaming}
+					isDisabled={!canSubmitReliveInput && !isReliveStreaming}
+					placeholder={t('chat.relive.input.placeholder')}
+					showDirectorNotes={false}
+					onSubmit={handleReliveSubmit}
+					onStop={stopReliveGeneration}
+					onKeydown={handleReliveKeydown}
+				/>
+			</div>
+		{/if}
 
 		{#if showOriginalScene && reliveOriginalScene}
 			<div
@@ -1039,6 +1116,10 @@
 				role="dialog"
 				aria-modal="true"
 				aria-label={t('chat.relive.originalScene.title')}
+				tabindex="-1"
+				onkeydown={(e) => {
+					if (e.key === 'Escape') showOriginalScene = false;
+				}}
 			>
 				<ReliveOriginalScenePanel
 					originalScene={reliveOriginalScene}
@@ -1072,14 +1153,43 @@
 						</p>
 					</div>
 					<div class="flex items-center gap-1.5">
-						<button type="button" class="btn btn-sm preset-filled-primary-500 min-h-10 md:min-h-8 gap-1.5" onclick={handleResumeRelive}>
-							<Icon name="history" class="size-3.5" aria-hidden="true" />
-							{t('chat.relive.resume.resume')}
-						</button>
-						<button type="button" class="btn btn-sm preset-tonal min-h-10 md:min-h-8 gap-1.5" onclick={handleDiscardPausedRelive}>
-							<Icon name="trash" class="size-3.5" aria-hidden="true" />
-							{t('chat.relive.resume.discard')}
-						</button>
+						{#if confirmingDiscardPaused}
+							<button
+								type="button"
+								class="btn btn-sm preset-filled-error-500 min-h-10 md:min-h-8 gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+								disabled={getIsBusy()}
+								onclick={handleDiscardPausedRelive}
+							>
+								<Icon name="trash" class="size-3.5" aria-hidden="true" />
+								{t('chat.relive.resume.confirmDiscard')}
+							</button>
+							<button
+								type="button"
+								class="btn btn-sm preset-tonal min-h-10 md:min-h-8 gap-1.5"
+								onclick={() => (confirmingDiscardPaused = false)}
+							>
+								{t('chat.relive.resume.cancel')}
+							</button>
+						{:else}
+							<button
+								type="button"
+								class="btn btn-sm preset-filled-primary-500 min-h-10 md:min-h-8 gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+								disabled={getIsBusy()}
+								onclick={handleResumeRelive}
+							>
+								<Icon name="history" class="size-3.5" aria-hidden="true" />
+								{t('chat.relive.resume.resume')}
+							</button>
+							<button
+								type="button"
+								class="btn btn-sm preset-tonal min-h-10 md:min-h-8 gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+								disabled={getIsBusy()}
+								onclick={() => (confirmingDiscardPaused = true)}
+							>
+								<Icon name="trash" class="size-3.5" aria-hidden="true" />
+								{t('chat.relive.resume.discard')}
+							</button>
+						{/if}
 					</div>
 				</div>
 			{/if}
@@ -1458,6 +1568,11 @@
 					<SelectionActionMenu
 						x={selectionMenu.x}
 						y={selectionMenu.y}
+						selectionBottom={selectionMenu.selectionBottom}
+						minX={selectionMenu.minX}
+						maxX={selectionMenu.maxX}
+						minY={selectionMenu.minY}
+						maxY={selectionMenu.maxY}
 						messageId={selectionMenu.messageId}
 						excerpt={selectionMenu.excerpt}
 						section={selectionMenu.section}

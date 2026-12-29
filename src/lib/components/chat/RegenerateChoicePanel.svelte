@@ -58,7 +58,7 @@
 				</button>
 			</div>
 		{:else}
-			<div class="flex gap-2 items-center">
+			<div class="flex flex-wrap gap-2 items-center">
 				<button class="btn preset-filled-primary-500 text-xs gap-1" disabled={isBusy} onclick={actions.onTryAgain}>
 					<Icon name="regenerate" class="w-3.5 h-3.5" />
 					{t('chat.tryAgain')}

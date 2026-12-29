@@ -19,6 +19,7 @@
 		<button
 			class="btn preset-filled-primary-500 w-full text-left whitespace-normal line-clamp-2{touch ? ' h-11' : ''}"
 			type="button"
+			title={decision}
 			onclick={() => onDecisionClick(decision)}
 			disabled={isBusy}
 		>
