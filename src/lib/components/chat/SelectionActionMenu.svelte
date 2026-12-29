@@ -12,9 +12,10 @@
 		onDismiss: () => void;
 		isLatestEligibleScene?: boolean;
 		section?: SelectionSection;
+		onRelive?: (excerpt: string) => void;
 	}
 
-	let { x, y, messageId, excerpt, onDismiss, isLatestEligibleScene = false, section = 'narrative' }: Props = $props();
+	let { x, y, messageId, excerpt, onDismiss, isLatestEligibleScene = false, section = 'narrative', onRelive }: Props = $props();
 	let actions = $derived(getSelectionActions({ isLatestEligibleScene, section }));
 
 	function clearNativeSelection(): void {
@@ -37,7 +38,7 @@
 			role="menuitem"
 			onclick={() => {
 				clearNativeSelection();
-				action.run({ messageId, excerpt, close: onDismiss, isLatestEligibleScene, section });
+				action.run({ messageId, excerpt, close: onDismiss, isLatestEligibleScene, section, onRelive });
 			}}
 		>
 			<Icon name={action.icon} class="w-4 h-4" />

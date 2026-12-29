@@ -8,6 +8,7 @@ export interface SelectionActionContext {
 	close: () => void;
 	isLatestEligibleScene?: boolean;
 	section?: SelectionSection;
+	onRelive?: (excerpt: string) => void;
 }
 
 export interface SelectionAction {
@@ -40,8 +41,9 @@ export function getSelectionActions(filter?: SelectionActionFilter): SelectionAc
 			id: 'relive',
 			icon: 'history',
 			labelKey: 'chat.relive.action',
-			run: ({ close }) => {
+			run: ({ excerpt, close, onRelive }) => {
 				close();
+				onRelive?.(excerpt);
 			},
 		});
 	}

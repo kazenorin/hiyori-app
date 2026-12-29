@@ -59,6 +59,7 @@ let abortController: AbortController | null = null;
 let sessionGeneration = 0;
 let currentActId = '';
 let storyName: string | null = null;
+let pausedSessionSyncId = 0;
 
 // --- Getters ---
 
@@ -183,6 +184,7 @@ function abortLiveStream(): void {
 }
 
 function resetActiveSessionState(): void {
+	pausedSessionSyncId += 1;
 	sessionGeneration += 1;
 	abortLiveStream();
 	isActive = false;
@@ -457,22 +459,26 @@ async function runCompileFlow(early: boolean): Promise<void> {
 // --- Public actions ---
 
 export async function syncPausedReliveSession(actLineIdValue: string | null): Promise<void> {
+	const requestId = ++pausedSessionSyncId;
 	if (!actLineIdValue) {
 		pausedSession = null;
 		return;
 	}
 	const session = await dbReliveSessions.getReliveSessionForActLine(actLineIdValue);
+	if (requestId !== pausedSessionSyncId) return;
 	if (!session) {
 		pausedSession = null;
 		return;
 	}
 	const eligible = await getIsActLineEligibleForRelive(actLineIdValue, session.targetMessageId);
+	if (requestId !== pausedSessionSyncId) return;
 	if (!eligible) {
 		try {
 			await dbReliveSessions.deleteReliveSessionForActLine(actLineIdValue);
 		} catch (err) {
 			await log.error('relive', 'Failed to delete stale relive session', err);
 		}
+		if (requestId !== pausedSessionSyncId) return;
 		pausedSession = null;
 		return;
 	}
@@ -480,6 +486,7 @@ export async function syncPausedReliveSession(actLineIdValue: string | null): Pr
 }
 
 export async function startReliveSession(params: StartReliveSessionParams): Promise<void> {
+	pausedSessionSyncId += 1;
 	abortLiveStream();
 	const generation = ++sessionGeneration;
 
@@ -611,6 +618,7 @@ export async function resumeReliveSession(actLineIdValue: string): Promise<boole
 	}
 
 	abortLiveStream();
+	pausedSessionSyncId += 1;
 	const generation = ++sessionGeneration;
 
 	isActive = true;
@@ -854,6 +862,7 @@ export async function confirmApplyRelive(): Promise<void> {
 }
 
 export async function discardReliveSession(actLineIdValue?: string): Promise<void> {
+	pausedSessionSyncId += 1;
 	const targetLineId = actLineIdValue ?? actLineId ?? pausedSession?.actLineId ?? null;
 	const discardingActive = isActive && (actLineIdValue === undefined || actLineIdValue === actLineId);
 	if (discardingActive) {

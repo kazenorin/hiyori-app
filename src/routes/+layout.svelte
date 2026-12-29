@@ -37,6 +37,7 @@
 	import WorldBuilderContextDialog from '#lib/components/chat/WorldBuilderContextDialog.svelte';
 	import AskDialog from '#lib/components/chat/AskDialog.svelte';
 	import { getAskSessions, openRecentAskDialog } from '#lib/features/ask-about-this/ask-dialog-state.svelte.ts';
+	import { getIsReliveActive, leaveReliveMode, syncPausedReliveSession } from '#lib/features/relive/relive.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ExportMdDialog from '#lib/components/chat/ExportMdDialog.svelte';
 	import { isSettingsDialogOpen } from '#lib/features/settings/settings-dialog-state.svelte.ts';
@@ -185,6 +186,9 @@
 			const lineId = getActiveActLineId();
 			if (lineId) {
 				await loadActLineMessages(lineId);
+				await syncPausedReliveSession(lineId);
+			} else {
+				await syncPausedReliveSession(null);
 			}
 			appReady = true;
 		} catch (err) {
@@ -200,7 +204,9 @@
 	async function handleSelectStory(id: string) {
 		suppressSidebarClose = true;
 		if (getIsWorldBuilderActive()) exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		await selectStory(id);
+		await syncPausedReliveSession(null);
 		if (!isOnContextManagement()) {
 			clearMessages();
 			goto(resolve('/'));
@@ -210,7 +216,9 @@
 	async function handleSelectAct(id: string) {
 		suppressSidebarClose = true;
 		if (getIsWorldBuilderActive()) exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		await selectAct(id);
+		await syncPausedReliveSession(null);
 		if (!isOnContextManagement()) {
 			clearMessages();
 			goto(resolve('/'));
@@ -219,6 +227,7 @@
 
 	async function handleSelectActLine(id: string) {
 		if (getIsWorldBuilderActive()) exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		// Lineage mode can select lines of a non-active act; keep activeActId in sync.
 		const act = await getActByActLineId(id);
 		if (act && act.id !== getActiveActId()) {
@@ -227,7 +236,10 @@
 		await selectActLine(id);
 		if (!isOnContextManagement()) {
 			await loadActLineMessages(id);
+			await syncPausedReliveSession(id);
 			goto(resolve('/'));
+		} else {
+			await syncPausedReliveSession(id);
 		}
 	}
 
@@ -238,6 +250,7 @@
 	function handleStartWorldBuilder() {
 		showNewStoryModal = false;
 		exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		clearMessages();
 		enterWorldBuilderMode();
 		goto(resolve('/'));
@@ -245,6 +258,7 @@
 
 	function handleStartImportWorld() {
 		showNewStoryModal = false;
+		if (getIsReliveActive()) leaveReliveMode();
 		goto(resolve('/import-world'));
 	}
 

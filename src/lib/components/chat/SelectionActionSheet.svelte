@@ -15,6 +15,7 @@
 		canExpandNext?: boolean;
 		canShrinkEnd?: boolean;
 		onAdjustSelection?: (edge: 'start' | 'end', delta: -1 | 1) => void;
+		onRelive?: (excerpt: string) => void;
 	}
 
 	let {
@@ -28,6 +29,7 @@
 		canExpandNext = false,
 		canShrinkEnd = false,
 		onAdjustSelection,
+		onRelive,
 	}: Props = $props();
 	let actions = $derived(getSelectionActions({ isLatestEligibleScene, section }));
 </script>
@@ -114,7 +116,7 @@
 			<button
 				class="btn preset-filled-primary-500 w-full min-h-11"
 				type="button"
-				onclick={() => action.run({ messageId, excerpt, close: onClose, isLatestEligibleScene, section })}
+				onclick={() => action.run({ messageId, excerpt, close: onClose, isLatestEligibleScene, section, onRelive })}
 			>
 				<Icon name={action.icon} class="w-4 h-4" />
 				<span>{t(action.labelKey)}</span>

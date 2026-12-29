@@ -33,7 +33,10 @@ describe('selection action registry', () => {
 		expect(relive.icon).toBe('history');
 
 		const close = vi.fn();
-		relive.run({ messageId: 'm1', excerpt: 'text', close, isLatestEligibleScene: true, section: 'narrative' });
+		const onRelive = vi.fn();
+		relive.run({ messageId: 'm1', excerpt: 'quoted passage', close, isLatestEligibleScene: true, section: 'narrative', onRelive });
 		expect(close).toHaveBeenCalledOnce();
+		expect(onRelive).toHaveBeenCalledWith('quoted passage');
+		expect(close.mock.invocationCallOrder[0]).toBeLessThan(onRelive.mock.invocationCallOrder[0]);
 	});
 });
