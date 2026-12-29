@@ -19,6 +19,23 @@
 	let { variant, isBusy, actions }: Props = $props();
 	let showTextarea = $state(false);
 	let directionText = $state('');
+	let panelEl = $state<HTMLDivElement | null>(null);
+	const SLIDE_DURATION_MS = 200;
+
+	$effect(() => {
+		if (variant !== 'mobile') return;
+		const isTextareaMode = showTextarea;
+		const el = panelEl;
+		if (!el) return;
+		const timer = setTimeout(
+			() => {
+				if (!el.isConnected || el.getClientRects().length === 0) return;
+				el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+			},
+			isTextareaMode ? 0 : SLIDE_DURATION_MS + 20
+		);
+		return () => clearTimeout(timer);
+	});
 
 	function handleDescribeChanges() {
 		showTextarea = true;
@@ -85,7 +102,11 @@
 		{/if}
 	</div>
 {:else}
-	<div class="flex flex-col gap-2 mt-2 pt-2 border-t border-surface-200-800" transition:slide={{ duration: 200 }}>
+	<div
+		bind:this={panelEl}
+		class="flex flex-col gap-2 mt-2 pt-2 border-t border-surface-200-800"
+		transition:slide={{ duration: SLIDE_DURATION_MS }}
+	>
 		{#if showTextarea}
 			<textarea
 				class="w-full rounded-lg border border-surface-300-700 bg-surface-50-950 p-2 text-sm text-surface-900-100 placeholder:text-surface-400-500 focus:outline-none focus:ring-1 focus:ring-primary-500 resize-none"

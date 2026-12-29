@@ -194,6 +194,7 @@
 	let showOriginalScene = $state(false);
 	let isApplyingRelive = $state(false);
 	let confirmingDiscardPaused = $state(false);
+	let wasReliveActive = false;
 	let reliveTextarea = $state<HTMLTextAreaElement | null>(null);
 	let selectionMenu = $state<{
 		x: number;
@@ -486,6 +487,18 @@
 			mobileNav.inputSheetOpen = false;
 			mobileNav.activeTab = 'chat';
 		}
+	});
+
+	$effect(() => {
+		const reliveActive = getIsReliveActive();
+		const enteredRelive = !wasReliveActive && reliveActive;
+		wasReliveActive = reliveActive;
+		if (!enteredRelive) return;
+		untrack(() => {
+			if (!mobileFeatures.isPhone && getSettings().rightPanelCollapsed) {
+				void updateSettings({ rightPanelCollapsed: false });
+			}
+		});
 	});
 
 	$effect(() => {
