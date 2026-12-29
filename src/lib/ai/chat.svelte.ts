@@ -15,12 +15,11 @@ import {
 import {
 	backfillImportantPhrases,
 	loadActLineMessagesFromDB,
-	parseMetadata,
 	removeMessagesById,
 	removeMessagesFromIndex,
 	updatePersistentMessageMetadata,
 } from './chat/persistence';
-import { parseImportantPhrases, updateMessageFields } from '#lib/db/messages.ts';
+import { updateMessageFields } from '#lib/db/messages.ts';
 import type { ActPhase, GameDataFields, NarrativeVariables, PhaseName } from './narrative-types';
 import { emptyVariables } from './narrative-types';
 import type { UIMessage } from './chat/types';
@@ -494,19 +493,9 @@ export async function applyReliveToLatestScene(
 		}
 	}
 
-	const currentMessages: UIMessage[] = eligibility.messages.map((message) => ({
-		id: message.id,
-		sequence: message.sequence,
-		role: message.role,
-		content: message.content,
-		reasoning: message.reasoning,
-		metadata: parseMetadata(message.metadata),
-		sceneNumber: message.sceneNumber ?? 0,
-		variables: message.variables,
-		actSummary: message.actSummary,
-		scenePlot: message.scenePlot,
-		importantPhrases: parseImportantPhrases(message.importantPhrases),
-	}));
+	await runManager.validateCanStartMainRun(actLineId);
+
+	const currentMessages = await loadActLineMessagesFromDB(actLineId);
 	const targetMessageIdx = eligibility.targetIndex;
 
 	// Scene 1 (opening narration): remove the assistant message and regenerate as initial narration.

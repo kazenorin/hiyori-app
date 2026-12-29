@@ -252,7 +252,7 @@ export interface InterruptedRunInfo {
  */
 export function resumedSessionMessage(record: PipelineRunRecord, sequence?: number): UIMessage {
 	const state = record.state;
-	const reviewerEnabled = isReviewerEnabled();
+	const reviewerEnabled = isReviewerEnabled() && !record.inputSnapshot.reliveReconciliation;
 	const phases: UIScenePhase[] = [];
 	if (state.writerOutput !== undefined && reviewerEnabled) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
 	if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
@@ -445,6 +445,17 @@ function requireMainConfig(): ProviderConfig {
 	if (!config) throw new Error('Please configure your AI API provider in Settings.');
 	if (!config.model) throw new Error('Please configure a model name in Settings.');
 	return config;
+}
+
+/** Fail-fast checks that `startMainRun` performs before any state or database mutation. */
+export async function validateCanStartMainRun(actLineId: string): Promise<void> {
+	requireMainConfig();
+	if (sessions.has(actLineId)) throw new Error('A scene is already generating for this act line.');
+	await dbActLines.getStoryForActLine(actLineId);
+	const actLine = await dbActLines.getActLine(actLineId);
+	if (!actLine) throw new Error('Selected act line no longer exists');
+	const existingRow = await dbPipelineRuns.getPipelineRunForActLine(actLineId);
+	if (existingRow) throw new Error('An unfinished scene exists for this act line. Continue or discard it first.');
 }
 
 function newAssistantMessage(id: string, sceneNumber: number, sequence: number): UIMessage {

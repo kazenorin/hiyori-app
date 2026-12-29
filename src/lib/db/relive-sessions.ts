@@ -55,6 +55,25 @@ interface ReliveSessionRow {
 	updated_at: number;
 }
 
+export type ReliveSessionDeletedTarget = { type: 'actLine'; id: string } | { type: 'act'; id: string } | { type: 'story'; id: string };
+
+type ReliveSessionDeletedListener = (target: ReliveSessionDeletedTarget) => void;
+
+const deletedListeners = new Set<ReliveSessionDeletedListener>();
+
+export function onReliveSessionDeleted(listener: ReliveSessionDeletedListener): () => void {
+	deletedListeners.add(listener);
+	return () => {
+		deletedListeners.delete(listener);
+	};
+}
+
+function notifyReliveSessionDeleted(target: ReliveSessionDeletedTarget): void {
+	for (const listener of deletedListeners) {
+		listener(target);
+	}
+}
+
 const SELECT_COLUMNS =
 	'act_line_id, story_id, target_message_id, quoted_excerpt, original_scene_json, status, model_messages_json, turns_json, compiled_output_json, created_at, updated_at';
 
@@ -154,16 +173,19 @@ export async function deleteReliveSessionForActLine(actLineId: string): Promise<
 	const db = getDatabase();
 	await db.execute('DELETE FROM relive_sessions WHERE act_line_id = $1', [actLineId]);
 	await db.flush();
+	notifyReliveSessionDeleted({ type: 'actLine', id: actLineId });
 }
 
 export async function deleteReliveSessionsForAct(actId: string): Promise<void> {
 	const db = getDatabase();
 	await db.execute('DELETE FROM relive_sessions WHERE act_line_id IN (SELECT id FROM act_line_meta WHERE act_id = $1)', [actId]);
 	await db.flush();
+	notifyReliveSessionDeleted({ type: 'act', id: actId });
 }
 
 export async function deleteReliveSessionsForStory(storyId: string): Promise<void> {
 	const db = getDatabase();
 	await db.execute('DELETE FROM relive_sessions WHERE story_id = $1', [storyId]);
 	await db.flush();
+	notifyReliveSessionDeleted({ type: 'story', id: storyId });
 }

@@ -18,6 +18,7 @@ import { log } from '#lib/logging/logger.ts';
 import { applyReliveToLatestScene } from '#lib/ai/chat.svelte.ts';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
 import type { ReliveReconciliationPayload } from '#lib/ai/pipeline/types.ts';
+import { t } from '#lib/i18n/index.ts';
 import { isAbortLikeError } from '#lib/utils/async.ts';
 import { getUserFacingErrorMessage } from '#lib/utils/error-handling.ts';
 import { buildReliveInitialMessages } from './relive-context.ts';
@@ -49,6 +50,7 @@ let error = $state<string | null>(null);
 let compiledOutput = $state<ReliveCompiledOutput | null>(null);
 let inputDraft = $state('');
 let pausedSession = $state<ReliveSessionRecord | null>(null);
+let pausedSessionActId: string | null = null;
 
 let modelMessages: ModelMessage[] = [];
 let modelMessageCountBeforeCompile: number | null = null;
@@ -110,6 +112,11 @@ export function setReliveInputDraft(value: string): void {
 }
 export function getPausedReliveSession(): ReliveSessionRecord | null {
 	return pausedSession;
+}
+
+export function getCanSubmitReliveResponse(): boolean {
+	const lastTurn = turns[turns.length - 1];
+	return status === 'active' && !isStreaming && lastTurn?.role === 'narrator' && Boolean(lastTurn?.toolCallId);
 }
 
 export function getReliveCurrentChoices(): string[] {
@@ -183,6 +190,11 @@ function abortLiveStream(): void {
 	streamingReasoning = '';
 }
 
+function clearPausedSession(): void {
+	pausedSession = null;
+	pausedSessionActId = null;
+}
+
 function resetActiveSessionState(): void {
 	pausedSessionSyncId += 1;
 	sessionGeneration += 1;
@@ -210,6 +222,29 @@ function resetActiveSessionState(): void {
 	storyName = null;
 }
 
+export function clearReliveStateForDeletedTarget(target: { type: 'story' | 'act' | 'actLine'; id: string }): void {
+	const matchesPaused =
+		pausedSession !== null &&
+		((target.type === 'actLine' && pausedSession.actLineId === target.id) ||
+			(target.type === 'story' && pausedSession.storyId === target.id) ||
+			(target.type === 'act' && pausedSessionActId === target.id));
+	if (matchesPaused) clearPausedSession();
+	if (!isActive) return;
+	const matchesActive =
+		(target.type === 'story' && storyId === target.id) ||
+		(target.type === 'act' && currentActId === target.id) ||
+		(target.type === 'actLine' && actLineId === target.id);
+	if (matchesActive) resetActiveSessionState();
+}
+
+dbReliveSessions.onReliveSessionDeleted((target) => {
+	if (target.type === 'actLine') {
+		if (pausedSession?.actLineId === target.id) clearPausedSession();
+		return;
+	}
+	clearReliveStateForDeletedTarget(target);
+});
+
 function getSystemMessage(): ModelMessage | null {
 	const first = modelMessages[0];
 	return first && first.role === 'system' ? first : null;
@@ -226,11 +261,28 @@ function getConversationMessages(): ModelMessage[] {
 }
 
 function appendMissingToolResults(messages: ModelMessage[], output: string): ModelMessage[] {
-	const last = messages[messages.length - 1];
-	if (!last || last.role !== 'assistant' || typeof last.content === 'string' || !Array.isArray(last.content)) return messages;
-	const content = last.content as unknown as Array<Record<string, unknown>>;
+	let assistantIdx = messages.length - 1;
+	while (assistantIdx >= 0 && messages[assistantIdx].role === 'tool') assistantIdx--;
+	if (assistantIdx < 0) return messages;
+	const assistant = messages[assistantIdx];
+	if (assistant.role !== 'assistant' || typeof assistant.content === 'string' || !Array.isArray(assistant.content)) return messages;
+
+	const answeredCallIds: string[] = [];
+	for (let i = assistantIdx + 1; i < messages.length; i++) {
+		const message = messages[i];
+		if (message.role !== 'tool' || typeof message.content === 'string' || !Array.isArray(message.content)) continue;
+		for (const part of message.content as unknown as Array<Record<string, unknown>>) {
+			if (part?.type === 'tool-result' && typeof part.toolCallId === 'string') answeredCallIds.push(part.toolCallId);
+		}
+	}
+
+	const content = assistant.content as unknown as Array<Record<string, unknown>>;
 	const toolCalls = content.filter(
-		(part) => part?.type === 'tool-call' && typeof part.toolCallId === 'string' && typeof part.toolName === 'string'
+		(part) =>
+			part?.type === 'tool-call' &&
+			typeof part.toolCallId === 'string' &&
+			typeof part.toolName === 'string' &&
+			!answeredCallIds.includes(part.toolCallId)
 	);
 	if (toolCalls.length === 0) return messages;
 	return [...messages, ...toolCalls.map((call) => createToolResultMessage(call.toolCallId as string, call.toolName as string, output))];
@@ -277,7 +329,29 @@ function resolveCompileBoundary(): number {
 		const hasActiveToolCall = content.some(
 			(part) => part?.type === 'tool-call' && (part.toolName === 'present_turn' || part.toolName === 'finish_relive')
 		);
-		if (hasActiveToolCall) return i + 1;
+		if (!hasActiveToolCall) continue;
+		const nonTerminatingCallIds: string[] = [];
+		for (const part of content) {
+			if (
+				part?.type === 'tool-call' &&
+				typeof part.toolCallId === 'string' &&
+				part.toolName !== 'present_turn' &&
+				part.toolName !== 'finish_relive'
+			) {
+				nonTerminatingCallIds.push(part.toolCallId);
+			}
+		}
+		let boundary = i + 1;
+		while (boundary < modelMessages.length) {
+			const next = modelMessages[boundary];
+			if (next.role !== 'tool' || typeof next.content === 'string' || !Array.isArray(next.content)) break;
+			const matchesNonTerminatingCall = (next.content as unknown as Array<Record<string, unknown>>).some(
+				(part) => part?.type === 'tool-result' && typeof part.toolCallId === 'string' && nonTerminatingCallIds.includes(part.toolCallId)
+			);
+			if (!matchesNonTerminatingCall) break;
+			boundary++;
+		}
+		return boundary;
 	}
 	return modelMessages.length;
 }
@@ -402,10 +476,8 @@ async function runCompileFlow(early: boolean): Promise<void> {
 		if (generation !== sessionGeneration || controller.signal.aborted) return;
 
 		const systemMessage = getSystemMessage();
-		let compileMessages = appendMissingToolResults(
-			getConversationMessages(),
-			early ? 'The player chose to finish the relive session early.' : 'The relive session has reached its ending.'
-		);
+		const compileToolResult = early ? ls('relive.compile.toolResults.finishEarly') : ls('relive.compile.toolResults.afterEnding');
+		let compileMessages = appendMissingToolResults(getConversationMessages(), compileToolResult);
 		const instruction = await buildCompileInstruction(early);
 		if (generation !== sessionGeneration || controller.signal.aborted) return;
 		compileMessages = [...compileMessages, { role: 'user', content: instruction }];
@@ -461,16 +533,19 @@ async function runCompileFlow(early: boolean): Promise<void> {
 export async function syncPausedReliveSession(actLineIdValue: string | null): Promise<void> {
 	const requestId = ++pausedSessionSyncId;
 	if (!actLineIdValue) {
-		pausedSession = null;
+		clearPausedSession();
 		return;
 	}
 	const session = await dbReliveSessions.getReliveSessionForActLine(actLineIdValue);
 	if (requestId !== pausedSessionSyncId) return;
 	if (!session) {
-		pausedSession = null;
+		clearPausedSession();
 		return;
 	}
-	const eligible = await getIsActLineEligibleForRelive(actLineIdValue, session.targetMessageId);
+	const [eligible, actLineMeta] = await Promise.all([
+		getIsActLineEligibleForRelive(actLineIdValue, session.targetMessageId),
+		dbActLines.getActLine(actLineIdValue).catch(() => null),
+	]);
 	if (requestId !== pausedSessionSyncId) return;
 	if (!eligible) {
 		try {
@@ -479,10 +554,11 @@ export async function syncPausedReliveSession(actLineIdValue: string | null): Pr
 			await log.error('relive', 'Failed to delete stale relive session', err);
 		}
 		if (requestId !== pausedSessionSyncId) return;
-		pausedSession = null;
+		clearPausedSession();
 		return;
 	}
 	pausedSession = session;
+	pausedSessionActId = actLineMeta?.actId ?? null;
 }
 
 export async function startReliveSession(params: StartReliveSessionParams): Promise<void> {
@@ -497,7 +573,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 	originalScene = {
 		sceneTitle: params.message.variables?.sceneTitle ?? '',
 		background: params.message.variables?.background ?? '',
-		narrativeBody: params.message.variables?.narrativeBody ?? '',
+		narrativeBody: params.message.variables?.narrativeBody?.trim() || params.message.content,
 		cg: params.message.variables?.cg ?? '',
 	};
 	quotedExcerpt = params.quotedExcerpt ?? null;
@@ -509,7 +585,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 	isStreaming = false;
 	streamingText = '';
 	streamingReasoning = '';
-	pausedSession = null;
+	clearPausedSession();
 	modelMessages = [];
 	modelMessageCountBeforeCompile = null;
 	lastCompileEarly = false;
@@ -603,7 +679,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 export async function resumeReliveSession(actLineIdValue: string): Promise<boolean> {
 	const record = await dbReliveSessions.getReliveSessionForActLine(actLineIdValue);
 	if (!record) {
-		if (pausedSession?.actLineId === actLineIdValue) pausedSession = null;
+		if (pausedSession?.actLineId === actLineIdValue) clearPausedSession();
 		return false;
 	}
 	const eligible = await getIsActLineEligibleForRelive(actLineIdValue, record.targetMessageId);
@@ -613,7 +689,16 @@ export async function resumeReliveSession(actLineIdValue: string): Promise<boole
 		} catch (err) {
 			await log.error('relive', 'Failed to delete stale relive session on resume', err);
 		}
-		if (pausedSession?.actLineId === actLineIdValue) pausedSession = null;
+		if (pausedSession?.actLineId === actLineIdValue) clearPausedSession();
+		return false;
+	}
+	if (record.modelMessages.length === 0) {
+		try {
+			await dbReliveSessions.deleteReliveSessionForActLine(actLineIdValue);
+		} catch (err) {
+			await log.error('relive', 'Failed to delete corrupted relive session on resume', err);
+		}
+		if (pausedSession?.actLineId === actLineIdValue) clearPausedSession();
 		return false;
 	}
 
@@ -632,13 +717,13 @@ export async function resumeReliveSession(actLineIdValue: string): Promise<boole
 	compiledOutput = record.compiledOutput ? clonePlain(record.compiledOutput) : null;
 	modelMessages = clonePlain(record.modelMessages) as ModelMessage[];
 	modelMessageCountBeforeCompile = null;
-	lastCompileEarly = false;
+	lastCompileEarly = !turns.some((turn) => turn.role === 'narrator' && Boolean(turn.endingOutcome));
 	error = null;
 	inputDraft = '';
 	isStreaming = false;
 	streamingText = '';
 	streamingReasoning = '';
-	pausedSession = null;
+	clearPausedSession();
 	createdAt = record.createdAt;
 	updatedAt = record.updatedAt;
 	currentActId = '';
@@ -666,7 +751,7 @@ export async function resumeReliveSession(actLineIdValue: string): Promise<boole
 
 	if (status === 'compiling') {
 		if (hasEnded) {
-			await requestCompileRelive(false);
+			await requestCompileRelive(lastCompileEarly);
 			return true;
 		}
 		status = 'active';
@@ -696,12 +781,13 @@ export function leaveReliveMode(): void {
 	if (leftActLineId) {
 		if (canBuildSessionRecord()) {
 			pausedSession = buildSessionRecord();
+			pausedSessionActId = currentActId || null;
 		}
 		void syncPausedReliveSession(leftActLineId).catch(async (err) => {
 			await log.error('relive', 'Failed to refresh paused relive session after leaving relive mode', err);
 		});
 	} else {
-		pausedSession = null;
+		clearPausedSession();
 	}
 }
 
@@ -724,15 +810,9 @@ export async function submitReliveResponse(text: string): Promise<void> {
 	const trimmed = text.trim();
 	if (!trimmed || isStreaming || status !== 'active') return;
 
-	let latestNarrator: ReliveTurn | undefined;
-	for (let i = turns.length - 1; i >= 0; i--) {
-		if (turns[i].role === 'narrator') {
-			latestNarrator = turns[i];
-			break;
-		}
-	}
-	const toolCallId = latestNarrator?.toolCallId;
-	if (!toolCallId) return;
+	const lastTurn = turns[turns.length - 1];
+	if (!lastTurn || lastTurn.role !== 'narrator' || !lastTurn.toolCallId) return;
+	const toolCallId = lastTurn.toolCallId;
 
 	const modelMessageCountBeforeTurn = modelMessages.length;
 	const playerTurn: ReliveTurn = {
@@ -808,7 +888,7 @@ export async function requestCompileRelive(early = false): Promise<void> {
 export async function regenerateCompilation(): Promise<void> {
 	if (isStreaming) return;
 	if (!isActive || !actLineId || !storyId) return;
-	const early = lastCompileEarly;
+	const early = !turns.some((turn) => turn.role === 'narrator' && Boolean(turn.endingOutcome));
 	const boundary = resolveCompileBoundary();
 	modelMessages = modelMessages.slice(0, Math.max(0, boundary));
 	compiledOutput = null;
@@ -833,7 +913,7 @@ export async function returnFromPreviewToRelive(): Promise<void> {
 
 export async function confirmApplyRelive(): Promise<void> {
 	if (!compiledOutput || !originalScene || !actLineId || !targetMessageId) {
-		error = 'Cannot apply relive session: compiled scene is unavailable.';
+		error = t('chat.relive.error.generic');
 		return;
 	}
 	const applyingActLineId = actLineId;
@@ -857,7 +937,7 @@ export async function confirmApplyRelive(): Promise<void> {
 	} catch (err) {
 		await log.error('relive', 'Failed to delete relive session after apply', err);
 	}
-	pausedSession = null;
+	clearPausedSession();
 	resetActiveSessionState();
 }
 
@@ -868,7 +948,7 @@ export async function discardReliveSession(actLineIdValue?: string): Promise<voi
 	if (discardingActive) {
 		resetActiveSessionState();
 	} else if (pausedSession && (actLineIdValue === undefined || pausedSession.actLineId === actLineIdValue)) {
-		pausedSession = null;
+		clearPausedSession();
 	}
 	if (targetLineId) {
 		try {
@@ -877,5 +957,5 @@ export async function discardReliveSession(actLineIdValue?: string): Promise<voi
 			await log.error('relive', 'Failed to discard relive session', err);
 		}
 	}
-	pausedSession = null;
+	clearPausedSession();
 }

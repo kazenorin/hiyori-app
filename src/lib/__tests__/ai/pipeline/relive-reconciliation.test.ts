@@ -375,8 +375,42 @@ describe('relive reconciliation — Writer phase', () => {
 		const expected = lockedVariables();
 		expect(result.writerVariables).toEqual(expected);
 		expect(result.writerOutput).toBe(variablesToMarkdown(expected));
+		expect(result.editorVariables).toEqual(expected);
+		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
 		expect(result.phaseEventTransitions).toEqual([TRANSITION]);
 		expect(result.advancedToPhase).toBe('climax');
+	});
+
+	it('normalizes blank optional reconciliation fields to null so locked markdown omits blank headers', async () => {
+		const ctx = makeCtx({
+			reliveReconciliation: {
+				sceneTitle: '   ',
+				background: '',
+				narrativeBody: APPROVED.narrativeBody,
+				cg: ' \n ',
+			},
+		});
+		const { trackPhase } = makeTrackPhase();
+		mockStreamingPhase(() => null);
+
+		const result = await runWriterPhase(ctx, {}, trackPhase);
+
+		const expected = {
+			sceneTitle: null,
+			background: null,
+			narrativeBody: APPROVED.narrativeBody,
+			turnOfEvents: null,
+			cg: null,
+			gameData: null,
+		};
+		expect(result.writerVariables).toEqual(expected);
+		expect(result.editorVariables).toEqual(expected);
+		expect(result.writerOutput).toBe(variablesToMarkdown(expected));
+		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
+		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+		expect(streamCall).toBeDefined();
+		expect(streamCall![1].variables).toEqual(expected);
+		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
 	});
 
 	it('locks all approved scene fields when Writer only emits tool calls and empty text', async () => {

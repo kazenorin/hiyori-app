@@ -1106,6 +1106,9 @@ relive:
         The relive session has reached its ending. Compile the full relived scene into a single cohesive
         `narrativeBody` and update the single-line `cg` description, preserving any pre-passage text
         verbatim, then call `submit_compiled_scene`.
+    toolResults:
+      finishEarly: 'The player chose to finish the relive session early.'
+      afterEnding: 'The relive session has reached its ending.'
   recovery:
     activeMissingTool: >-
       Your previous response did not include a valid terminating tool call. Every active relive turn

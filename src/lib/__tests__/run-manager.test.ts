@@ -289,6 +289,51 @@ describe('resumedSessionMessage', () => {
 		expect(message.phases).toEqual([]);
 		expect(message.variables).toBeUndefined();
 	});
+
+	it('treats reconciliation runs as reviewer-disabled when reviving cached output even if the reviewer is enabled', () => {
+		settingsMock.reviewerEnabled = true;
+		const record = makeRecord({
+			writerOutput: 'locked prose',
+			writerVariables: vars({ sceneTitle: 'The Door', narrativeBody: 'Locked body.' }),
+			editorOutput: 'locked prose',
+			editorVariables: vars({ sceneTitle: 'The Door', narrativeBody: 'Locked body.' }),
+			editorReasoning: 'kept reasoning',
+		});
+		record.inputSnapshot.reliveReconciliation = {
+			sceneTitle: 'The Door',
+			background: '',
+			narrativeBody: 'Locked body.',
+			cg: '',
+		};
+
+		const message = resumedSessionMessage(record);
+
+		expect(message.content).toBe('locked prose');
+		expect(message.reasoning).toBe('kept reasoning');
+		expect(message.phases?.map((phase) => phase.phaseName)).toEqual(['EDITOR']);
+		expect(message.variables?.sceneTitle).toBe('The Door');
+		expect(message.variables?.narrativeBody).toBe('Locked body.');
+	});
+
+	it('falls back to the cached writer output for reconciliation runs when editor output is absent', () => {
+		settingsMock.reviewerEnabled = true;
+		const record = makeRecord({
+			writerOutput: 'locked writer prose',
+			writerVariables: vars({ sceneTitle: 'The Door', narrativeBody: 'Locked body.' }),
+		});
+		record.inputSnapshot.reliveReconciliation = {
+			sceneTitle: 'The Door',
+			background: '',
+			narrativeBody: 'Locked body.',
+			cg: '',
+		};
+
+		const message = resumedSessionMessage(record);
+
+		expect(message.content).toBe('locked writer prose');
+		expect(message.phases).toEqual([]);
+		expect(message.variables?.narrativeBody).toBe('Locked body.');
+	});
 });
 
 describe('cached-session scenePlot preservation and sequence', () => {
@@ -980,6 +1025,45 @@ describe('run-manager relive reconciliation input', () => {
 		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go' }));
 
 		expect(dbReliveSessions.deleteReliveSessionForActLine).not.toHaveBeenCalled();
+	});
+
+	it('resumes an interrupted reconciliation run as reviewer-disabled with locked output as the body', async () => {
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: '',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: '',
+		};
+		const locked = vars({ sceneTitle: 'The Brass Key', narrativeBody: reliveReconciliation.narrativeBody, cg: null });
+		const record = makeRecord(
+			{
+				writerOutput: 'locked prose',
+				writerVariables: locked,
+				editorOutput: 'locked prose',
+				editorVariables: locked,
+			},
+			2,
+			[phaseEntry('WRITER')]
+		);
+		record.inputSnapshot.reliveReconciliation = reliveReconciliation;
+		vi.mocked(dbPipelineRuns.getPipelineRunForActLine).mockResolvedValueOnce(record).mockResolvedValueOnce(record);
+		vi.mocked(dbActLines.getMessageSequence).mockResolvedValueOnce(4);
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => ({
+			state: { ...input.initialState, editorOutput: 'locked prose' },
+			phases: [],
+		}));
+		let resumedMessage: UIMessage | null = null;
+
+		await runAndSettle(async () => {
+			resumedMessage = await resumeInterruptedRun('line-1');
+		});
+
+		const resumed = resumedMessage as UIMessage | null;
+		expect(resumed).not.toBeNull();
+		expect(resumed!.content).toBe('locked prose');
+		expect(resumed!.phases?.map((phase) => phase.phaseName)).toEqual(['EDITOR']);
+		expect(resumed!.variables?.sceneTitle).toBe('The Brass Key');
+		expect(resumed!.variables?.narrativeBody).toBe(reliveReconciliation.narrativeBody);
 	});
 });
 

@@ -739,6 +739,95 @@ describe('relive store — session lifecycle', () => {
 		expect(persisted!.status).toBe('preview');
 		expect(persisted!.compiledOutput).toEqual({ narrativeBody: 'Compiled after resume.', cg: 'cg-resumed' });
 	});
+
+	it('does not allow submitting or reporting can-submit when the last turn is a player turn or an ending turn', async () => {
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'error', error: new Error('provider down') },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		expect(store.getCanSubmitReliveResponse()).toBe(true);
+
+		await store.submitReliveResponse('A');
+		expect(store.getReliveTurns().at(-1)?.role).toBe('player');
+		expect(store.getCanSubmitReliveResponse()).toBe(false);
+		await store.submitReliveResponse('B');
+		expect(store.getReliveTurns()).toHaveLength(2);
+		expect(store.getReliveTurns().at(-1)?.text).toBe('A');
+		expect(hoisted.runReliveTurn).toHaveBeenCalledTimes(2);
+
+		const endingTurn: ReliveTurn = {
+			id: 'n-ending',
+			role: 'narrator',
+			text: 'The end.',
+			endingOutcome: 'original_ending',
+			modelMessageCountBeforeTurn: 2,
+		};
+		await dbReliveSessions.upsertReliveSession(
+			makeStoredSession({
+				status: 'active',
+				turns: [endingTurn],
+				modelMessages: [
+					{ role: 'system', content: 'SYSTEM PROMPT' },
+					{ role: 'user', content: 'CONTEXT' },
+					{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'call-finish', toolName: 'finish_relive', input: {} }] },
+				],
+			})
+		);
+		await store.resumeReliveSession(LINE);
+		expect(store.getReliveStatus()).toBe('active');
+		expect(store.getCanSubmitReliveResponse()).toBe(false);
+		await store.submitReliveResponse('C');
+		expect(store.getReliveTurns()).toHaveLength(1);
+		expect(hoisted.runReliveTurn).toHaveBeenCalledTimes(2);
+	});
+
+	it('discards a corrupted persisted session with empty modelMessages instead of running a turn', async () => {
+		await dbReliveSessions.upsertReliveSession(makeStoredSession({ modelMessages: [] }));
+
+		const resumed = await store.resumeReliveSession(LINE);
+
+		expect(resumed).toBe(false);
+		expect(store.getIsReliveActive()).toBe(false);
+		expect(await dbReliveSessions.getReliveSessionForActLine(LINE)).toBeNull();
+		expect(hoisted.runReliveTurn).not.toHaveBeenCalled();
+	});
+
+	it('uses trimmed narrativeBody from variables or falls back to message content for the original scene', async () => {
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+		const message = {
+			...targetMessage(),
+			content: 'Raw fallback scene text.',
+			variables: { ...SCENE_VARS, narrativeBody: '   ' },
+		};
+
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message });
+
+		expect(store.getReliveOriginalScene()?.narrativeBody).toBe('Raw fallback scene text.');
+	});
+
+	it('clears the paused session immediately when its row is deleted from anywhere', async () => {
+		await dbReliveSessions.upsertReliveSession(makeStoredSession());
+		await store.syncPausedReliveSession(LINE);
+		expect(store.getPausedReliveSession()).not.toBeNull();
+
+		await dbReliveSessions.deleteReliveSessionForActLine(LINE);
+		expect(store.getPausedReliveSession()).toBeNull();
+
+		await dbReliveSessions.upsertReliveSession(makeStoredSession());
+		await store.syncPausedReliveSession(LINE);
+		expect(store.getPausedReliveSession()).not.toBeNull();
+
+		await dbReliveSessions.deleteReliveSessionsForAct(ACT_ID);
+		expect(store.getPausedReliveSession()).toBeNull();
+
+		await dbReliveSessions.upsertReliveSession(makeStoredSession());
+		await store.syncPausedReliveSession(LINE);
+		expect(store.getPausedReliveSession()).not.toBeNull();
+
+		await dbReliveSessions.deleteReliveSessionsForStory(STORY_ID);
+		expect(store.getPausedReliveSession()).toBeNull();
+	});
 });
 
 describe('relive store — finish, compilation, and apply', () => {
@@ -895,5 +984,242 @@ describe('relive store — finish, compilation, and apply', () => {
 		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
 		expect(persisted).not.toBeNull();
 		expect(persisted!.status).toBe('preview');
+	});
+
+	it('appends synthetic results only for unanswered terminating calls alongside parallel read-only tool results', async () => {
+		const input = { narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] };
+		const parallelAssistant = {
+			role: 'assistant',
+			content: [
+				{ type: 'tool-call', toolCallId: 'read-1', toolName: 'read-scene', input: { sceneNumber: 1 } },
+				{ type: 'tool-call', toolCallId: 'call-p1', toolName: 'present_turn', input },
+			],
+		};
+		const readResult = {
+			role: 'tool',
+			content: [{ type: 'tool-result', toolCallId: 'read-1', toolName: 'read-scene', output: { type: 'text', value: 'Scene text' } }],
+		};
+		hoisted.runReliveTurn.mockImplementationOnce(async (options: { messages: ModelMessage[] }) => ({
+			toolCallId: 'call-p1',
+			toolName: 'present_turn',
+			input,
+			modelMessages: [...options.messages, parallelAssistant, readResult],
+			metadata: METADATA,
+		}));
+		queueCompiles([{ narrativeBody: 'Compiled.', cg: 'cg-compiled' }]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+
+		await store.requestCompileRelive(true);
+
+		expect(store.getReliveStatus()).toBe('preview');
+		const compileMessages = (hoisted.runReliveCompile.mock.calls[0]![0] as { messages: ModelMessage[] }).messages;
+		const toolResultsFor = (toolCallId: string) =>
+			compileMessages.flatMap((message) =>
+				message.role === 'tool' && Array.isArray(message.content)
+					? (message.content as unknown as Array<Record<string, unknown>>).filter(
+							(part) => part?.type === 'tool-result' && part.toolCallId === toolCallId
+						)
+					: []
+			);
+		expect(toolResultsFor('read-1')).toHaveLength(1);
+		expect(toolResultsFor('call-p1')).toHaveLength(1);
+		expect(toolResultsFor('call-p1')[0]).toMatchObject({
+			toolCallId: 'call-p1',
+			toolName: 'present_turn',
+			output: { type: 'text', value: ls('relive.compile.toolResults.finishEarly') },
+		});
+		expect(compileMessages.at(-1)).toEqual({
+			role: 'user',
+			content: expect.stringContaining(ls('relive.compile.instructions.finishEarly')),
+		});
+	});
+
+	it('cold-restart preview keeps parallel read-only tool results and excludes synthetic compile artifacts on return', async () => {
+		const input = { narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] };
+		const parallelAssistant = {
+			role: 'assistant',
+			content: [
+				{ type: 'tool-call', toolCallId: 'read-1', toolName: 'read-scene', input: { sceneNumber: 1 } },
+				{ type: 'tool-call', toolCallId: 'call-p1', toolName: 'present_turn', input },
+			],
+		};
+		const readResult = {
+			role: 'tool',
+			content: [{ type: 'tool-result', toolCallId: 'read-1', toolName: 'read-scene', output: { type: 'text', value: 'Scene text' } }],
+		};
+		const syntheticP1 = {
+			role: 'tool',
+			content: [
+				{
+					type: 'tool-result',
+					toolCallId: 'call-p1',
+					toolName: 'present_turn',
+					output: { type: 'text', value: 'relive.compile.toolResults.finishEarly' },
+				},
+			],
+		};
+		await dbReliveSessions.upsertReliveSession(
+			makeStoredSession({
+				status: 'preview',
+				turns: [narratorTurn('n1', 'Opening.', ['A', 'B', 'C', 'D'], 'call-p1', 2)],
+				compiledOutput: { narrativeBody: 'Compiled.', cg: 'cg-compiled' },
+				modelMessages: [
+					{ role: 'system', content: 'SYSTEM PROMPT' },
+					{ role: 'user', content: 'CONTEXT' },
+					parallelAssistant,
+					readResult,
+					syntheticP1,
+					{ role: 'user', content: 'COMPILE INSTRUCTION' },
+					{
+						role: 'assistant',
+						content: [{ type: 'tool-call', toolCallId: 'compile-1', toolName: 'submit_compiled_scene', input: {} }],
+					},
+				],
+			})
+		);
+
+		expect(await store.resumeReliveSession(LINE)).toBe(true);
+		expect(store.getReliveStatus()).toBe('preview');
+
+		await store.returnFromPreviewToRelive();
+
+		expect(store.getReliveStatus()).toBe('active');
+		expect(store.getCanSubmitReliveResponse()).toBe(true);
+		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.modelMessages).toHaveLength(4);
+		expect(persisted!.modelMessages[3]).toEqual(readResult);
+		expect(
+			(persisted!.modelMessages as ModelMessage[]).some((message) => message.role === 'user' && message.content === 'COMPILE INSTRUCTION')
+		).toBe(false);
+
+		queueTurns([{ kind: 'present', toolCallId: 'call-p2', narrativeSegment: 'Next.', choices: ['E', 'F', 'G', 'H'] }]);
+		await store.submitReliveResponse('A');
+		const nextCall = hoisted.runReliveTurn.mock.calls[0]![0] as { messages: ModelMessage[] };
+		expect(nextCall.messages).toHaveLength(4);
+		expect(nextCall.messages[3]).toEqual({
+			role: 'tool',
+			content: [{ type: 'tool-result', toolCallId: 'call-p1', toolName: 'present_turn', output: { type: 'text', value: 'A' } }],
+		});
+	});
+
+	it('regenerates compilation from cold-restart preview without duplicating parallel read-only results', async () => {
+		const input = { narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] };
+		const parallelAssistant = {
+			role: 'assistant',
+			content: [
+				{ type: 'tool-call', toolCallId: 'read-1', toolName: 'read-scene', input: { sceneNumber: 1 } },
+				{ type: 'tool-call', toolCallId: 'call-p1', toolName: 'present_turn', input },
+			],
+		};
+		const readResult = {
+			role: 'tool',
+			content: [{ type: 'tool-result', toolCallId: 'read-1', toolName: 'read-scene', output: { type: 'text', value: 'Scene text' } }],
+		};
+		const syntheticP1 = {
+			role: 'tool',
+			content: [
+				{
+					type: 'tool-result',
+					toolCallId: 'call-p1',
+					toolName: 'present_turn',
+					output: { type: 'text', value: 'relive.compile.toolResults.finishEarly' },
+				},
+			],
+		};
+		await dbReliveSessions.upsertReliveSession(
+			makeStoredSession({
+				status: 'preview',
+				turns: [narratorTurn('n1', 'Opening.', ['A', 'B', 'C', 'D'], 'call-p1', 2)],
+				compiledOutput: { narrativeBody: 'Compiled.', cg: 'cg-compiled' },
+				modelMessages: [
+					{ role: 'system', content: 'SYSTEM PROMPT' },
+					{ role: 'user', content: 'CONTEXT' },
+					parallelAssistant,
+					readResult,
+					syntheticP1,
+					{ role: 'user', content: 'COMPILE INSTRUCTION' },
+					{
+						role: 'assistant',
+						content: [{ type: 'tool-call', toolCallId: 'compile-1', toolName: 'submit_compiled_scene', input: {} }],
+					},
+				],
+			})
+		);
+		queueCompiles([{ narrativeBody: 'Second compile.', cg: 'cg-second' }]);
+
+		expect(await store.resumeReliveSession(LINE)).toBe(true);
+		await store.regenerateCompilation();
+
+		expect(store.getReliveStatus()).toBe('preview');
+		expect(store.getReliveCompiledOutput()).toEqual({ narrativeBody: 'Second compile.', cg: 'cg-second' });
+		const compileMessages = (hoisted.runReliveCompile.mock.calls[0]![0] as { messages: ModelMessage[] }).messages;
+		const toolResultsFor = (toolCallId: string) =>
+			compileMessages.flatMap((message) =>
+				message.role === 'tool' && Array.isArray(message.content)
+					? (message.content as unknown as Array<Record<string, unknown>>).filter(
+							(part) => part?.type === 'tool-result' && part.toolCallId === toolCallId
+						)
+					: []
+			);
+		expect(toolResultsFor('read-1')).toHaveLength(1);
+		expect(toolResultsFor('call-p1')).toHaveLength(1);
+		expect(toolResultsFor('call-p1')[0]).toMatchObject({
+			output: { type: 'text', value: ls('relive.compile.toolResults.finishEarly') },
+		});
+		expect(compileMessages.at(-1)).toEqual({
+			role: 'user',
+			content: expect.stringContaining(ls('relive.compile.instructions.finishEarly')),
+		});
+	});
+
+	it('derives compilation mode from turns on cold-restart regeneration', async () => {
+		const endingTurn: ReliveTurn = {
+			id: 'n1',
+			role: 'narrator',
+			text: 'The end.',
+			endingOutcome: 'original_ending',
+			modelMessageCountBeforeTurn: 2,
+		};
+		await dbReliveSessions.upsertReliveSession(
+			makeStoredSession({
+				status: 'preview',
+				turns: [endingTurn],
+				compiledOutput: { narrativeBody: 'Compiled.', cg: 'cg-compiled' },
+				modelMessages: [
+					{ role: 'system', content: 'SYSTEM PROMPT' },
+					{ role: 'user', content: 'CONTEXT' },
+					{
+						role: 'assistant',
+						content: [{ type: 'tool-call', toolCallId: 'call-finish', toolName: 'finish_relive', input: {} }],
+					},
+					{ role: 'user', content: 'COMPILE INSTRUCTION' },
+					{
+						role: 'assistant',
+						content: [{ type: 'tool-call', toolCallId: 'compile-1', toolName: 'submit_compiled_scene', input: {} }],
+					},
+				],
+			})
+		);
+		queueCompiles([{ narrativeBody: 'Ending compile.', cg: 'cg-ending' }]);
+
+		expect(await store.resumeReliveSession(LINE)).toBe(true);
+		await store.regenerateCompilation();
+
+		const compileMessages = (hoisted.runReliveCompile.mock.calls[0]![0] as { messages: ModelMessage[] }).messages;
+		expect(compileMessages.at(-1)).toEqual({
+			role: 'user',
+			content: expect.stringContaining(ls('relive.compile.instructions.afterEnding')),
+		});
+		expect(compileMessages).toContainEqual(
+			expect.objectContaining({
+				role: 'tool',
+				content: [
+					expect.objectContaining({
+						toolCallId: 'call-finish',
+						output: { type: 'text', value: ls('relive.compile.toolResults.afterEnding') },
+					}),
+				],
+			})
+		);
 	});
 });

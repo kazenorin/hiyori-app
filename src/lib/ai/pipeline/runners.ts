@@ -345,7 +345,7 @@ function buildWriterStateUpdate(
 			...transitionsPatch,
 			...(advancedToPhase ? { advancedToPhase } : {}),
 		};
-		if (isReviewerEnabled()) {
+		if (isReviewerEnabled() && !reliveReconciliation) {
 			return { writerOutput, writerVariables, ...turnPatch };
 		}
 		return {
@@ -363,12 +363,13 @@ function lockReconciliationVariables(
 	variables: NarrativeVariables | null,
 	reliveReconciliation: ReliveReconciliationPayload
 ): NarrativeVariables {
+	const normalizeOptionalField = (value: string): string | null => (value.trim().length > 0 ? value : null);
 	return {
-		sceneTitle: reliveReconciliation.sceneTitle,
-		background: reliveReconciliation.background,
+		sceneTitle: normalizeOptionalField(reliveReconciliation.sceneTitle),
+		background: normalizeOptionalField(reliveReconciliation.background),
 		narrativeBody: reliveReconciliation.narrativeBody,
 		turnOfEvents: variables?.turnOfEvents ?? null,
-		cg: reliveReconciliation.cg,
+		cg: normalizeOptionalField(reliveReconciliation.cg),
 		gameData: variables?.gameData ?? null,
 	};
 }

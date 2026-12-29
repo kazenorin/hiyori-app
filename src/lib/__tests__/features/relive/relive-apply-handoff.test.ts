@@ -15,6 +15,7 @@ const runManagerMocks = vi.hoisted(() => ({
 	subscribeRuns: vi.fn(() => () => {}),
 	getActiveSession: vi.fn(() => undefined),
 	cleanupActLine: vi.fn(async () => {}),
+	validateCanStartMainRun: vi.fn(async () => {}),
 	startMainRun: vi.fn(async (_params: StartMainRunParams) => ({
 		assistantMessage: { id: 'new-assistant', role: 'assistant' as const, content: '', sceneNumber: 1 },
 	})),
@@ -53,7 +54,38 @@ vi.mock('#lib/ai/chat/run-manager.ts', () => ({
 	subscribeRuns: runManagerMocks.subscribeRuns,
 	getActiveSession: runManagerMocks.getActiveSession,
 	cleanupActLine: runManagerMocks.cleanupActLine,
+	validateCanStartMainRun: runManagerMocks.validateCanStartMainRun,
 	startMainRun: runManagerMocks.startMainRun,
+}));
+vi.mock('#lib/fs/prompts.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/fs/prompts.ts')>();
+	return {
+		...actual,
+		reliveCompilePromptLoader: {
+			loadByStory: vi.fn(async () => 'COMPILE PROMPT'),
+			loadDefault: vi.fn(async () => 'COMPILE PROMPT'),
+		},
+	};
+});
+vi.mock('#lib/fs/prompt-loader.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/fs/prompt-loader.ts')>();
+	return { ...actual, setActiveLocale: vi.fn() };
+});
+vi.mock('#lib/ai/world-generator/ensure-world-file.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/ai/world-generator/ensure-world-file.ts')>();
+	return { ...actual, ensureWorldFile: vi.fn(async () => 'WORLD CONTENT') };
+});
+vi.mock('#lib/features/relive/relive-context.ts', () => ({
+	buildReliveInitialMessages: vi.fn(async () => ({ systemPrompt: 'SYSTEM PROMPT', messages: [] })),
+}));
+vi.mock('#lib/features/relive/relive-tools.ts', () => ({
+	buildReliveActiveTools: vi.fn(async () => ({})),
+	buildReliveCompileTools: vi.fn(async () => ({})),
+}));
+vi.mock('#lib/features/relive/relive-stream.ts', () => ({
+	createToolResultMessage: vi.fn(),
+	runReliveCompile: vi.fn(),
+	runReliveTurn: vi.fn(),
 }));
 
 import * as dbStories from '#lib/db/stories.ts';
@@ -61,7 +93,9 @@ import * as dbActs from '#lib/db/acts.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbMessages from '#lib/db/messages.ts';
 import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
+import * as dbMessagePhases from '#lib/db/message-phases.ts';
 import { applyReliveToLatestScene, clearMessages, getMessages } from '#lib/ai/chat.svelte.ts';
+import * as store from '#lib/features/relive/relive.svelte.ts';
 
 const STORY_ID = 'story-1';
 const ACT_ID = 'act-1';
@@ -132,6 +166,7 @@ beforeEach(async () => {
 	runManagerMocks.subscribeRuns.mockImplementation(() => () => {});
 	runManagerMocks.getActiveSession.mockReset().mockReturnValue(undefined);
 	runManagerMocks.cleanupActLine.mockReset().mockResolvedValue(undefined);
+	runManagerMocks.validateCanStartMainRun.mockReset().mockResolvedValue(undefined);
 	runManagerMocks.startMainRun.mockReset().mockImplementation(async (params: StartMainRunParams) => ({
 		...(params?.message !== undefined
 			? { userMessage: { id: 'new-user', role: 'user' as const, content: params.message, sceneNumber: 1 } }
@@ -139,6 +174,7 @@ beforeEach(async () => {
 		assistantMessage: { id: 'new-assistant', role: 'assistant' as const, content: '', sceneNumber: 1 },
 	}));
 	await clearMessages();
+	await store.syncPausedReliveSession(null);
 });
 
 afterEach(() => {
@@ -174,6 +210,7 @@ describe('applyReliveToLatestScene — rewinds', () => {
 			{ id: 'm2', role: 'user', content: 'I step into the library.', sceneNumber: 1 },
 			{ id: 'm3', role: 'assistant', content: 'Dust motes hang in the air.', sceneNumber: 2 },
 		]);
+		await dbMessagePhases.upsertMessagePhases('m1', [{ phaseName: 'WRITER', content: 'Earlier draft.' }]);
 		await dbReliveSessions.upsertReliveSession(makeStoredSession('m3'));
 
 		await applyReliveToLatestScene(LINE, 'm3', PAYLOAD);
@@ -187,6 +224,7 @@ describe('applyReliveToLatestScene — rewinds', () => {
 		});
 		expect(await lineMessageIds()).toEqual(['m1']);
 		expect(getMessages().map((m) => m.id)).toEqual(['m1', 'new-user', 'new-assistant']);
+		expect(getMessages()[0].phases).toEqual([{ phaseName: 'WRITER', content: 'Earlier draft.' }]);
 		expect(await dbReliveSessions.getReliveSessionForActLine(LINE)).not.toBeNull();
 	});
 
@@ -198,6 +236,34 @@ describe('applyReliveToLatestScene — rewinds', () => {
 		await expect(applyReliveToLatestScene(LINE, 'm1', PAYLOAD)).rejects.toThrow('provider not configured');
 
 		expect(runManagerMocks.cleanupActLine).toHaveBeenCalledWith(LINE, { preserveReliveSession: true });
+		expect(await dbReliveSessions.getReliveSessionForActLine(LINE)).not.toBeNull();
+	});
+
+	it('keeps original messages and session intact when a pre-start precondition fails, then allows retry and paused sync', async () => {
+		await seedLine([
+			{ id: 'm1', role: 'assistant', content: 'She opened the door.', sceneNumber: 1 },
+			{ id: 'm2', role: 'user', content: 'I step into the library.', sceneNumber: 1 },
+			{ id: 'm3', role: 'assistant', content: 'Dust motes hang in the air.', sceneNumber: 2 },
+		]);
+		await dbReliveSessions.upsertReliveSession(makeStoredSession('m3'));
+		runManagerMocks.validateCanStartMainRun.mockRejectedValueOnce(new Error('Please configure your AI API provider in Settings.'));
+
+		await expect(applyReliveToLatestScene(LINE, 'm3', PAYLOAD)).rejects.toThrow('Please configure');
+
+		expect(runManagerMocks.cleanupActLine).not.toHaveBeenCalled();
+		expect(runManagerMocks.startMainRun).not.toHaveBeenCalled();
+		expect(await lineMessageIds()).toEqual(['m1', 'm2', 'm3']);
+		expect(await dbReliveSessions.getReliveSessionForActLine(LINE)).not.toBeNull();
+
+		await store.syncPausedReliveSession(LINE);
+		expect(store.getPausedReliveSession()).not.toBeNull();
+		expect(store.getPausedReliveSession()!.targetMessageId).toBe('m3');
+
+		await applyReliveToLatestScene(LINE, 'm3', PAYLOAD);
+
+		expect(runManagerMocks.cleanupActLine).toHaveBeenCalledWith(LINE, { preserveReliveSession: true });
+		expect(runManagerMocks.startMainRun).toHaveBeenCalledTimes(1);
+		expect(await lineMessageIds()).toEqual(['m1']);
 		expect(await dbReliveSessions.getReliveSessionForActLine(LINE)).not.toBeNull();
 	});
 });

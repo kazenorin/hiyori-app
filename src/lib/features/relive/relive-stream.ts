@@ -18,7 +18,6 @@ import {
 
 const RELIVE_MAX_STEPS = 12;
 const DEFAULT_MAX_RECOVERY_ATTEMPTS = 2;
-const RELIVE_PROSE_KEYS = ['narrativeSegment', 'endingSegment', 'narrativeBody'] as const;
 
 const ACTIVE_TERMINATING_TOOLS = ['present_turn', 'finish_relive'] as const;
 const COMPILE_TERMINATING_TOOLS = ['submit_compiled_scene'] as const;
@@ -77,6 +76,7 @@ interface CapturedToolCall {
 	toolCallId: string;
 	toolName: string;
 	input: unknown;
+	invalid?: boolean;
 }
 
 interface ValidatedToolCall {
@@ -120,6 +120,12 @@ const PROSE_TOOLS: readonly ProseToolSpec[] = [
 
 function isProseTool(toolName: string): toolName is ReliveProseToolName {
 	return toolName === 'present_turn' || toolName === 'finish_relive' || toolName === 'submit_compiled_scene';
+}
+
+function createProseExtractor(toolName: ReliveProseToolName): JsonStringFieldExtractor {
+	const spec = PROSE_TOOLS.find((entry) => entry.name === toolName);
+	if (!spec) throw new Error(`Unknown relive prose tool: ${toolName}`);
+	return createJsonStringFieldExtractor([spec.proseField]);
 }
 
 function validateWithSchema(
@@ -232,6 +238,65 @@ function describeFailure(phase: Phase, failure: PhaseFailure): string {
 	return `${failure.toolName} failed validation: ${failure.error}`;
 }
 
+function extractAssistantText(messages: readonly ModelMessage[]): string | null {
+	const chunks: string[] = [];
+	for (const message of messages) {
+		if (message.role !== 'assistant') continue;
+		if (typeof message.content === 'string') {
+			if (message.content.trim().length > 0) chunks.push(message.content);
+			continue;
+		}
+		if (!Array.isArray(message.content)) continue;
+		for (const part of message.content as Array<Record<string, unknown>>) {
+			if (part?.type === 'text' && typeof part.text === 'string' && part.text.trim().length > 0) {
+				chunks.push(part.text);
+			}
+		}
+	}
+	const combined = chunks.join('\n\n').trim();
+	return combined.length > 0 ? combined : null;
+}
+
+function hasUnansweredToolCalls(messages: readonly ModelMessage[]): boolean {
+	const called = new Set<string>();
+	const answered = new Set<string>();
+	for (const message of messages) {
+		if (!Array.isArray(message.content)) continue;
+		for (const part of message.content as Array<Record<string, unknown>>) {
+			if (message.role === 'assistant' && part?.type === 'tool-call' && typeof part.toolCallId === 'string') {
+				called.add(part.toolCallId);
+			} else if (message.role === 'tool' && part?.type === 'tool-result' && typeof part.toolCallId === 'string') {
+				answered.add(part.toolCallId);
+			}
+		}
+	}
+	for (const toolCallId of called) {
+		if (!answered.has(toolCallId)) return true;
+	}
+	return false;
+}
+
+function applyCorrectiveTurn(
+	messages: readonly ModelMessage[],
+	failedResponseMessages: readonly ModelMessage[],
+	correctiveMessage: string
+): ModelMessage[] {
+	const trailing = messages[messages.length - 1];
+	const plainAssistantText = hasUnansweredToolCalls(failedResponseMessages) ? null : extractAssistantText(failedResponseMessages);
+	if (plainAssistantText && trailing?.role === 'user') {
+		return [...messages, { role: 'assistant', content: plainAssistantText }, { role: 'user', content: correctiveMessage }];
+	}
+	if (trailing?.role === 'user') {
+		const existing = typeof trailing.content === 'string' ? trailing.content : '';
+		const merged = existing.trim().length > 0 ? `${existing}\n\n${correctiveMessage}` : correctiveMessage;
+		return [...messages.slice(0, -1), { role: 'user', content: merged }];
+	}
+	if (plainAssistantText) {
+		return [...messages, { role: 'assistant', content: plainAssistantText }, { role: 'user', content: correctiveMessage }];
+	}
+	return [...messages, { role: 'user', content: correctiveMessage }];
+}
+
 async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Promise<PhaseSuccess> {
 	throwIfAborted(options.abortSignal);
 
@@ -244,7 +309,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 	throwIfAborted(options.abortSignal);
 
 	const maxRecoveryAttempts = options.maxRecoveryAttempts ?? DEFAULT_MAX_RECOVERY_ATTEMPTS;
-	const workingMessages: ModelMessage[] = [...options.messages];
+	let workingMessages: ModelMessage[] = [...options.messages];
 	const startedAt = Date.now();
 	let lastFailure: PhaseFailure = { kind: 'missing' };
 
@@ -266,12 +331,23 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 			const inputStreams = new Map<string, ToolInputStreamState>();
 			const toolNames = new Map<string, string>();
 			const streamedCallIds = new Set<string>();
-			const capturedCalls: CapturedToolCall[] = [];
+			let capturedCalls: CapturedToolCall[] = [];
+			const erroredCallIds = new Set<string>();
 
 			const fullStream = result.fullStream ?? result.stream;
 			for await (const part of fullStream) {
 				throwIfAborted(options.abortSignal);
 				switch (part.type) {
+					case 'start-step':
+					case 'reset-step': {
+						if (streamedCallIds.size > 0) options.callbacks?.onTextReset?.();
+						capturedCalls = [];
+						inputStreams.clear();
+						streamedCallIds.clear();
+						toolNames.clear();
+						erroredCallIds.clear();
+						break;
+					}
 					case 'reasoning-delta':
 						options.callbacks?.onReasoningDelta?.(part.text);
 						break;
@@ -286,7 +362,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 						}
 						inputStreams.set(callId, {
 							toolName: part.toolName,
-							extractor: createJsonStringFieldExtractor(RELIVE_PROSE_KEYS),
+							extractor: createProseExtractor(part.toolName),
 						});
 						break;
 					}
@@ -299,7 +375,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 							if (!toolName || !isProseTool(toolName)) break;
 							streamState = {
 								toolName,
-								extractor: createJsonStringFieldExtractor(RELIVE_PROSE_KEYS),
+								extractor: createProseExtractor(toolName),
 							};
 							inputStreams.set(callId, streamState);
 						}
@@ -317,7 +393,11 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 							toolCallId: part.toolCallId,
 							toolName: part.toolName,
 							input: part.input,
+							invalid: part.invalid === true,
 						});
+						break;
+					case 'tool-error':
+						if (typeof part.toolCallId === 'string') erroredCallIds.add(part.toolCallId);
 						break;
 					case 'error':
 						throw part.error instanceof Error ? part.error : new Error(String(part.error));
@@ -335,13 +415,19 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 			throwIfAborted(options.abortSignal);
 
 			const expectedNames: readonly string[] = options.phase === 'active' ? ACTIVE_TERMINATING_TOOLS : COMPILE_TERMINATING_TOOLS;
-			const relevant = capturedCalls.filter((call) => expectedNames.includes(call.toolName));
+			const relevant = capturedCalls.filter(
+				(call) => expectedNames.includes(call.toolName) && !call.invalid && !erroredCallIds.has(call.toolCallId)
+			);
 			const validation = validateRelevantToolCalls(options.phase, relevant);
 
 			if (!validation.ok) {
 				lastFailure = validation.failure;
 				if (attempt < maxRecoveryAttempts) {
-					workingMessages.push({ role: 'user', content: buildCorrectiveMessage(options.phase, validation.failure) });
+					workingMessages = applyCorrectiveTurn(
+						workingMessages,
+						responseMessages,
+						buildCorrectiveMessage(options.phase, validation.failure)
+					);
 					continue;
 				}
 				break;
@@ -368,7 +454,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 
 			return {
 				toolCall: validated,
-				modelMessages: [...workingMessages, ...responseMessages],
+				modelMessages: [...options.messages, ...responseMessages],
 				metadata: buildMetadata(streamMetadata, providerConfig.model),
 			};
 		} catch (err) {

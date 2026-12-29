@@ -370,23 +370,120 @@ describe('runReliveTurn', () => {
 		const secondMessages = streamOptionsAt(1).messages as ModelMessage[];
 		const thirdMessages = streamOptionsAt(2).messages as ModelMessage[];
 		expect(firstMessages).toEqual(INITIAL_MESSAGES);
-		expect(secondMessages).toHaveLength(2);
-		expect(secondMessages[1]).toEqual({ role: 'user', content: ls('relive.recovery.activeMissingTool') });
+		expect(secondMessages).toEqual([
+			...INITIAL_MESSAGES,
+			{ role: 'assistant', content: 'I wrote prose outside tools.' },
+			{ role: 'user', content: ls('relive.recovery.activeMissingTool') },
+		]);
 		expect(thirdMessages).toHaveLength(3);
+		expect(thirdMessages[1]).toEqual({ role: 'assistant', content: 'I wrote prose outside tools.' });
 		expect(thirdMessages[2].role).toBe('user');
 		const invalidContent = thirdMessages[2].content as string;
+		expect(invalidContent).toContain(ls('relive.recovery.activeMissingTool'));
 		expect(invalidContent).toContain('present_turn');
 		expect(invalidContent).toContain('invalid');
 		expect(invalidContent).toContain('choices');
+		for (const retryMessages of [secondMessages, thirdMessages]) {
+			expect(retryMessages.some((m, i) => i > 0 && m.role === 'user' && retryMessages[i - 1].role === 'user')).toBe(false);
+		}
 
-		// Failed attempts are not kept in history; only corrective messages and the final response are.
-		expect(result.modelMessages).toEqual([
-			...INITIAL_MESSAGES,
-			{ role: 'user', content: ls('relive.recovery.activeMissingTool') },
-			thirdMessages[2],
-			...thirdResponse,
-		]);
+		// Corrective prompts remain scratch-only and are never persisted into the returned history.
+		expect(result.modelMessages).toEqual([...INITIAL_MESSAGES, ...thirdResponse]);
 		expect(callbacks.onTextReset).toHaveBeenCalledTimes(2);
+	});
+
+	it('ignores invalid tool calls and resets per-step stream state when streamText auto-loops into the next step', async () => {
+		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+		const badInput = { narrativeSegment: 'Invalid draft prose.', choices: ['a', 'b'] };
+		const goodInput = { narrativeSegment: 'Final step prose.', choices: ['w', 'x', 'y', 'z'] };
+		const badJson = JSON.stringify(badInput);
+		const parts: Part[] = [
+			{ type: 'start-step' },
+			{ type: 'tool-input-start', id: 'bad-1', toolName: 'present_turn' },
+			{ type: 'tool-input-delta', id: 'bad-1', delta: badJson.slice(0, 30) },
+			{ type: 'tool-input-delta', id: 'bad-1', delta: badJson.slice(30) },
+			{ type: 'tool-call', toolCallId: 'bad-1', toolName: 'present_turn', input: badInput, invalid: true },
+			{ type: 'tool-error', toolCallId: 'bad-1', toolName: 'present_turn', input: badInput, error: 'invalid input' },
+			{ type: 'start-step' },
+			{ type: 'tool-input-start', id: 'good-1', toolName: 'present_turn' },
+			{ type: 'tool-call', toolCallId: 'good-1', toolName: 'present_turn', input: goodInput },
+		];
+		const responseMessages = [
+			{
+				role: 'assistant',
+				content: [{ type: 'tool-call', toolCallId: 'bad-1', toolName: 'present_turn', input: badInput, invalid: true }],
+			},
+			{
+				role: 'tool',
+				content: [
+					{
+						type: 'tool-result',
+						toolCallId: 'bad-1',
+						toolName: 'present_turn',
+						output: { type: 'error-text', value: 'invalid input' },
+					},
+				],
+			},
+			{
+				role: 'assistant',
+				content: [{ type: 'tool-call', toolCallId: 'good-1', toolName: 'present_turn', input: goodInput }],
+			},
+		];
+		hoisted.streamText.mockReturnValueOnce(makeStreamResult(parts, { responseMessages }));
+		const callbacks = makeCallbacks();
+		let streamedText = '';
+		callbacks.onTextDelta.mockImplementation((delta: string) => {
+			streamedText += delta;
+		});
+		callbacks.onTextReset.mockImplementation(() => {
+			streamedText = '';
+		});
+
+		const result = await runReliveTurn({
+			systemPrompt: 'SYSTEM',
+			messages: INITIAL_MESSAGES,
+			tools,
+			providerConfig: PROVIDER_CONFIG,
+			callbacks,
+		});
+
+		expect(hoisted.streamText).toHaveBeenCalledTimes(1);
+		expect(result.toolCallId).toBe('good-1');
+		expect(result.toolName).toBe('present_turn');
+		expect(result.input).toEqual(goodInput);
+		expect(callbacks.onTextReset).toHaveBeenCalledTimes(1);
+		expect(streamedText).toBe(goodInput.narrativeSegment);
+		expect(callbacks.onTextDelta).toHaveBeenLastCalledWith(goodInput.narrativeSegment);
+	});
+
+	it('scopes the streaming prose extractor to the streaming tool prose field', async () => {
+		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+		const input = { narrativeSegment: 'Scoped prose.', choices: ['a', 'b', 'c', 'd'] };
+		const rawJson = JSON.stringify({ endingSegment: 'WRONG FIELD', ...input });
+		const parts: Part[] = [
+			{ type: 'tool-input-start', id: 'call-scoped', toolName: 'present_turn' },
+			...Array.from({ length: Math.ceil(rawJson.length / 6) }, (_, index) => ({
+				type: 'tool-input-delta',
+				id: 'call-scoped',
+				delta: rawJson.slice(index * 6, index * 6 + 6),
+			})),
+			{ type: 'tool-call', toolCallId: 'call-scoped', toolName: 'present_turn', input },
+		];
+		hoisted.streamText.mockReturnValueOnce(makeStreamResult(parts));
+		const callbacks = makeCallbacks();
+
+		const result = await runReliveTurn({
+			systemPrompt: 'SYSTEM',
+			messages: INITIAL_MESSAGES,
+			tools,
+			providerConfig: PROVIDER_CONFIG,
+			callbacks,
+		});
+
+		expect(result.toolCallId).toBe('call-scoped');
+		const deltas = callbacks.onTextDelta.mock.calls.map((call) => call[0] as string);
+		expect(deltas.join('')).toBe(input.narrativeSegment);
+		expect(deltas.join('')).not.toContain('WRONG FIELD');
 	});
 
 	it('throws a clear error after exhausting the 2 recovery attempts', async () => {
@@ -409,9 +506,16 @@ describe('runReliveTurn', () => {
 
 		expect(hoisted.streamText).toHaveBeenCalledTimes(3);
 		expect(callbacks.onTextReset).toHaveBeenCalledTimes(2);
+		const secondMessages = streamOptionsAt(1).messages as ModelMessage[];
 		const thirdMessages = streamOptionsAt(2).messages as ModelMessage[];
-		expect(thirdMessages).toHaveLength(3);
-		expect(thirdMessages[1]).toEqual({ role: 'user', content: ls('relive.recovery.activeMissingTool') });
+		expect(secondMessages).toHaveLength(1);
+		expect(secondMessages[0]).toEqual({
+			role: 'user',
+			content: `HIDDEN CONTEXT\n\n${ls('relive.recovery.activeMissingTool')}`,
+		});
+		expect(thirdMessages).toHaveLength(1);
+		expect(thirdMessages[0].role).toBe('user');
+		expect(thirdMessages[0].content as string).toContain(ls('relive.recovery.activeMissingTool'));
 	});
 
 	it('rejects immediately when the abort signal is already aborted', async () => {
@@ -527,10 +631,13 @@ describe('runReliveCompile', () => {
 		expect(hoisted.streamText).toHaveBeenCalledTimes(3);
 		expect(result.input).toEqual(goodCompile);
 		const secondMessages = streamOptionsAt(1).messages as ModelMessage[];
-		expect(secondMessages[1]).toEqual({ role: 'user', content: ls('relive.recovery.compileMissingTool') });
+		expect(secondMessages).toHaveLength(1);
+		expect(secondMessages[0].role).toBe('user');
+		expect(secondMessages[0].content as string).toContain(ls('relive.recovery.compileMissingTool'));
 		const thirdMessages = streamOptionsAt(2).messages as ModelMessage[];
-		expect(thirdMessages[2].role).toBe('user');
-		const invalidContent = thirdMessages[2].content as string;
+		expect(thirdMessages).toHaveLength(1);
+		expect(thirdMessages[0].role).toBe('user');
+		const invalidContent = thirdMessages[0].content as string;
 		expect(invalidContent).toContain('submit_compiled_scene');
 		expect(invalidContent).toContain('narrativeBody');
 		expect(callbacks.onTextReset).toHaveBeenCalledTimes(2);

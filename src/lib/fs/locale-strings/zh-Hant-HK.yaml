@@ -1091,6 +1091,9 @@ relive:
       afterEnding: >-
         重歷已到達結局。請將整段重歷場景編織成一篇連貫的 `narrativeBody`，並更新單行的 `cg` 描述
         （若有引用段落前的原文，必須逐字保留），然後呼叫 `submit_compiled_scene`。
+    toolResults:
+      finishEarly: '玩家選擇提早結束重歷。'
+      afterEnding: '重歷已到達結局。'
   recovery:
     activeMissingTool: >-
       你上一次回應沒有包含有效的終止工具呼叫。每個進行中的重歷回合都必須以呼叫且僅呼叫 `present_turn` 或
