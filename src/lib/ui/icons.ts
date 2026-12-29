@@ -185,6 +185,7 @@ export const ICONS = {
 	'message-circle-question': stroke(
 		'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22z" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" />'
 	),
+	history: stroke('<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M12 7v5l4 2" />'),
 } as const satisfies Record<string, IconDef>;
 
 export type IconName = keyof typeof ICONS;

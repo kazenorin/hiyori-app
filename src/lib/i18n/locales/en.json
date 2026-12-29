@@ -631,7 +631,14 @@
 			"cancel": "Cancel",
 			"emptyScene": "Ask a question about the scene.",
 			"removeExcerpt": "Remove quoted passage",
-			"clearInput": "Clear input"
+			"clearInput": "Clear input",
+			"recentChats": "Recent chats",
+			"recentButton": "Recent Q&A",
+			"newChat": "New chat",
+			"draft": "New",
+			"deleteChat": "Remove chat",
+			"questionCount_one": "{{count}} question",
+			"questionCount_other": "{{count}} questions"
 		}
 	},
 	"sidebar": {

@@ -78,6 +78,7 @@
 		saveEditWorldBuilderMessage,
 	} from '#lib/features/message-editor.svelte.ts';
 	import { getSelectionWithin, sentenceRangeAt } from '#lib/features/ask-about-this/selection.ts';
+	import { getAskSessions, openRecentAskDialog } from '#lib/features/ask-about-this/ask-dialog-state.svelte.ts';
 	import { getActiveActLineId, getActiveDirectorNotes, getActiveStory, getIsSelectingStory } from '#lib/stores/stories.svelte.ts';
 	import { settings, isDirectorModeEnabled, isPlotPlannerEnabled, getTTSVoiceByLocale, getTTSSpeed } from '#lib/stores/settings.svelte.ts';
 	import { isTTSSupportedLocale } from '#lib/kokoro/locale-mapping.ts';
@@ -139,6 +140,7 @@
 	let hasActPlot = $state(false);
 	let selectionMenu = $state<{ x: number; y: number; messageId: string; excerpt: string } | null>(null);
 	let mobileSelection = $state<{ messageId: string; excerpt: string } | null>(null);
+	let askSessionCount = $derived(getAskSessions().length);
 
 	function dismissSelectionMenu(): void {
 		selectionMenu = null;
@@ -690,7 +692,24 @@
 		</div>
 	{:else}
 		<!-- Middle column: scrollable chat + pinned controls -->
-		<div class="flex-1 flex flex-col min-h-0 min-w-0">
+		<div class="relative flex-1 flex flex-col min-h-0 min-w-0">
+			{#if askSessionCount > 0}
+				<div class="hidden md:flex items-center justify-end px-4 py-1.5 border-b border-surface-200-800 bg-surface-50-950/80 shrink-0">
+					<button
+						type="button"
+						class="inline-flex items-center gap-1.5 rounded-full bg-surface-100-900 border border-surface-200-800 px-3 py-1 text-xs font-medium text-surface-700-300 hover:border-primary-500 hover:text-primary-600-400 transition-colors cursor-pointer"
+						onclick={() => openRecentAskDialog()}
+					>
+						<Icon name="message-circle-question" class="size-3.5" />
+						<span>{t('chat.ask.recentButton')}</span>
+						<span
+							class="inline-flex items-center justify-center min-w-5 rounded-full bg-primary-500/15 text-primary-700-300 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums"
+						>
+							{askSessionCount}
+						</span>
+					</button>
+				</div>
+			{/if}
 			<!-- Chat messages area -->
 			<div
 				bind:this={chatContainer}

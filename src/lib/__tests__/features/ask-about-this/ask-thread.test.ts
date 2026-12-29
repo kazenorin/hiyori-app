@@ -38,8 +38,12 @@ vi.mock('#lib/db/act-lines.ts', async (importOriginal) => ({
 
 import { abortAskStream, sendAskQuestion } from '#lib/features/ask-about-this/ask-thread.svelte.ts';
 import {
+	activateAskSession,
+	clearAskSessions,
 	closeAskDialog,
+	getAskActiveSessionId,
 	getAskError,
+	getAskSessions,
 	getAskStreamContent,
 	getAskStreaming,
 	getAskThread,
@@ -66,7 +70,7 @@ beforeEach(() => {
 		{ actLineId: 'l1', actNumber: 2, isMainLine: true },
 	]);
 	dbMocks.getActShortSummary.mockImplementation(async (actLineId: string) => (actLineId === 'l0' ? 'The gate fell.' : null));
-	closeAskDialog();
+	clearAskSessions();
 	openAskDialog('m1', 'Sera paused.');
 });
 
@@ -233,6 +237,140 @@ describe('sendAskQuestion', () => {
 		expect(getAskError()).toBe(null);
 		secondSettled.resolve({});
 		await second;
+	});
+});
+
+describe('session history', () => {
+	it("records the source message's scene number on the promoted session", async () => {
+		mockSuccess('Answer.');
+		openAskDialog('m1', 'Sera paused.');
+		await sendAskQuestion({ message, excerpt: 'Sera paused.', question: 'Which scene?' });
+		expect(getAskSessions()).toHaveLength(1);
+		expect(getAskSessions()[0].sceneNumber).toBe(3);
+	});
+
+	it('reactivating an older session sends its own hidden context, previous thread and follow-up question', async () => {
+		const firstMessage: UIMessage = { id: 'm1', role: 'assistant', content: 'FIRST_SCENE_BODY', sceneNumber: 3 };
+		const secondMessage: UIMessage = { id: 'm2', role: 'assistant', content: 'SECOND_SCENE_BODY', sceneNumber: 8 };
+
+		mockSuccess('First answer.');
+		openAskDialog('m1', 'first excerpt', 3);
+		await sendAskQuestion({ message: firstMessage, excerpt: 'first excerpt', question: 'First question?' });
+		const firstId = getAskActiveSessionId();
+		if (!firstId) throw new Error('first session missing');
+
+		mockSuccess('Second answer.');
+		openAskDialog('m2', 'second excerpt', 8);
+		await sendAskQuestion({ message: secondMessage, excerpt: 'second excerpt', question: 'Second question?' });
+		expect(streamChatResponse).toHaveBeenCalledTimes(2);
+
+		expect(activateAskSession(firstId)).toBe(true);
+		mockSuccess('Follow-up answer.');
+		await sendAskQuestion({ message: firstMessage, excerpt: 'first excerpt', question: 'Follow-up?' });
+
+		const [, history] = streamChatResponse.mock.calls[2];
+		expect(history[0].role).toBe('user');
+		expect(history[0].content).toContain('FIRST_SCENE_BODY');
+		expect(history[0].content).not.toContain('SECOND_SCENE_BODY');
+		expect(history[0].content).toContain('> first excerpt');
+		expect(history[0].content).not.toContain('> second excerpt');
+		expect(history.slice(1)).toEqual([
+			{ role: 'user', content: 'First question?' },
+			{ role: 'assistant', content: 'First answer.' },
+			{ role: 'user', content: 'Follow-up?' },
+		]);
+		expect(getAskThread()).toEqual([
+			{ role: 'user', content: 'First question?' },
+			{ role: 'assistant', content: 'First answer.' },
+			{ role: 'user', content: 'Follow-up?' },
+			{ role: 'assistant', content: 'Follow-up answer.' },
+		]);
+		expect(getAskSessions().map((session) => session.id)).toEqual([firstId, expect.any(String)]);
+	});
+
+	it('a mid-stream session switch discards late chunks and a late success for the newly active session', async () => {
+		mockSuccess('First answer.');
+		openAskDialog('m1', 'first excerpt');
+		await sendAskQuestion({ message, excerpt: 'first excerpt', question: 'First question?' });
+		const firstId = getAskActiveSessionId();
+		if (!firstId) throw new Error('first session missing');
+
+		mockSuccess('Second answer.');
+		openAskDialog('m2', 'second excerpt');
+		await sendAskQuestion({ message: { ...message, id: 'm2' }, excerpt: 'second excerpt', question: 'Second question?' });
+		const secondId = getAskActiveSessionId();
+		if (!secondId) throw new Error('second session missing');
+
+		const settled = Promise.withResolvers<object>();
+		let capturedUpdate: ((state: { content: string; reasoning: null; variables: null }) => void) | null = null;
+		streamChatResponse.mockImplementation(async (_s, _h, _sig, onStateUpdate) => {
+			capturedUpdate = onStateUpdate;
+			return { state: { content: 'late answer' }, resultMetadata: settled.promise };
+		});
+		const pending = sendAskQuestion({
+			message: { ...message, id: 'm2' },
+			excerpt: 'second excerpt',
+			question: 'Mid-stream question?',
+		});
+		await vi.waitFor(() => expect(capturedUpdate).not.toBeNull());
+
+		abortAskStream();
+		expect(activateAskSession(firstId)).toBe(true);
+		(capturedUpdate as unknown as (s: { content: string; reasoning: null; variables: null }) => void)({
+			content: 'stale chunk',
+			reasoning: null,
+			variables: null,
+		});
+		settled.resolve({});
+		await pending;
+
+		expect(getAskActiveSessionId()).toBe(firstId);
+		expect(getAskStreamContent()).toBe('');
+		expect(getAskStreaming()).toBe(false);
+		expect(getAskError()).toBe(null);
+		expect(getAskThread()).toEqual([
+			{ role: 'user', content: 'First question?' },
+			{ role: 'assistant', content: 'First answer.' },
+		]);
+	});
+
+	it('a mid-stream session switch prevents a late stream error from surfacing in the newly active session', async () => {
+		mockSuccess('First answer.');
+		openAskDialog('m1', 'first excerpt');
+		await sendAskQuestion({ message, excerpt: 'first excerpt', question: 'First question?' });
+		const firstId = getAskActiveSessionId();
+		if (!firstId) throw new Error('first session missing');
+
+		mockSuccess('Second answer.');
+		openAskDialog('m2', 'second excerpt');
+		await sendAskQuestion({ message: { ...message, id: 'm2' }, excerpt: 'second excerpt', question: 'Second question?' });
+
+		let rejectStream: ((error: unknown) => void) | null = null;
+		streamChatResponse.mockImplementationOnce(async () => ({
+			state: { content: '' },
+			resultMetadata: new Promise((_, reject) => {
+				rejectStream = reject;
+			}),
+		}));
+		const pending = sendAskQuestion({
+			message: { ...message, id: 'm2' },
+			excerpt: 'second excerpt',
+			question: 'Mid-stream question?',
+		});
+		await vi.waitFor(() => expect(rejectStream).not.toBeNull());
+
+		abortAskStream();
+		expect(activateAskSession(firstId)).toBe(true);
+		(rejectStream as unknown as (error: unknown) => void)(new Error('late failure'));
+		await pending;
+
+		expect(getAskActiveSessionId()).toBe(firstId);
+		expect(getAskError()).toBe(null);
+		expect(getAskStreaming()).toBe(false);
+		expect(getAskThread()).toEqual([
+			{ role: 'user', content: 'First question?' },
+			{ role: 'assistant', content: 'First answer.' },
+		]);
 	});
 });
 

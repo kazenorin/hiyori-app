@@ -34,7 +34,7 @@ export async function sendAskQuestion(params: { message: UIMessage; excerpt: str
 	const { message, excerpt, question, resend } = params;
 	const generation = getAskGeneration();
 	const providerConfig = getGameMasterProviderConfig();
-	if (!resend) appendAskUserMessage(question);
+	if (!resend) appendAskUserMessage(question, message.sceneNumber);
 	if (!providerConfig) {
 		setAskError(t('chat.ask.error'));
 		return;

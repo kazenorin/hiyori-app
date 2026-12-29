@@ -36,6 +36,8 @@
 	import ContextDialog from '#lib/components/chat/ContextDialog.svelte';
 	import WorldBuilderContextDialog from '#lib/components/chat/WorldBuilderContextDialog.svelte';
 	import AskDialog from '#lib/components/chat/AskDialog.svelte';
+	import { getAskSessions, openRecentAskDialog } from '#lib/features/ask-about-this/ask-dialog-state.svelte.ts';
+	import Icon from '#lib/components/ui/Icon.svelte';
 	import ExportMdDialog from '#lib/components/chat/ExportMdDialog.svelte';
 	import { isSettingsDialogOpen } from '#lib/features/settings/settings-dialog-state.svelte.ts';
 	import { t } from '#lib/i18n/index.ts';
@@ -55,6 +57,9 @@
 	let appReady = $state(false);
 	let sidebarOpen = $state(false);
 	let suppressSidebarClose = $state(false);
+	let isOnChat = $derived(page.route.id === '/');
+	let askSessionCount = $derived(getAskSessions().length);
+	let showMobileAskReopen = $derived(isOnChat && !getIsWorldBuilderActive() && askSessionCount > 0);
 
 	// --- Left sidebar resize/collapse (md+) ---
 	let liveSidebarWidth = $state<number | null>(null);
@@ -376,10 +381,25 @@
 		<!-- Main content -->
 		<main class="flex-1 flex flex-col min-w-0 pb-[calc(52px_+_env(safe-area-inset-bottom))] md:pb-0">
 			<!-- Mobile header bar (tab bar replaces hamburger; just show story name) -->
-			<div class="md:hidden flex items-center justify-center p-3 border-b border-surface-200-800 shrink-0">
-				<button class="text-sm font-medium text-surface-700-300 truncate cursor-pointer" onclick={() => (sidebarOpen = true)} type="button">
+			<div class="relative md:hidden flex items-center justify-center p-3 border-b border-surface-200-800 shrink-0">
+				<button
+					class="text-sm font-medium text-surface-700-300 truncate cursor-pointer {showMobileAskReopen ? 'px-14' : ''}"
+					onclick={() => (sidebarOpen = true)}
+					type="button"
+				>
 					{getActiveStoryName() ?? t('sidebar.chat')}
 				</button>
+				{#if showMobileAskReopen}
+					<button
+						type="button"
+						class="absolute right-2 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-full px-2.5 min-h-11 text-xs font-medium text-primary-600-400 hover:bg-surface-200-800 transition-colors cursor-pointer"
+						aria-label={`${t('chat.ask.recentButton')} (${askSessionCount})`}
+						onclick={() => openRecentAskDialog()}
+					>
+						<Icon name="message-circle-question" class="size-4" />
+						<span class="tabular-nums">{askSessionCount}</span>
+					</button>
+				{/if}
 			</div>
 
 			{@render children()}

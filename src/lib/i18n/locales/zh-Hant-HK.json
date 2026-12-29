@@ -631,7 +631,14 @@
 			"cancel": "取消",
 			"emptyScene": "就場景提問。",
 			"removeExcerpt": "移除引用段落",
-			"clearInput": "清除輸入"
+			"clearInput": "清除輸入",
+			"recentChats": "最近對話",
+			"recentButton": "最近提問",
+			"newChat": "新對話",
+			"draft": "草稿",
+			"deleteChat": "移除對話",
+			"questionCount_one": "{{count}} 個問題",
+			"questionCount_other": "{{count}} 個問題"
 		}
 	},
 	"sidebar": {
