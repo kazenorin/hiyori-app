@@ -300,6 +300,14 @@ export interface StartMainRunParams {
 
 export async function startMainRun(params: StartMainRunParams): Promise<{ userMessage?: UIMessage; assistantMessage: UIMessage }> {
 	const { session, plan } = await prepareRun({ ...params, kind: 'main' });
+	if (params.reliveReconciliation) {
+		await getDatabase().flush();
+		try {
+			await dbReliveSessions.deleteReliveSessionForActLine(params.actLineId);
+		} catch (err) {
+			await log.error(LOG_TAG, `Failed to delete relive session for act line ${params.actLineId} after pipeline run commit`, err);
+		}
+	}
 	session.runPromise = executeRun(session, plan);
 	return { userMessage: plan.userMessage, assistantMessage: session.message };
 }

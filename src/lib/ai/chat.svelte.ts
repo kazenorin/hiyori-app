@@ -15,11 +15,12 @@ import {
 import {
 	backfillImportantPhrases,
 	loadActLineMessagesFromDB,
+	parseMetadata,
 	removeMessagesById,
 	removeMessagesFromIndex,
 	updatePersistentMessageMetadata,
 } from './chat/persistence';
-import { updateMessageFields } from '#lib/db/messages.ts';
+import { parseImportantPhrases, updateMessageFields } from '#lib/db/messages.ts';
 import type { ActPhase, GameDataFields, NarrativeVariables, PhaseName } from './narrative-types';
 import { emptyVariables } from './narrative-types';
 import type { UIMessage } from './chat/types';
@@ -34,15 +35,22 @@ import * as runManager from './chat/run-manager';
 import type { InterruptedRunInfo } from './chat/run-manager';
 import type { PipelineRunKind } from '#lib/db/pipeline-runs.ts';
 import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
-import type { PipelineContext } from './pipeline/types';
+import type { PipelineContext, ReliveReconciliationPayload } from './pipeline/types';
 import { getErrorMessage } from '#lib/utils/error-handling.ts';
 import { ensureActPlot } from '#lib/ai/act-plot/index.ts';
 import { ensureWorldFile } from '#lib/ai/world-generator/index.ts';
 import type { Story } from '#lib/db/stories.ts';
 import { ls } from '#lib/localization/index.ts';
+import { getReliveEligibility } from '#lib/features/relive/relive-eligibility.ts';
 
 // Re-exported for `+page.svelte` only
 export type { UIMessage };
+export { getIsActLineEligibleForRelive } from '#lib/features/relive/relive-eligibility.ts';
+
+export interface ChatMutationOptions {
+	reliveReconciliation?: ReliveReconciliationPayload;
+	rethrowOnError?: boolean;
+}
 
 let messages = $state<UIMessage[]>([]);
 let displayedActLineId: string | null = null;
@@ -209,42 +217,60 @@ runManager.subscribeRuns((event) => {
 	}
 });
 
-export async function sendMessage(actLineId: string, message: string, rewriteDirectorNote?: string): Promise<void> {
+export async function sendMessage(
+	actLineId: string,
+	message: string,
+	rewriteDirectorNote?: string,
+	options?: ChatMutationOptions
+): Promise<void> {
 	if (message.trim().length === 0) {
 		await log.warn('send-message', 'Called with no message body.');
 		return;
 	}
+	const reliveReconciliation = options?.reliveReconciliation;
 	displayedActLineId = actLineId;
 	displayedRunStatus = 'running';
 	displayedRunKind = 'main';
 	error = null;
 	try {
-		const { userMessage, assistantMessage } = await runManager.startMainRun({ actLineId, message, rewriteDirectorNote });
-		await invalidateReliveSession(actLineId);
+		const { userMessage, assistantMessage } = await runManager.startMainRun({
+			actLineId,
+			message,
+			rewriteDirectorNote,
+			...(reliveReconciliation ? { reliveReconciliation } : {}),
+		});
+		if (!reliveReconciliation) await invalidateReliveSession(actLineId);
 		setMessages(userMessage ? [...messages, userMessage, assistantMessage] : [...messages, assistantMessage]);
 		syncDisplayedRun();
 	} catch (err) {
 		error = getErrorMessage(err);
 		syncDisplayedRun();
 		await log.error('send-message', 'Failed to start run', err);
+		if (options?.rethrowOnError) throw err;
 	}
 }
 
-export async function sendInitialNarration(actLineId: string, rewriteDirectorNote?: string): Promise<void> {
+export async function sendInitialNarration(actLineId: string, rewriteDirectorNote?: string, options?: ChatMutationOptions): Promise<void> {
+	const reliveReconciliation = options?.reliveReconciliation;
 	displayedActLineId = actLineId;
 	displayedRunStatus = 'running';
 	displayedRunKind = 'main';
 	setMessages([]);
 	error = null;
 	try {
-		const { assistantMessage } = await runManager.startMainRun({ actLineId, rewriteDirectorNote });
-		await invalidateReliveSession(actLineId);
+		const { assistantMessage } = await runManager.startMainRun({
+			actLineId,
+			rewriteDirectorNote,
+			...(reliveReconciliation ? { reliveReconciliation } : {}),
+		});
+		if (!reliveReconciliation) await invalidateReliveSession(actLineId);
 		setMessages([assistantMessage]);
 		syncDisplayedRun();
 	} catch (err) {
 		error = getErrorMessage(err);
 		syncDisplayedRun();
 		await log.error('send-message', 'Failed to start initial narration', err);
+		if (options?.rethrowOnError) throw err;
 	}
 }
 
@@ -441,6 +467,74 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 		await loadActLineMessages(actLineId);
 		return;
 	}
+}
+
+/**
+ * Apply a finished Relive scene to the latest eligible scene on the act line.
+ * Mirrors `regenerateLastResponse`'s rewind while preserving the Relive session row
+ * until `startMainRun` has durably persisted the reconciliation snapshot.
+ */
+export async function applyReliveToLatestScene(
+	actLineId: string,
+	targetMessageId: string,
+	payload: ReliveReconciliationPayload
+): Promise<void> {
+	const eligibility = await getReliveEligibility(actLineId, targetMessageId);
+	if (!eligibility.eligible || !eligibility.targetMessage || eligibility.targetIndex === null) {
+		switch (eligibility.reason) {
+			case 'ended':
+				throw new Error('Cannot apply relive: the act line has ended.');
+			case 'epilogue':
+				throw new Error('Cannot apply relive: epilogue scenes cannot be relived.');
+			case 'trailing-user':
+			case 'not-latest':
+				throw new Error('Cannot apply relive: target message is not the latest eligible scene on this act line.');
+			default:
+				throw new Error('Cannot apply relive: target scene is not eligible for reconciliation.');
+		}
+	}
+
+	const currentMessages: UIMessage[] = eligibility.messages.map((message) => ({
+		id: message.id,
+		sequence: message.sequence,
+		role: message.role,
+		content: message.content,
+		reasoning: message.reasoning,
+		metadata: parseMetadata(message.metadata),
+		sceneNumber: message.sceneNumber ?? 0,
+		variables: message.variables,
+		actSummary: message.actSummary,
+		scenePlot: message.scenePlot,
+		importantPhrases: parseImportantPhrases(message.importantPhrases),
+	}));
+	const targetMessageIdx = eligibility.targetIndex;
+
+	// Scene 1 (opening narration): remove the assistant message and regenerate as initial narration.
+	if (targetMessageIdx === 0) {
+		await runManager.cleanupActLine(actLineId, { preserveReliveSession: true });
+		const removed = await removeMessagesById(actLineId, [targetMessageId]);
+		if (!removed) {
+			throw new Error('Failed to remove the relived scene before applying reconciliation.');
+		}
+		await sendInitialNarration(actLineId, undefined, { reliveReconciliation: payload, rethrowOnError: true });
+		return;
+	}
+
+	// Normal scene: rewind from the player message that led into the target assistant message.
+	const exchangeStartIdx = targetMessageIdx - 1;
+	const userMessage = currentMessages[exchangeStartIdx];
+	if (!userMessage || userMessage.role !== 'user') {
+		throw new Error('Cannot apply relive: no player message found before the target scene.');
+	}
+	const userMessageContent = userMessage.content;
+
+	await runManager.cleanupActLine(actLineId, { preserveReliveSession: true });
+	const { success, remaining } = await removeMessagesFromIndex(actLineId, currentMessages, exchangeStartIdx);
+	if (!success) {
+		throw new Error('Failed to remove the relived exchange before applying reconciliation.');
+	}
+	setMessages(remaining);
+	await sendMessage(actLineId, userMessageContent, undefined, { reliveReconciliation: payload, rethrowOnError: true });
 }
 
 export async function deleteLastExchange(actLineId: string): Promise<boolean> {

@@ -67,6 +67,11 @@ vi.mock('#lib/db/pipeline-runs.ts', () => ({
 	deletePipelineRunsForAct: vi.fn(async () => {}),
 	deletePipelineRunsForStory: vi.fn(async () => {}),
 }));
+vi.mock('#lib/db/relive-sessions.ts', () => ({
+	deleteReliveSessionForActLine: vi.fn(async () => {}),
+	deleteReliveSessionsForAct: vi.fn(async () => {}),
+	deleteReliveSessionsForStory: vi.fn(async () => {}),
+}));
 vi.mock('#lib/db/director-notes.ts', () => ({ getDirectorNotes: vi.fn(async () => []) }));
 vi.mock('#lib/db/messages.ts', () => ({ getMessagesByIds: vi.fn(async () => []) }));
 vi.mock('#lib/db/acts.ts', () => ({ traceActLineChain: vi.fn(async () => []) }));
@@ -105,6 +110,7 @@ import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
 import * as dbPipelineRuns from '#lib/db/pipeline-runs.ts';
+import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
 import type { PipelineRunRecord } from '#lib/db/pipeline-runs.ts';
 import type { PipelineCallbacks } from '#lib/ai/pipeline/types.ts';
 import type { GameDataFields, NarrativeVariables, PhaseName } from '#lib/ai/narrative-types.ts';
@@ -944,6 +950,36 @@ describe('run-manager relive reconciliation input', () => {
 
 		expect(vi.mocked(dbPipelineRuns.upsertPipelineRun).mock.calls[0]![0].inputSnapshot.reliveReconciliation).toEqual(reliveReconciliation);
 		expect(capturedInput?.reliveReconciliation).toEqual(reliveReconciliation);
+	});
+
+	it('deletes the relive session only after the reconciliation snapshot has been persisted', async () => {
+		const order: string[] = [];
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: 'Rain streaks the archive windows.',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: 'Close-up of a brass key on a wooden table.',
+		};
+		vi.mocked(dbPipelineRuns.upsertPipelineRun).mockImplementationOnce(async () => {
+			order.push('upsert-pipeline-run');
+		});
+		vi.mocked(dbReliveSessions.deleteReliveSessionForActLine).mockImplementationOnce(async () => {
+			order.push('delete-relive-session');
+		});
+		vi.mocked(runPipeline).mockImplementationOnce(async () => ({ state: { editorOutput: 'prose' }, phases: [] }));
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go', reliveReconciliation }));
+
+		expect(dbReliveSessions.deleteReliveSessionForActLine).toHaveBeenCalledWith('line-1');
+		expect(order).toEqual(['upsert-pipeline-run', 'delete-relive-session']);
+	});
+
+	it('does not delete a relive session for normal main runs', async () => {
+		vi.mocked(runPipeline).mockImplementationOnce(async () => ({ state: { editorOutput: 'prose' }, phases: [] }));
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go' }));
+
+		expect(dbReliveSessions.deleteReliveSessionForActLine).not.toHaveBeenCalled();
 	});
 });
 
