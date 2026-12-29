@@ -907,6 +907,46 @@ describe('run-manager phase-advance scoping and commit', () => {
 	});
 });
 
+describe('run-manager relive reconciliation input', () => {
+	beforeEach(() => {
+		settingsMock.reviewerEnabled = true;
+		vi.mocked(dbPipelineRuns.upsertPipelineRun).mockClear();
+	});
+
+	async function runAndSettle(action: () => Promise<unknown>): Promise<void> {
+		let resolveSettled!: () => void;
+		const settled = new Promise<void>((resolve) => (resolveSettled = resolve));
+		const off = subscribeRuns((event) => {
+			if (event.type === 'settled') resolveSettled();
+		});
+		try {
+			await action();
+			await settled;
+		} finally {
+			off();
+		}
+	}
+
+	it('persists reliveReconciliation into the snapshot and passes it to the pipeline input', async () => {
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: 'Rain streaks the archive windows.',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: 'Close-up of a brass key on a wooden table.',
+		};
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go', reliveReconciliation }));
+
+		expect(vi.mocked(dbPipelineRuns.upsertPipelineRun).mock.calls[0]![0].inputSnapshot.reliveReconciliation).toEqual(reliveReconciliation);
+		expect(capturedInput?.reliveReconciliation).toEqual(reliveReconciliation);
+	});
+});
+
 describe('run-manager ending alignment context', () => {
 	beforeEach(() => {
 		settingsMock.reviewerEnabled = false;

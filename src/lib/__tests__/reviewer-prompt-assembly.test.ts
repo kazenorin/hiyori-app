@@ -143,6 +143,7 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: promptFile(opts.locale, 'reviewer-prompt'),
 			quickReviewerExtractionPrompt: promptFile(opts.locale, 'quick-reviewer-prompt'),
 			editorExtractionPrompt: '',
@@ -155,6 +156,7 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 		currentScene,
 		completedScenes,
 		directorNotes: '',
+		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {

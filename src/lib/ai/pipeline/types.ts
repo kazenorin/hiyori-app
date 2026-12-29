@@ -144,6 +144,14 @@ export interface AssistantContext {
 	messageSequence: number;
 }
 
+/** Approved scene fields that reconciliation mode locks verbatim while the Writer reconciles state changes. */
+export interface ReliveReconciliationPayload {
+	sceneTitle: string;
+	background: string;
+	narrativeBody: string;
+	cg: string;
+}
+
 export interface PipelineExecution {
 	abortSignal: AbortSignal;
 	tools?: ToolSet;
@@ -183,6 +191,8 @@ export interface CommonPipelineInput {
 	initialPhases?: PhaseMetadata[];
 	/** Shared prompt-prefix context (Tiers 0–2) reused byte-identically by every phase. */
 	context: PipelineContext;
+	/** Approved finalized scene for relive reconciliation mode; locks scene fields and skips Reviewer/Editor. */
+	reliveReconciliation?: ReliveReconciliationPayload;
 }
 
 export interface PipelineInput extends CommonPipelineInput {

@@ -357,6 +357,11 @@ src:
                 - f5f88b73e5252741e81545a20685fc839be8a5096deab75092c6c862eded808a
                 - cdfca430d88c86343956ddf89b8f5c6f440a5286fffde32b3524c925a756e6e8
               updatedAt: "2026-12-26T04:33:31.241Z"
+            relive-reconciliation-prompt.md:
+              configPath: en/prompt-templates/writer/relive-reconciliation-prompt.md
+              hash: 357ae263d929ea2c01e82037c294aff1a5ed640027c2f940cb256f5b5ea0854e
+              oldHashes: []
+              updatedAt: "2026-12-29T13:10:17.256Z"
           main-chat-system-prompt.md:
             configPath: en/prompt-templates/main-chat-system-prompt.md
             hash: 1eb3f4b25341c4a75ecf9c4ccd6613bd75a1cca91da650eee14e133a457351c9
@@ -808,6 +813,11 @@ src:
                 - 2924bb32daef65e7f9ea4519c074a91beb7a9bce6b30e87237cbe856c0bd5b50
                 - bed6cdde107b6f0c308cbbb8d0b3888ef80aace78711b6e3df16769b1f7dac6b
               updatedAt: "2026-12-26T04:33:31.241Z"
+            relive-reconciliation-prompt.md:
+              configPath: zh-Hant-HK/prompt-templates/writer/relive-reconciliation-prompt.md
+              hash: e43c5676d1ab04802125fde9ebb23fef8f5f6b21e0c67ffd7ba95175ee084369
+              oldHashes: []
+              updatedAt: "2026-12-29T13:10:17.256Z"
           main-chat-system-prompt.md:
             configPath: zh-Hant-HK/prompt-templates/main-chat-system-prompt.md
             hash: dc944528d001687db127efb26fe64f7fecd73e14b8e09179a4e4a28587c90223

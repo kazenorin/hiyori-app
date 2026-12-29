@@ -112,6 +112,7 @@ function phasePrompts() {
 		guidanceWriterExtractionPrompt: GUIDANCE_WRITER_TASK,
 		phaseEventWriterExtractionPrompt: WRITER_TASK,
 		epilogueWriterExtractionPrompt: 'EPILOGUE WRITER\n\n{{endingAlignment}}',
+		reliveReconciliationPrompt: '',
 		reviewerExtractionPrompt: '',
 		quickReviewerExtractionPrompt: '',
 		editorExtractionPrompt: '',
@@ -163,6 +164,7 @@ function makeCtx(
 		currentScene: '21',
 		completedScenes: 20,
 		directorNotes: '',
+		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {

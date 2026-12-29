@@ -30,6 +30,7 @@ import type {
 	PipelineInput,
 	PipelineResult,
 	PipelineState,
+	ReliveReconciliationPayload,
 } from '#lib/ai/pipeline/types.ts';
 import type { PipelineRunKind, PipelineRunRecord, RunInputSnapshot } from '#lib/db/pipeline-runs.ts';
 import { deleteInventoryByMessages } from '#lib/db/inventory.ts';
@@ -294,6 +295,7 @@ export interface StartMainRunParams {
 	/** Player message; undefined for the initial narration of a line. */
 	message?: string;
 	rewriteDirectorNote?: string;
+	reliveReconciliation?: ReliveReconciliationPayload;
 }
 
 export async function startMainRun(params: StartMainRunParams): Promise<{ userMessage?: UIMessage; assistantMessage: UIMessage }> {
@@ -446,6 +448,7 @@ interface PrepareRunParams {
 	kind: PipelineRunKind;
 	message?: string;
 	rewriteDirectorNote?: string;
+	reliveReconciliation?: ReliveReconciliationPayload;
 	resumeRecord?: PipelineRunRecord;
 }
 
@@ -489,6 +492,7 @@ async function prepareRun(params: PrepareRunParams): Promise<{ session: Internal
 			completedScenes,
 			...(userMessage && { playerMessageId: userMessage.id }),
 			...(endingType && { endingType }),
+			...(params.reliveReconciliation && { reliveReconciliation: params.reliveReconciliation }),
 		};
 		messageId = crypto.randomUUID();
 	}
@@ -730,6 +734,7 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 		initialState: resumeRecord?.state,
 		initialPhases: resumeRecord?.phaseMetadata,
 		context,
+		...(snapshot.reliveReconciliation && { reliveReconciliation: snapshot.reliveReconciliation }),
 	};
 
 	if (isMain) return { ...common, previousScenePlot, player };

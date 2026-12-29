@@ -88,6 +88,7 @@ function makeCtx(summarizationPoint: number, opts: MakeCtxOptions = {}): Pipelin
 			guidanceWriterExtractionPrompt: 'TASK[{{providedSummary}}]\n{{memoryToolsInstruction}}\n{{inventoryToolsInstruction}}\n',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: '',
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: '',
@@ -100,6 +101,7 @@ function makeCtx(summarizationPoint: number, opts: MakeCtxOptions = {}): Pipelin
 		currentScene,
 		completedScenes,
 		directorNotes: '',
+		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {

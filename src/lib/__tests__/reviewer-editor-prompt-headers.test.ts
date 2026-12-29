@@ -85,6 +85,7 @@ function makeCtx(locale: Locale): PipelineRunContext {
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: promptFile(locale, 'reviewer/reviewer-prompt.md'),
 			quickReviewerExtractionPrompt: promptFile(locale, 'reviewer/quick-reviewer-prompt.md'),
 			editorExtractionPrompt: promptFile(locale, 'editor/editor-prompt.md'),
@@ -97,6 +98,7 @@ function makeCtx(locale: Locale): PipelineRunContext {
 		currentScene: '8',
 		completedScenes: 7,
 		directorNotes: '',
+		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {

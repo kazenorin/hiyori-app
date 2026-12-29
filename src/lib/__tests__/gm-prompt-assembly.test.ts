@@ -111,6 +111,7 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent', currentAct
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: '',
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: '',
@@ -122,6 +123,7 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent', currentAct
 		currentScene: '8',
 		completedScenes: 7,
 		directorNotes: '',
+		skipReviewerEditor: false,
 		tools: undefined,
 		story: {
 			storyId: 'story-1',

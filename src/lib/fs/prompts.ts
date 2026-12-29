@@ -46,6 +46,7 @@ export const writerRoleLoader = createLoader('writer/writer-role.md');
 export const guidanceWriterExtractionPromptLoader = createLoader('writer/guidance-writer-extraction-prompt.md');
 export const phaseEventWriterExtractionPromptLoader = createLoader('writer/phase-event-writer-extraction-prompt.md');
 export const epilogueWriterExtractionPromptLoader = createLoader('writer/epilogue-writer-extraction-prompt.md');
+export const reliveReconciliationPromptLoader = createLoader('writer/relive-reconciliation-prompt.md');
 
 // === Review pipeline ===
 

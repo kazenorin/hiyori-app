@@ -27,6 +27,8 @@ export interface StreamingPhaseParams {
 	onAttemptStart?: () => void;
 	/** Runs on the candidate state before an attempt is accepted; throw to retry the phase. */
 	validateState?: (candidateState: PipelineState) => void;
+	/** Tool-only phases may legitimately produce no text (reconciliation Writer runs). */
+	allowEmptyText?: boolean;
 }
 
 export function updateState(prev: PipelineState, patch: Partial<PipelineState>): PipelineState {
@@ -112,6 +114,7 @@ export async function executeStreamingPhase(
 		buildStateUpdate,
 		onAttemptStart,
 		validateState,
+		allowEmptyText,
 	} = params;
 	let remainingRetries = retryConfig.retryCount;
 	let lastError: Error | undefined;
@@ -131,7 +134,8 @@ export async function executeStreamingPhase(
 				callbacks,
 				{ retryCount: remainingRetries, backoffIntervalSeconds: retryConfig.backoffIntervalSeconds },
 				descriptors,
-				onAttemptStart
+				onAttemptStart,
+				allowEmptyText
 			);
 			const candidateState = updateState(state, buildStateUpdate(streamResult.state));
 			validateState?.(candidateState);
@@ -167,7 +171,8 @@ async function runStreamingPhase(
 	callbacks: PipelineCallbacks,
 	retryConfig: RetryConfig,
 	descriptors: OutputDescriptor[],
-	onAttemptStart?: () => void
+	onAttemptStart?: () => void,
+	allowEmptyText?: boolean
 ): Promise<{ state: StreamState; metadata: StreamResultMetadata; retriesConsumed: number }> {
 	if (!providerConfig) {
 		throw new Error(ERR_NO_PROVIDER_FOR_PHASE(phaseName));
@@ -187,6 +192,7 @@ async function runStreamingPhase(
 		tools,
 		abortSignal,
 		descriptors,
+		allowEmptyText,
 		onAttemptStart,
 		onRetry: callbacks.onPhaseRetry
 			? (attempt: number, maxAttempts: number) => {
