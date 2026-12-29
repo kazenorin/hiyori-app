@@ -3,27 +3,44 @@
 	import { ArrowLeft, X } from '@lucide/svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import {
-		closeSettingsDialog,
+		cancelPendingLeave,
+		confirmPendingLeave,
 		getActiveSection,
+		getHasUnsavedChanges,
+		getPendingLeaveAction,
 		isSettingsDialogOpen,
-		setActiveSection,
+		requestActiveSection,
+		requestCloseSettingsDialog,
 		type SectionId,
 	} from './settings-dialog-state.svelte';
 	import { getVisibleSections } from './settings-sections';
+	import Button from '#lib/components/ui/Button.svelte';
+	import Modal from '#lib/components/ui/Modal.svelte';
 
 	const sections = $derived(getVisibleSections());
 	const active = $derived(sections.find((s) => s.id === getActiveSection()) ?? sections[0]);
+	const hasUnsaved = $derived(getHasUnsavedChanges());
+	const confirmDiscardOpen = $derived(getPendingLeaveAction() !== null);
 
 	function handleOpenChange(details: { open: boolean }): void {
-		if (!details.open) closeSettingsDialog();
+		if (!details.open) requestCloseSettingsDialog();
 	}
 
 	function select(id: SectionId): void {
-		setActiveSection(id);
+		requestActiveSection(id);
+	}
+
+	function handleEscapeKeyDown(event: KeyboardEvent): void {
+		if (document.querySelector('[data-modal-overlay]')) event.preventDefault();
 	}
 </script>
 
-<Dialog open={isSettingsDialogOpen()} onOpenChange={handleOpenChange}>
+<Dialog
+	open={isSettingsDialogOpen()}
+	onOpenChange={handleOpenChange}
+	closeOnInteractOutside={!hasUnsaved}
+	onEscapeKeyDown={handleEscapeKeyDown}
+>
 	<Dialog.Backdrop class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
 	<Dialog.Positioner class="fixed inset-0 z-50 flex items-center justify-center p-2 md:p-4">
 		<Dialog.Content
@@ -35,7 +52,7 @@
 					class="btn btn-sm preset-tonal shrink-0 min-h-11 px-2"
 					type="button"
 					aria-label={t('settings.back')}
-					onclick={closeSettingsDialog}
+					onclick={requestCloseSettingsDialog}
 				>
 					<ArrowLeft size={18} />
 				</button>
@@ -89,20 +106,34 @@
 							class="hidden md:inline-flex btn btn-sm preset-tonal shrink-0"
 							type="button"
 							aria-label={t('settings.close')}
-							onclick={closeSettingsDialog}
+							onclick={requestCloseSettingsDialog}
 						>
 							<X size={16} />
 						</button>
 					</header>
 					<p class="md:hidden px-4 pt-3 text-xs text-surface-500">{t('settings.settingsAutoSaved')}</p>
 					<div class="flex-1 overflow-y-auto p-4 md:p-6">
-						{#if active}
+						{#if isSettingsDialogOpen() && active}
 							{const Section = $derived(active.component)}
 							<Section />
 						{/if}
 					</div>
 				</div>
 			</div>
+
+			<Modal open={confirmDiscardOpen} variant="danger" title={t('settings.unsavedChangesTitle')} onclose={cancelPendingLeave}>
+				{#snippet body()}
+					<p class="text-sm text-surface-700-300">{t('settings.unsavedChangesDescription')}</p>
+				{/snippet}
+				{#snippet footer()}
+					<div class="flex gap-2">
+						<Button class="flex-1 min-h-11" onclick={cancelPendingLeave}>{t('settings.keepEditing')}</Button>
+						<Button variant="filled-error" class="flex-1 min-h-11" onclick={confirmPendingLeave}>
+							{t('settings.discardChanges')}
+						</Button>
+					</div>
+				{/snippet}
+			</Modal>
 		</Dialog.Content>
 	</Dialog.Positioner>
 </Dialog>

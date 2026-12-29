@@ -69,7 +69,7 @@
 	}
 </script>
 
-<Modal open={true} title={t('settings.catalog.selectModelsTitle', { provider: providerName })} width="xl" onclose={oncancel}>
+<Modal open={true} title={t('settings.catalog.selectModelsTitle', { provider: providerName })} width="xl" onclose={done}>
 	{#snippet body()}
 		<div class="flex flex-wrap items-center gap-2">
 			<div class="relative min-w-0 flex-1">

@@ -16,6 +16,7 @@
 	let { open = $bindable(), title, variant = 'default', onclose, width = 'sm', body, footer }: Props = $props();
 
 	let panelRef: HTMLDivElement | null = $state(null);
+	let overlayEl: HTMLDivElement | undefined = $state();
 	const titleId = `modal-title-${Math.random().toString(36).slice(2, 9)}`;
 
 	$effect(() => {
@@ -29,10 +30,28 @@
 		}
 	});
 
-	function handleKeydown(e: KeyboardEvent) {
-		if (e.key === 'Escape') {
+	$effect(() => {
+		if (!open) return;
+		const onKeydown = (e: KeyboardEvent) => {
+			if (e.key !== 'Escape' || e.isComposing) return;
+			const overlays = document.querySelectorAll('[data-modal-overlay]');
+			if (!overlayEl || overlays[overlays.length - 1] !== overlayEl) return;
+			e.stopImmediatePropagation();
 			onclose?.();
-		} else if (e.key === 'Tab' && panelRef) {
+		};
+		// Defer to next macrotask so a capture-phase Escape that opened this modal
+		// cannot dismiss it during the same event's bubble phase on window.
+		const timer = setTimeout(() => {
+			window.addEventListener('keydown', onKeydown);
+		}, 0);
+		return () => {
+			clearTimeout(timer);
+			window.removeEventListener('keydown', onKeydown);
+		};
+	});
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Tab' && panelRef) {
 			const focusable = panelRef.querySelectorAll<HTMLElement>(
 				'button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
 			);
@@ -53,10 +72,12 @@
 {#if open}
 	<!-- svelte-ignore a11y_no_static_element_interactions -->
 	<div
+		bind:this={overlayEl}
 		role="dialog"
 		aria-modal="true"
 		aria-labelledby={titleId}
 		tabindex="-1"
+		data-modal-overlay
 		class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-sm"
 		onclick={() => onclose?.()}
 		onkeydown={handleKeydown}

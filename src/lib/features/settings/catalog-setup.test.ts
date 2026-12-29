@@ -1,6 +1,15 @@
 import { describe, it, expect } from 'vitest';
 import type { CatalogModelEntry, EligibleModel, EligibleProvider } from '#lib/ai/catalog/types.ts';
-import { buildSelectorRows, projectCatalogEntries, removedEntryIds, toModelSnapshot } from './catalog-setup';
+import {
+	buildSelectorRows,
+	cloneDraftsMap,
+	hasCatalogSetupChanges,
+	projectCatalogEntries,
+	removedEntryIds,
+	toModelSnapshot,
+	type CatalogSetupSnapshot,
+	type EntryDraft,
+} from './catalog-setup';
 
 const provider: EligibleProvider = {
 	id: 'acme',
@@ -174,5 +183,115 @@ describe('projectCatalogEntries', () => {
 		});
 		expect(entries.map((item) => item.id)).toEqual(['e1', 'e2', 'e3']);
 		expect(entries.every((item) => item.providerType === 'openai-compatible')).toBe(true);
+	});
+});
+
+function snapshot(overrides: Partial<CatalogSetupSnapshot> = {}): CatalogSetupSnapshot {
+	return {
+		displayName: 'Acme',
+		apiKey: '',
+		baseURL: 'https://api.acme.test/v1',
+		corsBypassEnabled: false,
+		wispProxyUrl: 'ws://localhost:6001',
+		selectedIds: new Set<string>(),
+		drafts: new Map<string, EntryDraft>(),
+		...overrides,
+	};
+}
+
+describe('hasCatalogSetupChanges', () => {
+	it('reports no changes for identical edit-mode and empty add-mode snapshots', () => {
+		const edit = snapshot({
+			apiKey: 'secret',
+			selectedIds: new Set(['acme/current']),
+			drafts: new Map([['acme/current', { callSettings: { temperature: 0.7 }, reasoningToggle: 'on', reasoningBudget: 1024 }]]),
+		});
+		expect(
+			hasCatalogSetupChanges(edit, {
+				...edit,
+				selectedIds: new Set(edit.selectedIds),
+				drafts: cloneDraftsMap(edit.drafts),
+			})
+		).toBe(false);
+		expect(hasCatalogSetupChanges(snapshot(), snapshot())).toBe(false);
+	});
+
+	it('trims displayName and treats whitespace-only apiKey the same as an empty one', () => {
+		const initial = snapshot({ displayName: 'Acme', apiKey: '' });
+		expect(hasCatalogSetupChanges(initial, snapshot({ displayName: '  Acme  ' }))).toBe(false);
+		expect(hasCatalogSetupChanges(initial, snapshot({ apiKey: '   ' }))).toBe(false);
+		expect(hasCatalogSetupChanges(snapshot({ apiKey: '   ' }), snapshot({ apiKey: '' }))).toBe(false);
+		expect(hasCatalogSetupChanges(initial, snapshot({ displayName: 'Acme Labs' }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, snapshot({ apiKey: 'secret' }))).toBe(true);
+		expect(hasCatalogSetupChanges(snapshot({ apiKey: ' secret ' }), snapshot({ apiKey: 'secret' }))).toBe(true);
+	});
+
+	it('treats clearing displayName to empty or whitespace as clean when it falls back to the provider name', () => {
+		const initial = snapshot({ displayName: 'Acme' });
+		expect(hasCatalogSetupChanges(initial, snapshot({ displayName: '' }), 'Acme')).toBe(false);
+		expect(hasCatalogSetupChanges(initial, snapshot({ displayName: '   ' }), 'Acme')).toBe(false);
+	});
+
+	it('treats clearing a custom displayName as dirty when the provider name differs', () => {
+		const initial = snapshot({ displayName: 'My Custom OpenAI' });
+		expect(hasCatalogSetupChanges(initial, snapshot({ displayName: '' }), 'Acme')).toBe(true);
+		expect(hasCatalogSetupChanges(initial, snapshot({ displayName: '   ' }), 'Acme')).toBe(true);
+	});
+
+	it('detects connection field changes', () => {
+		const initial = snapshot();
+		expect(hasCatalogSetupChanges(initial, snapshot({ baseURL: 'https://other.test/v1' }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, snapshot({ corsBypassEnabled: true }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, snapshot({ wispProxyUrl: 'ws://localhost:7001' }))).toBe(true);
+	});
+
+	it('detects selected model changes and clears once the selection is restored', () => {
+		const initial = snapshot({ selectedIds: new Set(['acme/current']) });
+		expect(hasCatalogSetupChanges(initial, snapshot({ selectedIds: new Set(['acme/current', 'acme/beta']) }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, snapshot({ selectedIds: new Set(['acme/beta']) }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, snapshot({ selectedIds: new Set() }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, snapshot({ selectedIds: new Set(['acme/current']) }))).toBe(false);
+	});
+
+	it('detects draft changes on selected models and clears when reverted', () => {
+		const initial = snapshot({
+			selectedIds: new Set(['acme/current']),
+			drafts: new Map([['acme/current', { callSettings: { temperature: 0.7 } }]]),
+		});
+		const withDrafts = (draft: EntryDraft) =>
+			snapshot({ selectedIds: new Set(['acme/current']), drafts: new Map([['acme/current', draft]]) });
+
+		expect(hasCatalogSetupChanges(initial, withDrafts({ callSettings: { temperature: 0.2 } }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, withDrafts({ callSettings: { temperature: 0.7 }, reasoningToggle: 'on' }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, withDrafts({ callSettings: { temperature: 0.7 }, reasoningBudget: 2048 }))).toBe(true);
+		expect(hasCatalogSetupChanges(initial, withDrafts({ callSettings: { temperature: 0.7 } }))).toBe(false);
+	});
+
+	it('treats missing, empty, and all-undefined callSettings drafts as equal', () => {
+		const initial = snapshot({ selectedIds: new Set(['acme/current']) });
+		const withDraft = (draft: EntryDraft) =>
+			snapshot({ selectedIds: new Set(['acme/current']), drafts: new Map([['acme/current', draft]]) });
+
+		expect(hasCatalogSetupChanges(initial, withDraft({ callSettings: undefined }))).toBe(false);
+		expect(hasCatalogSetupChanges(initial, withDraft({ callSettings: {} }))).toBe(false);
+		expect(hasCatalogSetupChanges(initial, withDraft({ callSettings: { temperature: undefined } }))).toBe(false);
+	});
+
+	it('ignores draft changes on unselected models', () => {
+		const initial = snapshot({
+			selectedIds: new Set(['acme/current']),
+			drafts: new Map([
+				['acme/current', { callSettings: { temperature: 0.7 } }],
+				['acme/beta', { callSettings: { temperature: 0.7 } }],
+			]),
+		});
+		const current = snapshot({
+			selectedIds: new Set(['acme/current']),
+			drafts: new Map([
+				['acme/current', { callSettings: { temperature: 0.7 } }],
+				['acme/beta', { callSettings: { temperature: 0.1 }, reasoningToggle: 'off' }],
+			]),
+		});
+		expect(hasCatalogSetupChanges(initial, current)).toBe(false);
 	});
 });

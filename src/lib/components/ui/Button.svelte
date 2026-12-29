@@ -2,6 +2,7 @@
 	const VARIANT_CLASS = {
 		tonal: 'btn preset-tonal',
 		filled: 'btn preset-filled',
+		'filled-primary': 'btn preset-filled-primary-500',
 		'filled-error': 'btn preset-filled-error-500',
 		outline: 'btn preset-outlined',
 		ghost: 'btn preset-ghost',

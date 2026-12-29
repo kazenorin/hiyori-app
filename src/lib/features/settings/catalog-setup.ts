@@ -1,3 +1,4 @@
+import { isEqual, omitBy } from 'lodash-es';
 import { resolveModelWiring } from '#lib/ai/catalog/eligibility.ts';
 import type { CatalogModelEntry, EligibleModel, EligibleProvider, ModelSnapshot } from '#lib/ai/catalog/types.ts';
 import type { ProviderCallSettings } from '#lib/stores/settings.svelte.ts';
@@ -6,6 +7,59 @@ export interface EntryDraft {
 	callSettings?: ProviderCallSettings;
 	reasoningToggle?: 'on' | 'off';
 	reasoningBudget?: number;
+}
+
+export interface CatalogSetupSnapshot {
+	displayName: string;
+	apiKey: string;
+	baseURL: string;
+	corsBypassEnabled: boolean;
+	wispProxyUrl: string;
+	selectedIds: ReadonlySet<string>;
+	drafts: ReadonlyMap<string, EntryDraft>;
+}
+
+export function cloneDraftsMap(drafts: ReadonlyMap<string, EntryDraft>): Map<string, EntryDraft> {
+	return new Map(
+		[...drafts].map(([modelId, draft]) => [
+			modelId,
+			{ ...draft, ...(draft.callSettings ? { callSettings: { ...draft.callSettings } } : {}) },
+		])
+	);
+}
+
+export function normalizeEntryDraft(draft: EntryDraft | undefined): EntryDraft {
+	const normalized = omitBy(draft ?? {}, (value) => value === undefined) as EntryDraft;
+	const callSettings = normalized.callSettings
+		? (omitBy(normalized.callSettings, (value) => value === undefined) as ProviderCallSettings)
+		: undefined;
+	if (!callSettings || Object.keys(callSettings).length === 0) {
+		delete normalized.callSettings;
+	} else {
+		normalized.callSettings = callSettings;
+	}
+	return normalized;
+}
+
+export function hasCatalogSetupChanges(
+	initial: CatalogSetupSnapshot,
+	current: CatalogSetupSnapshot,
+	fallbackDisplayName?: string
+): boolean {
+	const normalizeDisplayName = (name: string) => name.trim() || fallbackDisplayName || '';
+	if (normalizeDisplayName(initial.displayName) !== normalizeDisplayName(current.displayName)) return true;
+	if ((initial.apiKey.trim() ? initial.apiKey : undefined) !== (current.apiKey.trim() ? current.apiKey : undefined)) return true;
+	if (initial.baseURL !== current.baseURL) return true;
+	if (initial.corsBypassEnabled !== current.corsBypassEnabled) return true;
+	if (initial.wispProxyUrl !== current.wispProxyUrl) return true;
+	if (initial.selectedIds.size !== current.selectedIds.size) return true;
+	for (const modelId of initial.selectedIds) {
+		if (!current.selectedIds.has(modelId)) return true;
+	}
+	for (const modelId of current.selectedIds) {
+		if (!isEqual(normalizeEntryDraft(initial.drafts.get(modelId)), normalizeEntryDraft(current.drafts.get(modelId)))) return true;
+	}
+	return false;
 }
 
 export interface SelectorModelRow {

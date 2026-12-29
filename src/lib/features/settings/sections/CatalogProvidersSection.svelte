@@ -245,12 +245,14 @@
 	</Card>
 {:else}
 	<Card>
-		<CatalogSetup
-			entity={setupEntity ?? null}
-			catalogProvider={setupCatalogProvider ?? null}
-			focusEntryId={setupFocusEntryId}
-			onsave={handleSaveSetup}
-			oncancel={backFromSetup}
-		/>
+		{#key setupEntityId ?? setupProvider?.id}
+			<CatalogSetup
+				entity={setupEntity ?? null}
+				catalogProvider={setupCatalogProvider ?? null}
+				focusEntryId={setupFocusEntryId}
+				onsave={handleSaveSetup}
+				oncancel={backFromSetup}
+			/>
+		{/key}
 	</Card>
 {/if}

@@ -6,7 +6,14 @@
 	import { resolveEndpoint, resolveProviderType } from '#lib/ai/catalog/eligibility.ts';
 	import type { CatalogProviderEntity, EligibleProvider } from '#lib/ai/catalog/types.ts';
 	import type { Provider } from '#lib/stores/settings.svelte.ts';
-	import { projectCatalogEntries, type EntryDraft } from '#lib/features/settings/catalog-setup.ts';
+	import {
+		cloneDraftsMap,
+		hasCatalogSetupChanges,
+		projectCatalogEntries,
+		type CatalogSetupSnapshot,
+		type EntryDraft,
+	} from '#lib/features/settings/catalog-setup.ts';
+	import { requestDiscardChanges, setHasUnsavedChanges } from '#lib/features/settings/settings-dialog-state.svelte.ts';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import TextField from '#lib/components/ui/TextField.svelte';
@@ -52,6 +59,16 @@
 			{ callSettings: entry.callSettings, reasoningToggle: entry.reasoningToggle, reasoningBudget: entry.reasoningBudget },
 		])
 	);
+	// svelte-ignore state_referenced_locally
+	const initialSnapshot: CatalogSetupSnapshot = {
+		displayName,
+		apiKey,
+		baseURL,
+		corsBypassEnabled,
+		wispProxyUrl,
+		selectedIds: new Set(selectedIds),
+		drafts: cloneDraftsMap(drafts),
+	};
 
 	// svelte-ignore state_referenced_locally
 	const initialFocusModelId = focusEntryId ? (entity?.enabledModels.find((entry) => entry.id === focusEntryId)?.modelId ?? null) : null;
@@ -67,6 +84,26 @@
 		catalogProvider ? catalogProvider.models.filter((model) => model.status !== 'deprecated').length : null
 	);
 	const canSave = $derived(selectedIds.size > 0);
+	const isDirty = $derived(
+		hasCatalogSetupChanges(
+			initialSnapshot,
+			{
+				displayName,
+				apiKey,
+				baseURL,
+				corsBypassEnabled,
+				wispProxyUrl,
+				selectedIds,
+				drafts,
+			},
+			providerName
+		)
+	);
+
+	$effect(() => {
+		setHasUnsavedChanges(isDirty);
+		return () => setHasUnsavedChanges(false);
+	});
 
 	function openSelector(): void {
 		selectorOpen = true;
@@ -84,6 +121,14 @@
 	function handleSelectorCancel(): void {
 		selectorOpen = false;
 		pendingFocusModelId = null;
+	}
+
+	function handleCancel(): void {
+		if (!isDirty) {
+			oncancel();
+			return;
+		}
+		requestDiscardChanges(oncancel);
 	}
 
 	function handleSave(): void {
@@ -111,7 +156,7 @@
 
 <div class="space-y-4">
 	<div class="flex flex-wrap items-center gap-2">
-		<button class="btn preset-tonal btn-sm inline-flex min-h-11 items-center gap-1.5 px-2.5" type="button" onclick={oncancel}>
+		<button class="btn preset-tonal btn-sm inline-flex min-h-11 items-center gap-1.5 px-2.5" type="button" onclick={handleCancel}>
 			<Icon name="chevron-left" class="h-4 w-4" />
 			{t('settings.back')}
 		</button>
@@ -181,8 +226,18 @@
 	</div>
 
 	<div class="flex flex-wrap items-center gap-2">
-		<Button variant="filled" class="min-h-11" disabled={!canSave} onclick={handleSave}>{t('settings.save')}</Button>
-		<Button class="min-h-11" onclick={oncancel}>{t('settings.cancel')}</Button>
+		<Button
+			variant={isDirty && canSave ? 'filled-primary' : 'filled'}
+			class="min-h-11 {isDirty && canSave ? 'font-semibold ring-2 ring-primary-500/35 shadow-sm' : ''}"
+			disabled={!canSave}
+			onclick={handleSave}
+		>
+			{t('settings.save')}
+		</Button>
+		<Button class="min-h-11" onclick={handleCancel}>{t('settings.cancel')}</Button>
+		{#if isDirty}
+			<span class="badge preset-tonal text-xs text-warning-600-400">{t('settings.unsavedChangesBadge')}</span>
+		{/if}
 		{#if !canSave}
 			<span class="self-center text-xs text-surface-500">{t('settings.catalog.selectAtLeastOne')}</span>
 		{/if}
