@@ -6,7 +6,11 @@
   <p class="text-surface-800-200 mb-0"><strong class="text-primary-700-500">背景: </strong> {{background}}</p>
 </div>
 
+<div class="narrative-body">
+
 {{narrativeBody}}
+
+</div>
 
 <aside class="text-surface-600-400 text-sm border-t border-surface-200-800 pt-4 mt-5">
   <strong class="text-primary-700-500">[CG: </strong> {{cg}} <strong class="text-primary-700-500">]</strong>

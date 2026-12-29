@@ -4,6 +4,7 @@
 	import MarkdownContent from './MarkdownContent.svelte';
 	import { Accordion } from '@skeletonlabs/skeleton-svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import DecisionChoicesList from '#lib/components/chat/DecisionChoicesList.svelte';
 
 	interface Props {
 		decisions: string[];
@@ -138,44 +139,7 @@
 				{#if decisions.length > 0}
 					<div class="space-y-1">
 						<span class="text-xs font-medium text-surface-500 uppercase tracking-wider">{t('components.chatControls.decisions')}</span>
-						<div class="mt-1 space-y-2">
-							{#each decisions as decision, i (i)}
-								<button
-									class="btn preset-filled-primary-500 w-full h-11 text-left whitespace-normal line-clamp-2"
-									type="button"
-									onclick={() => handleDecision(decision)}
-									disabled={isBusy}
-								>
-									<span class="flex items-center gap-2">
-										<span class="flex-1 min-w-0">{decision}</span>
-										{#if onAppendDecision}
-											<span
-												class="shrink-0 opacity-80 hover:opacity-100"
-												role="button"
-												tabindex={isBusy ? -1 : 0}
-												aria-label={t('components.chatControls.appendDecision')}
-												onclick={(e) => {
-													e.stopPropagation();
-													e.preventDefault();
-													if (isBusy) return;
-													onAppendDecision(decision);
-												}}
-												onkeydown={(e) => {
-													if (e.key === 'Enter' || e.key === ' ') {
-														e.preventDefault();
-														e.stopPropagation();
-														if (isBusy) return;
-														onAppendDecision(decision);
-													}
-												}}
-											>
-												<Icon name="message-square-plus" class="h-4 w-4" />
-											</span>
-										{/if}
-									</span>
-								</button>
-							{/each}
-						</div>
+						<DecisionChoicesList {decisions} {isBusy} onDecisionClick={handleDecision} {onAppendDecision} numbered={false} touch />
 					</div>
 				{/if}
 				{#if decisionsUnavailable}

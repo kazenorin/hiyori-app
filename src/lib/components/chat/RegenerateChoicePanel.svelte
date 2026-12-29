@@ -7,6 +7,7 @@
 		onTryAgain: () => void;
 		onDescribeChanges: (text: string) => void;
 		onCancel: () => void;
+		onRelive?: () => void;
 	}
 
 	interface Props {
@@ -66,6 +67,17 @@
 					<Icon name="edit" class="w-3.5 h-3.5" />
 					{t('chat.describeChanges')}
 				</button>
+				{#if actions.onRelive}
+					<button
+						class="btn preset-tonal text-xs gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+						disabled={isBusy}
+						title={t('chat.relive.hint')}
+						onclick={actions.onRelive}
+					>
+						<Icon name="history" class="w-3.5 h-3.5" />
+						{t('chat.relive.action')}
+					</button>
+				{/if}
 				<button class="btn preset-tonal text-xs" onclick={actions.onCancel}>
 					{t('chat.cancel')}
 				</button>
@@ -94,16 +106,27 @@
 				</button>
 			</div>
 		{:else}
-			<div class="flex flex-wrap gap-2">
-				<button class="btn preset-filled-primary-500 flex-1 min-h-11 gap-2" disabled={isBusy} onclick={actions.onTryAgain}>
+			<div class="grid grid-cols-2 gap-2">
+				<button class="btn preset-filled-primary-500 min-h-11 gap-2" disabled={isBusy} onclick={actions.onTryAgain}>
 					<Icon name="regenerate" class="w-4 h-4" />
 					{t('chat.tryAgain')}
 				</button>
-				<button class="btn preset-filled-success-500 flex-1 min-h-11 gap-2" onclick={handleDescribeChanges}>
+				<button class="btn preset-filled-success-500 min-h-11 gap-2" onclick={handleDescribeChanges}>
 					<Icon name="edit" class="w-4 h-4" />
 					{t('chat.describeChanges')}
 				</button>
-				<button class="btn preset-tonal min-h-11 px-4" onclick={actions.onCancel}>
+				{#if actions.onRelive}
+					<button
+						class="btn preset-tonal min-h-11 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+						disabled={isBusy}
+						title={t('chat.relive.hint')}
+						onclick={actions.onRelive}
+					>
+						<Icon name="history" class="w-4 h-4" />
+						{t('chat.relive.action')}
+					</button>
+				{/if}
+				<button class="btn preset-tonal min-h-11 gap-2 {actions.onRelive ? '' : 'col-span-2'}" onclick={actions.onCancel}>
 					{t('chat.cancel')}
 				</button>
 			</div>

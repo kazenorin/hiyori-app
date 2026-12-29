@@ -639,6 +639,19 @@
 			"deleteChat": "Remove chat",
 			"questionCount_one": "{{count}} question",
 			"questionCount_other": "{{count}} questions"
+		},
+		"relive": {
+			"action": "Relive",
+			"hint": "Relive this scene"
+		},
+		"selection": {
+			"adjust": "Adjust paragraph selection",
+			"previous": "Previous",
+			"next": "Next",
+			"expandPrevious": "Include previous paragraph",
+			"shrinkStart": "Remove previous paragraph",
+			"expandNext": "Include next paragraph",
+			"shrinkEnd": "Remove next paragraph"
 		}
 	},
 	"sidebar": {

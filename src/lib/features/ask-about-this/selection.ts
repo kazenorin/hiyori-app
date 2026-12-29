@@ -3,6 +3,21 @@ export interface SelectionCapture {
 	rect: { x: number; y: number; width: number; height: number };
 }
 
+export type SelectionSection = 'narrative' | 'background' | 'cg';
+
+export interface MobileBlockSelection {
+	section: SelectionSection;
+	blocks: HTMLElement[];
+	pivotIndex: number;
+	startIndex: number;
+	endIndex: number;
+	range: Range;
+	text: string;
+}
+
+const NARRATIVE_BLOCK_TAGS = new Set(['P', 'BLOCKQUOTE', 'PRE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'TABLE', 'FIGURE']);
+const LIST_TAGS = new Set(['UL', 'OL']);
+
 function isWordChar(text: string, index: number): boolean {
 	return index >= 0 && index < text.length && !/\s/.test(text[index]);
 }
@@ -127,4 +142,185 @@ export function sentenceRangeAt(container: HTMLElement, x: number, y: number): {
 	const text = caret.node.data.slice(start, end).trim();
 	if (!text) return null;
 	return { range, text };
+}
+
+function elementAtNode(node: Node | null): Element | null {
+	if (!node) return null;
+	if (node.nodeType === Node.ELEMENT_NODE) return node as Element;
+	return node.parentElement;
+}
+
+function hasText(element: Element): boolean {
+	return (element.textContent ?? '').trim() !== '';
+}
+
+function collectListItems(list: Element): HTMLElement[] {
+	const items: HTMLElement[] = [];
+	for (const item of Array.from(list.children)) {
+		if (item instanceof HTMLElement && item.tagName === 'LI' && hasText(item)) items.push(item);
+	}
+	return items;
+}
+
+function collectChildBlocks(parent: Element): HTMLElement[] {
+	const blocks: HTMLElement[] = [];
+	for (const child of Array.from(parent.children)) {
+		if (!(child instanceof HTMLElement)) continue;
+		const tag = child.tagName;
+		if (LIST_TAGS.has(tag)) {
+			blocks.push(...collectListItems(child));
+			continue;
+		}
+		if (NARRATIVE_BLOCK_TAGS.has(tag) && hasText(child)) blocks.push(child);
+	}
+	return blocks;
+}
+
+function findMarkdownRoot(container: HTMLElement): HTMLElement {
+	return container.querySelector<HTMLElement>('.markdown-content') ?? container;
+}
+
+function findNarrativeBody(container: HTMLElement): HTMLElement | null {
+	if (container.matches('.narrative-body')) return container;
+	return container.querySelector<HTMLElement>('.narrative-body');
+}
+
+export function findNarrativeBlocks(container: HTMLElement): HTMLElement[] {
+	const body = findNarrativeBody(container);
+	if (body) return collectChildBlocks(body);
+
+	const root = findMarkdownRoot(container);
+	const blocks: HTMLElement[] = [];
+	for (const child of Array.from(root.children)) {
+		if (!(child instanceof HTMLElement)) continue;
+		const tag = child.tagName;
+		if (tag === 'HEADER' || tag === 'ASIDE' || tag === 'DIV') continue;
+		if (LIST_TAGS.has(tag)) {
+			blocks.push(...collectListItems(child));
+			continue;
+		}
+		if (NARRATIVE_BLOCK_TAGS.has(tag) && hasText(child)) blocks.push(child);
+	}
+	return blocks;
+}
+
+function findBackgroundContainer(container: HTMLElement, target: Element): HTMLElement | null {
+	const root = findMarkdownRoot(container);
+	const narrativeBody = findNarrativeBody(container);
+	for (const child of Array.from(root.children)) {
+		if (!(child instanceof HTMLElement) || child.tagName !== 'DIV') continue;
+		if (narrativeBody && (child === narrativeBody || child.contains(narrativeBody))) continue;
+		if (child === target || child.contains(target)) return child;
+	}
+	return null;
+}
+
+function buildBlockRange(blocks: HTMLElement[], startIndex: number, endIndex: number): Range {
+	const first = blocks[startIndex];
+	const last = blocks[endIndex];
+	const range = first.ownerDocument.createRange();
+	range.setStart(first, 0);
+	range.setEnd(last, last.childNodes.length);
+	return range;
+}
+
+function joinBlockText(blocks: HTMLElement[], startIndex: number, endIndex: number): string {
+	return blocks
+		.slice(startIndex, endIndex + 1)
+		.map((block) => (block.textContent ?? '').trim())
+		.filter((text) => text !== '')
+		.join('\n\n');
+}
+
+function singleBlockSelection(section: SelectionSection, block: HTMLElement): MobileBlockSelection {
+	return {
+		section,
+		blocks: [block],
+		pivotIndex: 0,
+		startIndex: 0,
+		endIndex: 0,
+		range: buildBlockRange([block], 0, 0),
+		text: (block.textContent ?? '').trim(),
+	};
+}
+
+export function detectSelectionSection(container: HTMLElement, range: Range): SelectionSection {
+	const startElement = elementAtNode(range.startContainer);
+	const commonElement = elementAtNode(range.commonAncestorContainer);
+	const candidates = [startElement, commonElement];
+
+	for (const candidate of candidates) {
+		if (!candidate) continue;
+		const aside = candidate.closest('aside');
+		if (aside && container.contains(aside)) return 'cg';
+		const body = candidate.closest('.narrative-body');
+		if (body && container.contains(body)) return 'narrative';
+	}
+
+	const blocks = findNarrativeBlocks(container);
+	for (const candidate of candidates) {
+		if (!candidate) continue;
+		if (blocks.some((block) => block === candidate || block.contains(candidate))) return 'narrative';
+	}
+
+	for (const candidate of candidates) {
+		if (!candidate) continue;
+		const header = candidate.closest('header');
+		if (header && container.contains(header)) return 'background';
+		if (findBackgroundContainer(container, candidate)) return 'background';
+	}
+
+	return 'background';
+}
+
+export function mobileBlockSelectionAt(container: HTMLElement, target: EventTarget | null): MobileBlockSelection | null {
+	const targetElement = elementAtNode(target as Node | null);
+	if (!targetElement || (targetElement !== container && !container.contains(targetElement))) return null;
+
+	const header = targetElement.closest('header');
+	if (header && container.contains(header)) return null;
+
+	const aside = targetElement.closest('aside');
+	if (aside instanceof HTMLElement && container.contains(aside)) {
+		return singleBlockSelection('cg', aside);
+	}
+
+	const blocks = findNarrativeBlocks(container);
+	const pivotIndex = blocks.findIndex((block) => block === targetElement || block.contains(targetElement));
+	if (pivotIndex !== -1) {
+		return {
+			section: 'narrative',
+			blocks,
+			pivotIndex,
+			startIndex: pivotIndex,
+			endIndex: pivotIndex,
+			range: buildBlockRange(blocks, pivotIndex, pivotIndex),
+			text: (blocks[pivotIndex].textContent ?? '').trim(),
+		};
+	}
+
+	const background = findBackgroundContainer(container, targetElement);
+	if (background) return singleBlockSelection('background', background);
+
+	return null;
+}
+
+export function adjustParagraphSelection(selection: MobileBlockSelection, edge: 'start' | 'end', delta: -1 | 1): MobileBlockSelection {
+	if (selection.section !== 'narrative' || selection.blocks.length === 0) return selection;
+
+	let startIndex = selection.startIndex;
+	let endIndex = selection.endIndex;
+	if (edge === 'start') {
+		startIndex = Math.min(selection.pivotIndex, Math.max(0, selection.startIndex + delta));
+	} else {
+		endIndex = Math.max(selection.pivotIndex, Math.min(selection.blocks.length - 1, selection.endIndex + delta));
+	}
+
+	return {
+		...selection,
+		startIndex,
+		endIndex,
+		range: buildBlockRange(selection.blocks, startIndex, endIndex),
+		text: joinBlockText(selection.blocks, startIndex, endIndex),
+	};
 }

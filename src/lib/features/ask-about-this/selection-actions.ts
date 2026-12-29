@@ -1,10 +1,13 @@
 import type { IconName } from '#lib/ui/icons.ts';
+import type { SelectionSection } from './selection.ts';
 import { openAskDialog } from './ask-dialog-state.svelte.ts';
 
 export interface SelectionActionContext {
 	messageId: string;
 	excerpt: string;
 	close: () => void;
+	isLatestEligibleScene?: boolean;
+	section?: SelectionSection;
 }
 
 export interface SelectionAction {
@@ -14,8 +17,13 @@ export interface SelectionAction {
 	run: (ctx: SelectionActionContext) => void;
 }
 
-export function getSelectionActions(): SelectionAction[] {
-	return [
+export interface SelectionActionFilter {
+	isLatestEligibleScene?: boolean;
+	section?: SelectionSection;
+}
+
+export function getSelectionActions(filter?: SelectionActionFilter): SelectionAction[] {
+	const actions: SelectionAction[] = [
 		{
 			id: 'askAboutThis',
 			icon: 'message-circle-question',
@@ -26,4 +34,17 @@ export function getSelectionActions(): SelectionAction[] {
 			},
 		},
 	];
+
+	if (filter?.isLatestEligibleScene === true && filter.section === 'narrative') {
+		actions.push({
+			id: 'relive',
+			icon: 'history',
+			labelKey: 'chat.relive.action',
+			run: ({ close }) => {
+				close();
+			},
+		});
+	}
+
+	return actions;
 }

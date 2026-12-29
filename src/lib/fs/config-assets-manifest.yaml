@@ -398,10 +398,11 @@ src:
         view-templates:
           story-message-template.md:
             configPath: en/view-templates/story-message-template.md
-            hash: 3006a75c05abba3b56ce3e8cf1252aea6f88f6e338a3caf11f77ff01852b5c0c
+            hash: 1385fd9cf29ba39eae010d5d1c3ab4a17524aae6b1b52918258248dd390b19f1
             oldHashes:
+              - 3006a75c05abba3b56ce3e8cf1252aea6f88f6e338a3caf11f77ff01852b5c0c
               - 69b842b1a1dba04da41621d7e61ed78c10c7c90034e860a9c71d015fb12882f1
-            updatedAt: "2026-07-18T08:56:38.701Z"
+            updatedAt: "2026-12-29T13:10:08.272Z"
         names:
           african.json:
             configPath: en/names/african.json
@@ -870,10 +871,11 @@ src:
         view-templates:
           story-message-template.md:
             configPath: zh-Hant-HK/view-templates/story-message-template.md
-            hash: 7bc61d9a052561e61921d8e081d3a8a0bd2e03897decbf57636c607f50e834ee
+            hash: 7817c6be968de6123080017789f104940b871354a5b493fd6dd058111230f32c
             oldHashes:
+              - 7bc61d9a052561e61921d8e081d3a8a0bd2e03897decbf57636c607f50e834ee
               - 85a0e66842ce68133d064185eca05d0241a6271f3aed3110f6e562958fa15599
-            updatedAt: "2026-07-18T08:56:38.701Z"
+            updatedAt: "2026-12-29T13:10:08.272Z"
         names:
           african.json:
             configPath: zh-Hant-HK/names/african.json

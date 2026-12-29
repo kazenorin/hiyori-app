@@ -639,6 +639,19 @@
 			"deleteChat": "移除對話",
 			"questionCount_one": "{{count}} 個問題",
 			"questionCount_other": "{{count}} 個問題"
+		},
+		"relive": {
+			"action": "重歷其境",
+			"hint": "重歷此場景"
+		},
+		"selection": {
+			"adjust": "調整段落選取範圍",
+			"previous": "上一段",
+			"next": "下一段",
+			"expandPrevious": "包含上一段",
+			"shrinkStart": "移除上一段",
+			"expandNext": "包含下一段",
+			"shrinkEnd": "移除下一段"
 		}
 	},
 	"sidebar": {

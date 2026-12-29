@@ -136,6 +136,7 @@ export const ICONS = {
 	),
 	'ellipsis-vertical': stroke('<circle cx="12" cy="12" r="1" /><circle cx="12" cy="5" r="1" /><circle cx="12" cy="19" r="1" />'),
 	plus: stroke('<path d="M5 12h14" /><path d="M12 5v14" />'),
+	minus: stroke('<path d="M5 12h14" />'),
 	'hard-drive-upload': stroke(
 		'<path d="m16 6-4-4-4 4" /><path d="M12 2v8" /><rect width="20" height="8" x="2" y="14" rx="2" /><path d="M6 18h.01" /><path d="M10 18h.01" />'
 	),
