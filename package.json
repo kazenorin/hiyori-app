@@ -40,7 +40,7 @@
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@lucide/svelte": "^1.63.0",
-		"@opencode-ai/models": "^0.0.176",
+		"@opencode-ai/models": "^0.0.179",
 		"@skeletonlabs/skeleton": "^5.0.1",
 		"@skeletonlabs/skeleton-svelte": "^5.0.1",
 		"@svelte-put/swipeable": "^1.2.0",
