@@ -1,6 +1,7 @@
 import { checkIsTauri } from '#lib/runtime.ts';
 import { getSettings } from '#lib/stores/settings.svelte.ts';
 import { resolveFetch } from '#lib/http/fetch.ts';
+import { isAuthError } from './sync-backend';
 
 /**
  * Platform-aware fetch. Under Tauri, routes through @tauri-apps/plugin-http
@@ -31,6 +32,7 @@ export async function withRetry<T>(fn: () => Promise<T>, options: RetryOptions):
 		try {
 			return await fn();
 		} catch (err) {
+			if (isAuthError(err)) throw err;
 			lastError = err;
 			if (attempt < options.attempts - 1) {
 				await new Promise((r) => setTimeout(r, options.baseDelayMs * 2 ** attempt));

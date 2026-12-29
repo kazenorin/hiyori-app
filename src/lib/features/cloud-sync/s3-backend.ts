@@ -1,5 +1,5 @@
 import { AwsClient } from 'aws4fetch';
-import { NotFoundError, type SyncBackend, type SyncEntry } from './sync-backend';
+import { AuthError, NotFoundError, type SyncBackend, type SyncEntry } from './sync-backend';
 import { syncFetch, withRetry } from './http-client';
 
 export interface S3Config {
@@ -12,6 +12,24 @@ export interface S3Config {
 }
 
 const RETRY = { attempts: 3, baseDelayMs: 1000 };
+const AUTH_400_CODES = new Set([
+	'InvalidAccessKeyId',
+	'SignatureDoesNotMatch',
+	'AccessDenied',
+	'ExpiredToken',
+	'InvalidToken',
+	'InvalidSecurity',
+	'AuthorizationHeaderMalformed',
+	'AuthorizationQueryParametersError',
+	'CredentialsNotSupported',
+	'MissingSecurityHeader',
+	'InvalidSignature',
+	'UnrecognizedClientException',
+]);
+
+function extractErrorCode(xml: string): string | undefined {
+	return xml.match(/<Code>\s*([^<\s]+)\s*<\/Code>/)?.[1];
+}
 
 export class S3Backend implements SyncBackend {
 	private aws: AwsClient;
@@ -45,11 +63,26 @@ export class S3Backend implements SyncBackend {
 		}, RETRY);
 	}
 
+	private async throwForErrorResponse(res: Response, operation: string): Promise<never> {
+		const code = extractErrorCode(await res.text().catch(() => ''));
+		const isAuth =
+			res.status === 401 ||
+			(res.status === 403 && code !== 'RequestTimeTooSkewed') ||
+			(res.status === 400 && code !== undefined && AUTH_400_CODES.has(code));
+		if (isAuth) {
+			const detail = res.status === 401 ? 'unauthorized' : res.status === 403 ? 'access denied' : 'authentication failed';
+			throw new AuthError(`S3 ${operation} failed: ${detail}${code ? ` (${code})` : ''}. Check the access key ID, secret, and region.`, {
+				status: res.status,
+				code,
+			});
+		}
+		throw new Error(`S3 ${operation} failed: HTTP ${res.status}${code ? ` (${code})` : ''}`);
+	}
+
 	async testConnection(): Promise<void> {
 		const res = await this.signedFetch('', { method: 'GET' }, 'list-type=2&max-keys=1');
-		if (res.status === 403) throw new Error('S3 connection failed: access denied. Check the access key ID and secret.');
 		if (res.status === 404) throw new Error('S3 connection failed: bucket not found. Check the endpoint and bucket name.');
-		if (!res.ok) throw new Error(`S3 connection failed: HTTP ${res.status}`);
+		if (!res.ok) await this.throwForErrorResponse(res, 'connection');
 	}
 
 	async list(prefix: string): Promise<SyncEntry[]> {
@@ -62,7 +95,7 @@ export class S3Backend implements SyncBackend {
 			let query = `list-type=2&prefix=${encodeURIComponent(this.key(prefix))}`;
 			if (continuationToken) query += `&continuation-token=${encodeURIComponent(continuationToken)}`;
 			const res = await this.signedFetch('', { method: 'GET' }, query);
-			if (!res.ok) throw new Error(`S3 list failed: HTTP ${res.status}`);
+			if (!res.ok) await this.throwForErrorResponse(res, 'list');
 
 			const xml = new DOMParser().parseFromString(await res.text(), 'application/xml');
 			for (const node of xml.getElementsByTagName('Contents')) {
@@ -88,18 +121,18 @@ export class S3Backend implements SyncBackend {
 		// during signing when no Content-Type header is present.
 		const body = new Blob([data.slice()], { type: 'application/octet-stream' });
 		const res = await this.signedFetch(path, { method: 'PUT', body });
-		if (!res.ok) throw new Error(`S3 upload failed: HTTP ${res.status}`);
+		if (!res.ok) await this.throwForErrorResponse(res, 'upload');
 	}
 
 	async download(path: string): Promise<Uint8Array> {
 		const res = await this.signedFetch(path, { method: 'GET' });
 		if (res.status === 404) throw new NotFoundError(path);
-		if (!res.ok) throw new Error(`S3 download failed: HTTP ${res.status}`);
+		if (!res.ok) await this.throwForErrorResponse(res, 'download');
 		return new Uint8Array(await res.arrayBuffer());
 	}
 
 	async delete(path: string): Promise<void> {
 		const res = await this.signedFetch(path, { method: 'DELETE' });
-		if (!res.ok && res.status !== 404) throw new Error(`S3 delete failed: HTTP ${res.status}`);
+		if (!res.ok && res.status !== 404) await this.throwForErrorResponse(res, 'delete');
 	}
 }

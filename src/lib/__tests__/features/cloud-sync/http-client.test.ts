@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { withRetry } from '#lib/features/cloud-sync/http-client.ts';
+import { AuthError } from '#lib/features/cloud-sync/sync-backend.ts';
 
 describe('withRetry', () => {
 	it('returns the first successful result without retrying', async () => {
@@ -20,5 +21,11 @@ describe('withRetry', () => {
 		const fn = vi.fn().mockRejectedValue(new Error('still failing'));
 		await expect(withRetry(fn, { attempts: 2, baseDelayMs: 1 })).rejects.toThrow('still failing');
 		expect(fn).toHaveBeenCalledTimes(2);
+	});
+
+	it('does not retry AuthError', async () => {
+		const fn = vi.fn().mockRejectedValue(new AuthError('bad credentials', { status: 401 }));
+		await expect(withRetry(fn, { attempts: 3, baseDelayMs: 1 })).rejects.toBeInstanceOf(AuthError);
+		expect(fn).toHaveBeenCalledTimes(1);
 	});
 });

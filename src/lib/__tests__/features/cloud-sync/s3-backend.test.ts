@@ -6,6 +6,7 @@ vi.mock('#lib/features/cloud-sync/http-client.ts', () => ({
 }));
 
 import { S3Backend } from '#lib/features/cloud-sync/s3-backend.ts';
+import { AuthError, NotFoundError } from '#lib/features/cloud-sync/sync-backend.ts';
 import { syncFetch, withRetry } from '#lib/features/cloud-sync/http-client.ts';
 
 const mockedFetch = vi.mocked(syncFetch);
@@ -85,6 +86,78 @@ describe('S3Backend', () => {
 		mockedFetch.mockResolvedValue(new Response('Forbidden', { status: 403 }));
 		const backend = new S3Backend(config);
 		await expect(backend.testConnection()).rejects.toThrow(/credential|access key/i);
+		await expect(backend.testConnection()).rejects.toBeInstanceOf(AuthError);
+	});
+
+	it.each([
+		['testConnection', (b: S3Backend) => b.testConnection()],
+		['list', (b: S3Backend) => b.list('')],
+		['upload', (b: S3Backend) => b.upload('stories/x.zip', new Uint8Array([1]))],
+		['download', (b: S3Backend) => b.download('stories/x.zip')],
+		['delete', (b: S3Backend) => b.delete('stories/x.zip')],
+	])('%s maps HTTP 401 and 403 to AuthError', async (_name, call) => {
+		const backend = new S3Backend(config);
+		mockedFetch.mockResolvedValueOnce(new Response('', { status: 401 }));
+		await expect(call(backend)).rejects.toBeInstanceOf(AuthError);
+		mockedFetch.mockResolvedValueOnce(new Response('', { status: 403 }));
+		await expect(call(backend)).rejects.toBeInstanceOf(AuthError);
+	});
+
+	it.each([
+		'InvalidAccessKeyId',
+		'SignatureDoesNotMatch',
+		'AccessDenied',
+		'ExpiredToken',
+		'InvalidToken',
+		'InvalidSecurity',
+		'AuthorizationHeaderMalformed',
+		'AuthorizationQueryParametersError',
+		'CredentialsNotSupported',
+		'MissingSecurityHeader',
+		'InvalidSignature',
+		'UnrecognizedClientException',
+	])('classifies HTTP 400 with %s as AuthError', async (code) => {
+		mockedFetch.mockResolvedValue(new Response(`<Error><Code>${code}</Code></Error>`, { status: 400 }));
+		const backend = new S3Backend(config);
+		await expect(backend.testConnection()).rejects.toBeInstanceOf(AuthError);
+	});
+
+	it('classifies HTTP 400 with a non-auth S3 code as a plain Error', async () => {
+		mockedFetch.mockResolvedValue(new Response('<Error><Code>InvalidBucketName</Code></Error>', { status: 400 }));
+		const backend = new S3Backend(config);
+		const error = await backend.testConnection().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Error);
+		expect(error).not.toBeInstanceOf(AuthError);
+	});
+
+	it('treats 403 RequestTimeTooSkewed as non-auth', async () => {
+		mockedFetch.mockResolvedValue(new Response('<Error><Code>RequestTimeTooSkewed</Code></Error>', { status: 403 }));
+		const backend = new S3Backend(config);
+		const error = await backend.testConnection().catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(Error);
+		expect(error).not.toBeInstanceOf(AuthError);
+	});
+
+	it('treats 404/429/500 as non-auth', async () => {
+		const backend = new S3Backend(config);
+		for (const status of [404, 429, 500]) {
+			mockedFetch.mockResolvedValueOnce(new Response('', { status }));
+			const error = await backend.list('').catch((e: unknown) => e);
+			expect(error).toBeInstanceOf(Error);
+			expect(error).not.toBeInstanceOf(AuthError);
+		}
+	});
+
+	it('still throws NotFoundError on download 404', async () => {
+		mockedFetch.mockResolvedValue(new Response('', { status: 404 }));
+		const backend = new S3Backend(config);
+		await expect(backend.download('missing')).rejects.toBeInstanceOf(NotFoundError);
+	});
+
+	it('tolerates delete 404', async () => {
+		mockedFetch.mockResolvedValue(new Response('', { status: 404 }));
+		const backend = new S3Backend(config);
+		await expect(backend.delete('missing')).resolves.toBeUndefined();
 	});
 
 	// WHY (regression): a Request body is single-use. If the signed Request is

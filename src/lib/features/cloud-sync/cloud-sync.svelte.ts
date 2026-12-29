@@ -1,18 +1,42 @@
 import { getSettings, updateSettings } from '#lib/stores/settings.svelte.ts';
+import type { Settings } from '#lib/stores/settings.svelte.ts';
 import { createBackendFromSettings } from './backend-factory';
 import { syncNow, removeStoryFromCloud, type SyncReport, type SyncProgress } from './sync-engine';
+import { AuthError, isAuthError } from './sync-backend';
 import { log } from '#lib/logging/logger.ts';
 
-export type CloudSyncStatus = 'unconfigured' | 'idle' | 'syncing' | 'testing';
+export type CloudSyncStatus = 'unconfigured' | 'idle' | 'syncing' | 'testing' | 'auth-disabled';
 
-let status = $state<CloudSyncStatus>('unconfigured');
+let activeOp = $state<'idle' | 'syncing' | 'testing'>('idle');
+let authDisabledFingerprint = $state<string | null>(null);
+let errorForAuthLock = $state(false);
 let lastReport = $state<SyncReport | null>(null);
 let lastSyncedAt = $state<number | null>(null);
 let errorMessage = $state<string | null>(null);
 let syncProgress = $state<SyncProgress | null>(null);
 
+export function getCloudSyncCredentialFingerprint(sync: Settings['cloudSync']): string | null {
+	if (!sync?.enabled) return null;
+	if (sync.backend === 's3') {
+		const c = sync.s3;
+		if (!c?.endpoint || !c?.bucket || !c?.accessKeyId || !c?.secretAccessKey) return null;
+		return JSON.stringify(['s3', c.endpoint, c.region ?? '', c.bucket, c.prefix ?? '', c.accessKeyId, c.secretAccessKey]);
+	}
+	const c = sync.webdav;
+	if (!c?.url || !c?.username || !c?.password) return null;
+	return JSON.stringify(['webdav', c.url, c.username, c.password]);
+}
+
+export function isCloudSyncAuthDisabled(): boolean {
+	const fp = getCloudSyncCredentialFingerprint(getSettings().cloudSync);
+	return fp !== null && authDisabledFingerprint === fp;
+}
+
 export function getCloudSyncStatus(): CloudSyncStatus {
-	return status;
+	if (activeOp !== 'idle') return activeOp;
+	const fp = getCloudSyncCredentialFingerprint(getSettings().cloudSync);
+	if (!fp) return 'unconfigured';
+	return authDisabledFingerprint === fp ? 'auth-disabled' : 'idle';
 }
 export function getLastSyncReport(): SyncReport | null {
 	return lastReport;
@@ -21,40 +45,61 @@ export function getLastSyncedAt(): number | null {
 	return lastSyncedAt;
 }
 export function getCloudSyncError(): string | null {
+	if (errorForAuthLock && !isCloudSyncAuthDisabled()) return null;
 	return errorMessage;
 }
 export function getSyncProgress(): SyncProgress | null {
 	return syncProgress;
 }
 
-export function refreshCloudSyncStatus(): void {
-	status = createBackendFromSettings(getSettings()) ? 'idle' : 'unconfigured';
+export function resetCloudSyncState(): void {
+	activeOp = 'idle';
+	authDisabledFingerprint = null;
+	errorForAuthLock = false;
+	lastReport = null;
+	lastSyncedAt = null;
+	errorMessage = null;
+	syncProgress = null;
 }
 
-export async function testCloudSyncConnection(): Promise<void> {
-	const backend = createBackendFromSettings(getSettings());
-	if (!backend) return;
-	status = 'testing';
+export async function testCloudSyncConnection(): Promise<boolean> {
+	const currentSettings = getSettings();
+	const requestFp = getCloudSyncCredentialFingerprint(currentSettings.cloudSync);
+	const backend = createBackendFromSettings(currentSettings);
+	if (activeOp !== 'idle' || isCloudSyncAuthDisabled() || !backend || !requestFp) return false;
+	authDisabledFingerprint = null;
 	errorMessage = null;
+	errorForAuthLock = false;
+	activeOp = 'testing';
 	try {
 		await backend.testConnection();
+		return true;
 	} catch (err) {
 		errorMessage = String(err instanceof Error ? err.message : err);
+		if (isAuthError(err)) {
+			authDisabledFingerprint = requestFp;
+			errorForAuthLock = true;
+		}
 		await log.warn('cloud-sync', `Connection test failed: ${errorMessage}`);
+		return false;
 	} finally {
-		refreshCloudSyncStatus();
+		activeOp = 'idle';
 	}
 }
 
 export async function runCloudSync(): Promise<void> {
-	const backend = createBackendFromSettings(getSettings());
-	if (!backend || status === 'syncing') return;
-	status = 'syncing';
+	const currentSettings = getSettings();
+	const requestFp = getCloudSyncCredentialFingerprint(currentSettings.cloudSync);
+	const backend = createBackendFromSettings(currentSettings);
+	if (activeOp !== 'idle' || isCloudSyncAuthDisabled() || !backend || !requestFp) return;
+	authDisabledFingerprint = null;
 	errorMessage = null;
+	errorForAuthLock = false;
+	activeOp = 'syncing';
 	syncProgress = { total: 0, done: 0, current: '' };
 	try {
 		lastReport = await syncNow(backend, {
-			excludedStoryIds: getSettings().cloudSync?.excludedStories?.map((s) => s.id),
+			excludedStoryIds: currentSettings.cloudSync?.excludedStories?.map((s) => s.id),
 			onProgress: (progress) => (syncProgress = progress),
 		});
 		lastSyncedAt = Date.now();
@@ -64,17 +109,39 @@ export async function runCloudSync(): Promise<void> {
 		}
 	} catch (err) {
 		errorMessage = String(err instanceof Error ? err.message : err);
+		if (isAuthError(err)) {
+			authDisabledFingerprint = requestFp;
+			errorForAuthLock = true;
+		}
 		await log.error('cloud-sync', `Sync failed: ${errorMessage}`);
 	} finally {
 		syncProgress = null;
-		refreshCloudSyncStatus();
+		activeOp = 'idle';
 	}
 }
 
 export async function removeStoryFromCloudById(storyId: string): Promise<void> {
-	const backend = createBackendFromSettings(getSettings());
+	if (isCloudSyncAuthDisabled()) {
+		throw new AuthError(errorMessage ?? 'Cloud sync is disabled until credentials are updated.');
+	}
+	const currentSettings = getSettings();
+	const requestFp = getCloudSyncCredentialFingerprint(currentSettings.cloudSync);
+	const backend = createBackendFromSettings(currentSettings);
 	if (!backend) return;
-	await removeStoryFromCloud(backend, storyId);
+	try {
+		await removeStoryFromCloud(backend, storyId);
+	} catch (err) {
+		if (isAuthError(err)) {
+			const msg = String(err instanceof Error ? err.message : err);
+			if (requestFp && getCloudSyncCredentialFingerprint(getSettings().cloudSync) === requestFp) {
+				authDisabledFingerprint = requestFp;
+				errorForAuthLock = true;
+				errorMessage = msg;
+			}
+			await log.warn('cloud-sync', `Cloud removal failed: ${msg}`);
+		}
+		throw err;
+	}
 }
 
 /**

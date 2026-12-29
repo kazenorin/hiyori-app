@@ -38,6 +38,7 @@
 		groupByLine: boolean;
 		onCloudSync: () => void;
 		cloudSyncAvailable: boolean;
+		cloudSyncAuthDisabled: boolean;
 		cloudSyncBusy: boolean;
 	}
 
@@ -64,6 +65,7 @@
 		groupByLine,
 		onCloudSync,
 		cloudSyncAvailable,
+		cloudSyncAuthDisabled,
 		cloudSyncBusy,
 	}: Props = $props();
 
@@ -77,6 +79,7 @@
 	const FONT_SIZE_STEP = 0.05;
 
 	const fontSize = $derived(getSettings().fontSize);
+	const cloudSyncDisabled = $derived(!activeStoryId || cloudSyncBusy || cloudSyncAuthDisabled);
 	let isOnFileManager = $derived(page.route.id === '/file-manager');
 
 	function stepFontSize(delta: number) {
@@ -401,16 +404,26 @@
 		<Icon name="zoom-out" class="h-5 w-5" />
 	</button>
 	{#if cloudSyncAvailable}
-		<button
-			class="flex h-10 w-10 items-center justify-center rounded-lg text-surface-500 hover:bg-surface-200-800 hover:text-surface-700-300 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-			type="button"
-			aria-label={t('sidebar.syncToCloud')}
-			data-tip={cloudSyncBusy ? t('cloudSync.syncing') : t('sidebar.syncToCloud')}
-			disabled={!activeStoryId || cloudSyncBusy}
-			onclick={onCloudSync}
+		<span
+			class="inline-flex {cloudSyncDisabled ? 'cursor-not-allowed' : ''}"
+			data-tip={cloudSyncAuthDisabled
+				? t('cloudSync.authDisabledTooltip')
+				: cloudSyncBusy
+					? t('cloudSync.syncing')
+					: t('sidebar.syncToCloud')}
 		>
-			<Icon name="cloud-sync" class="h-5 w-5" />
-		</button>
+			<button
+				class="flex h-10 w-10 items-center justify-center rounded-lg {cloudSyncAuthDisabled
+					? 'text-warning-500'
+					: 'text-surface-500 hover:bg-surface-200-800 hover:text-surface-700-300'} cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+				type="button"
+				aria-label={cloudSyncAuthDisabled ? t('cloudSync.authDisabledTooltip') : t('sidebar.syncToCloud')}
+				disabled={cloudSyncDisabled}
+				onclick={onCloudSync}
+			>
+				<Icon name="cloud-sync" class="h-5 w-5" />
+			</button>
+		</span>
 	{/if}
 	<a
 		class="flex h-10 w-10 items-center justify-center rounded-lg {isOnFileManager

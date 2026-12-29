@@ -1,4 +1,4 @@
-import { NotFoundError, type SyncBackend } from './sync-backend';
+import { NotFoundError, isAuthError, type SyncBackend } from './sync-backend';
 import { emptyManifest, parseManifest, computeContentHash, hashBytes, type SyncManifest } from './sync-manifest';
 import { buildStoryArchive, buildStoryExportData } from '#lib/features/story-export-load/story-exporter.ts';
 import { getAllStories } from '#lib/db/stories.ts';
@@ -56,6 +56,7 @@ export async function syncNow(backend: SyncBackend, options: SyncOptions = {}): 
 	try {
 		remote = parseManifest(new TextDecoder().decode(await backend.download(MANIFEST_PATH)));
 	} catch (err) {
+		if (isAuthError(err)) throw err;
 		if (!(err instanceof NotFoundError)) {
 			// A transient network failure or corrupt manifest must not be treated
 			// as "remote is empty" — the push pass would overwrite newer remote
@@ -101,6 +102,7 @@ export async function syncNow(backend: SyncBackend, options: SyncOptions = {}): 
 				action: result === 'new-story' ? 'pulled-new' : result === 'merged' ? 'merged' : 'skipped',
 			});
 		} catch (err) {
+			if (isAuthError(err)) throw err;
 			report.errors.push(`Pull failed for "${entry.name}": ${err}`);
 		} finally {
 			progress.done++;
@@ -131,6 +133,7 @@ export async function syncNow(backend: SyncBackend, options: SyncOptions = {}): 
 			manifest.stories[story.id] = { name: story.name, archiveHash: pushedHash, updatedAt: Date.now() };
 			report.entries.push({ storyId: story.id, storyName: story.name, action: 'pushed' });
 		} catch (err) {
+			if (isAuthError(err)) throw err;
 			report.errors.push(`Push failed for "${story.name}": ${err}`);
 		} finally {
 			progress.done++;
@@ -149,6 +152,7 @@ export async function syncNow(backend: SyncBackend, options: SyncOptions = {}): 
 			removedIds.add(storyId);
 			report.entries.push({ storyId, storyName: entry.name, action: 'removed' });
 		} catch (err) {
+			if (isAuthError(err)) throw err;
 			report.errors.push(`Removal failed for "${entry.name}": ${err}`);
 		} finally {
 			progress.done++;
@@ -175,7 +179,8 @@ export async function removeStoryFromCloud(backend: SyncBackend, storyId: string
 		const manifest = parseManifest(new TextDecoder().decode(await backend.download(MANIFEST_PATH)));
 		delete manifest.stories[storyId];
 		await backend.upload(MANIFEST_PATH, new TextEncoder().encode(JSON.stringify(manifest, null, 2)));
-	} catch {
+	} catch (err) {
+		if (isAuthError(err)) throw err;
 		// No manifest — nothing else to clean up.
 	}
 }

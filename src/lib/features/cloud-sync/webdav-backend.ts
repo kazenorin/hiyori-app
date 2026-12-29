@@ -1,4 +1,4 @@
-import { NotFoundError, type SyncBackend, type SyncEntry } from './sync-backend';
+import { AuthError, NotFoundError, type SyncBackend, type SyncEntry } from './sync-backend';
 import { syncFetch, withRetry } from './http-client';
 
 export interface WebDavConfig {
@@ -8,6 +8,19 @@ export interface WebDavConfig {
 }
 
 const RETRY = { attempts: 3, baseDelayMs: 1000 };
+
+function throwIfAuthError(res: Response, operation: string): void {
+	if (res.status === 401) {
+		throw new AuthError(`WebDAV ${operation} failed: unauthorized. Check the username and password (app password).`, {
+			status: 401,
+		});
+	}
+	if (res.status === 403) {
+		throw new AuthError(`WebDAV ${operation} failed: access denied (HTTP 403). Check your credentials and folder permissions.`, {
+			status: 403,
+		});
+	}
+}
 
 function toBase64(value: string): string {
 	// btoa() throws on non-Latin1; credentials may contain unicode.
@@ -37,13 +50,14 @@ export class WebDavBackend implements SyncBackend {
 
 	async testConnection(): Promise<void> {
 		const res = await this.request('', { method: 'PROPFIND', headers: { Depth: '0' } });
-		if (res.status === 401) throw new Error('WebDAV connection failed: unauthorized. Check the username and password (app password).');
+		throwIfAuthError(res, 'connection');
 		if (res.status === 404) throw new Error('WebDAV connection failed: folder not found. Check the server URL.');
 		if (!res.ok && res.status !== 207) throw new Error(`WebDAV connection failed: HTTP ${res.status}`);
 	}
 
 	async list(prefix: string): Promise<SyncEntry[]> {
 		const res = await this.request(prefix, { method: 'PROPFIND', headers: { Depth: '1' } });
+		throwIfAuthError(res, 'list');
 		if (res.status === 404) return [];
 		if (!res.ok && res.status !== 207) throw new Error(`WebDAV list failed: HTTP ${res.status}`);
 
@@ -75,6 +89,7 @@ export class WebDavBackend implements SyncBackend {
 		for (const segment of segments) {
 			current = current ? `${current}/${segment}` : segment;
 			const res = await this.request(current, { method: 'MKCOL' });
+			throwIfAuthError(res, 'MKCOL');
 			if (!res.ok && res.status !== 405) {
 				// 405 = already exists; anything else is a real failure.
 				throw new Error(`WebDAV MKCOL failed for ${current}: HTTP ${res.status}`);
@@ -87,11 +102,13 @@ export class WebDavBackend implements SyncBackend {
 		// Copy into an ArrayBuffer-backed view: Uint8Array<ArrayBufferLike> is not
 		// assignable to BlobPart/BodyInit under the project's TS lib version.
 		const res = await this.request(path, { method: 'PUT', body: new Blob([data.slice()]) });
+		throwIfAuthError(res, 'upload');
 		if (!res.ok) throw new Error(`WebDAV upload failed: HTTP ${res.status}`);
 	}
 
 	async download(path: string): Promise<Uint8Array> {
 		const res = await this.request(path, { method: 'GET' });
+		throwIfAuthError(res, 'download');
 		if (res.status === 404) throw new NotFoundError(path);
 		if (!res.ok) throw new Error(`WebDAV download failed: HTTP ${res.status}`);
 		return new Uint8Array(await res.arrayBuffer());
@@ -99,6 +116,7 @@ export class WebDavBackend implements SyncBackend {
 
 	async delete(path: string): Promise<void> {
 		const res = await this.request(path, { method: 'DELETE' });
+		throwIfAuthError(res, 'delete');
 		if (!res.ok && res.status !== 404) throw new Error(`WebDAV delete failed: HTTP ${res.status}`);
 	}
 }

@@ -28,7 +28,7 @@
 		getIsActive as getIsWorldBuilderActive,
 	} from '#lib/features/world-builder/world-builder.svelte.ts';
 	import { getSettings, updateSettings } from '#lib/stores/settings.svelte.ts';
-	import { removeStoryFromCloudById, excludeStoryFromSync } from '#lib/features/cloud-sync/cloud-sync.svelte.ts';
+	import { removeStoryFromCloudById, excludeStoryFromSync, isCloudSyncAuthDisabled } from '#lib/features/cloud-sync/cloud-sync.svelte.ts';
 	import { createBackendFromSettings } from '#lib/features/cloud-sync/backend-factory.ts';
 	import CloudSyncOverlay from '#lib/features/cloud-sync/CloudSyncOverlay.svelte';
 	import SettingsDialog from '#lib/features/settings/SettingsDialog.svelte';
@@ -266,7 +266,7 @@
 	async function confirmDeleteAction(removeFolder: boolean = false) {
 		if (!confirmDelete) return;
 		const { type, id, name } = confirmDelete;
-		const alsoFromCloud = type === 'story' && removeFromCloud;
+		const alsoFromCloud = type === 'story' && removeFromCloud && !isCloudSyncAuthDisabled();
 		confirmDelete = null;
 		removeFromCloud = false;
 
@@ -282,7 +282,9 @@
 						await removeStoryFromCloudById(id);
 					} catch (err) {
 						// Local deletion already succeeded — surface the cloud failure, don't hide it.
-						toaster.error({ title: t('sidebar.cloudRemoveFailed') });
+						toaster.error({
+							title: isCloudSyncAuthDisabled() ? t('sidebar.cloudRemoveAuthFailed') : t('sidebar.cloudRemoveFailed'),
+						});
 						console.error('Failed to remove story from cloud:', err);
 					}
 				}
@@ -405,10 +407,13 @@
 			{/if}
 		</p>
 		{#if confirmDelete?.type === 'story' && isCloudSyncConfigured()}
-			<label class="flex items-center gap-2 mt-3">
-				<input type="checkbox" class="checkbox" bind:checked={removeFromCloud} />
+			<label class="flex items-center gap-2 mt-3 {isCloudSyncAuthDisabled() ? 'opacity-50 cursor-not-allowed' : ''}">
+				<input type="checkbox" class="checkbox" bind:checked={removeFromCloud} disabled={isCloudSyncAuthDisabled()} />
 				<span class="text-sm text-surface-600-400">{t('sidebar.deleteAlsoFromCloud')}</span>
 			</label>
+			{#if isCloudSyncAuthDisabled()}
+				<p class="text-xs text-warning-500 mt-1">{t('cloudSync.authDisabledTooltip')}</p>
+			{/if}
 		{/if}
 	{/snippet}
 	{#snippet footer()}

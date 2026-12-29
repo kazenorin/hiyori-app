@@ -53,6 +53,8 @@ Dirty detection: local hash = `computeContentHash(JSON.stringify(exportData), st
 
 Stories listed in `settings.cloudSync.excludedStories` are skipped in both pull and push passes (opt-out; new stories sync by default) and removed from cloud storage in a removal pass — exclusion means "not in the cloud". Entries store both `id` and `name` so the sync page can keep listing a story after it was deleted locally. If a removal fails, the story's manifest entry is carried over so the removal is retried on the next sync. Conversely, deleting a story with "Also remove from cloud" adds it to `excludedStories` so another device pushing it cannot resurrect it locally. `syncNow()` reports progress per story via an optional `onProgress` callback (`CloudSyncOverlay` displays it).
 
+Credential or authorization failures (HTTP 401/403, S3 auth error codes) raise `AuthError` and abort the operation without retrying. `cloud-sync.svelte.ts` records the failing credentials' fingerprint and temporarily disables sync, connection testing, and cloud removal until the S3/WebDAV credential fields change; changing non-credential settings or toggling `enabled` with the same credentials keeps the lockout active.
+
 `removeStoryFromCloud()` deletes the archive object and its manifest entry.
 
 ## Conflict resolution (`sync-merge.ts`)

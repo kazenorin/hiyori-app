@@ -2,6 +2,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { settings, updateSettings, type Settings } from '#lib/stores/settings.svelte.ts';
 	import Card from '#lib/components/ui/Card.svelte';
+	import Icon from '#lib/components/ui/Icon.svelte';
 	import ThemedSelect from '#lib/components/ThemedSelect.svelte';
 	import { isTauriSync } from '#lib/runtime.ts';
 	import { getUrlWarnings } from '#lib/utils/url-security.ts';
@@ -11,7 +12,7 @@
 		getCloudSyncError,
 		getLastSyncReport,
 		getLastSyncedAt,
-		refreshCloudSyncStatus,
+		isCloudSyncAuthDisabled,
 		testCloudSyncConnection,
 		runCloudSync,
 	} from '#lib/features/cloud-sync/cloud-sync.svelte.ts';
@@ -30,10 +31,12 @@
 	}
 
 	function updateS3(patch: Partial<CloudSyncSettings['s3']>): void {
+		testOk = false;
 		updateSync({ s3: { ...(currentSync().s3 ?? { ...EMPTY_S3 }), ...patch } });
 	}
 
 	function updateWebdav(patch: Partial<CloudSyncSettings['webdav']>): void {
+		testOk = false;
 		updateSync({ webdav: { ...(currentSync().webdav ?? { ...EMPTY_WEBDAV }), ...patch } });
 	}
 
@@ -43,18 +46,13 @@
 
 	async function handleTestConnection(): Promise<void> {
 		testOk = false;
-		await testCloudSyncConnection();
-		testOk = !getCloudSyncError();
+		testOk = await testCloudSyncConnection();
 	}
 
 	async function handleSyncNow(): Promise<void> {
 		testOk = false;
 		await runCloudSync();
 	}
-
-	$effect(() => {
-		refreshCloudSyncStatus();
-	});
 
 	$effect(() => {
 		if (sync.enabled) {
@@ -106,6 +104,8 @@
 	);
 	const includedCount = $derived(displayStories.reduce((n, s) => (excludedIds.has(s.id) ? n : n + 1), 0));
 	const corsBypassActive = $derived(!!sync.corsBypassEnabled && !!sync.wispProxyUrl?.trim());
+	const syncStatus = $derived(getCloudSyncStatus());
+	const authDisabled = $derived(isCloudSyncAuthDisabled());
 </script>
 
 <div class="space-y-4">
@@ -130,7 +130,10 @@
 							{ label: t('cloudSync.backendWebdav'), value: 'webdav' },
 						]}
 						value={sync.backend}
-						onValueChange={(value) => updateSync({ backend: value })}
+						onValueChange={(value) => {
+							testOk = false;
+							updateSync({ backend: value });
+						}}
 					/>
 				</label>
 			{/if}
@@ -147,7 +150,7 @@
 						type="url"
 						placeholder="e.g. https://<account>.r2.cloudflarestorage.com"
 						value={s3.endpoint}
-						onchange={(e) => updateS3({ endpoint: (e.currentTarget as HTMLInputElement).value })}
+						oninput={(e) => updateS3({ endpoint: (e.currentTarget as HTMLInputElement).value })}
 					/>
 				</label>
 				{#if s3Warnings.cors && !corsBypassActive}
@@ -162,23 +165,23 @@
 						class="input mt-1"
 						placeholder="auto"
 						value={s3.region}
-						onchange={(e) => updateS3({ region: (e.currentTarget as HTMLInputElement).value })}
+						oninput={(e) => updateS3({ region: (e.currentTarget as HTMLInputElement).value })}
 					/>
 				</label>
 				<label class="block">
 					<span class="text-sm font-medium text-surface-700-300">{t('cloudSync.s3Bucket')}</span>
-					<input class="input mt-1" value={s3.bucket} onchange={(e) => updateS3({ bucket: (e.currentTarget as HTMLInputElement).value })} />
+					<input class="input mt-1" value={s3.bucket} oninput={(e) => updateS3({ bucket: (e.currentTarget as HTMLInputElement).value })} />
 				</label>
 				<label class="block">
 					<span class="text-sm font-medium text-surface-700-300">{t('cloudSync.s3Prefix')}</span>
-					<input class="input mt-1" value={s3.prefix} onchange={(e) => updateS3({ prefix: (e.currentTarget as HTMLInputElement).value })} />
+					<input class="input mt-1" value={s3.prefix} oninput={(e) => updateS3({ prefix: (e.currentTarget as HTMLInputElement).value })} />
 				</label>
 				<label class="block">
 					<span class="text-sm font-medium text-surface-700-300">{t('cloudSync.s3AccessKeyId')}</span>
 					<input
 						class="input mt-1"
 						value={s3.accessKeyId}
-						onchange={(e) => updateS3({ accessKeyId: (e.currentTarget as HTMLInputElement).value })}
+						oninput={(e) => updateS3({ accessKeyId: (e.currentTarget as HTMLInputElement).value })}
 					/>
 				</label>
 				<label class="block">
@@ -187,7 +190,7 @@
 						class="input mt-1"
 						type="password"
 						value={s3.secretAccessKey}
-						onchange={(e) => updateS3({ secretAccessKey: (e.currentTarget as HTMLInputElement).value })}
+						oninput={(e) => updateS3({ secretAccessKey: (e.currentTarget as HTMLInputElement).value })}
 					/>
 				</label>
 			</div>
@@ -204,7 +207,7 @@
 						type="url"
 						placeholder="e.g. http://192.168.1.100:5005/home/user/hiyori"
 						value={webdav.url}
-						onchange={(e) => updateWebdav({ url: (e.currentTarget as HTMLInputElement).value })}
+						oninput={(e) => updateWebdav({ url: (e.currentTarget as HTMLInputElement).value })}
 					/>
 				</label>
 				{#if webdavWarnings.cors && !corsBypassActive}
@@ -218,7 +221,7 @@
 					<input
 						class="input mt-1"
 						value={webdav.username}
-						onchange={(e) => updateWebdav({ username: (e.currentTarget as HTMLInputElement).value })}
+						oninput={(e) => updateWebdav({ username: (e.currentTarget as HTMLInputElement).value })}
 					/>
 				</label>
 				<label class="block">
@@ -227,7 +230,7 @@
 						class="input mt-1"
 						type="password"
 						value={webdav.password}
-						onchange={(e) => updateWebdav({ password: (e.currentTarget as HTMLInputElement).value })}
+						oninput={(e) => updateWebdav({ password: (e.currentTarget as HTMLInputElement).value })}
 					/>
 				</label>
 			</div>
@@ -303,22 +306,39 @@
 	{#if sync.enabled}
 		<Card title={t('cloudSync.syncNow')}>
 			<div class="bg-surface-100-900 border border-surface-200-800 rounded-lg p-4 space-y-3">
+				{#if authDisabled}
+					<div
+						id="cloud-sync-auth-disabled-alert"
+						role="alert"
+						class="border border-warning-500/30 bg-warning-500/10 rounded-lg p-3 text-sm text-warning-700-300 flex items-start gap-2"
+					>
+						<Icon name="triangle-alert" class="h-4 w-4 shrink-0 mt-0.5" />
+						<div>
+							<p class="font-medium">{t('cloudSync.authDisabledTitle')}</p>
+							<p>{t('cloudSync.authDisabledMessage')}</p>
+						</div>
+					</div>
+				{/if}
 				<div class="flex flex-wrap gap-2">
 					<button
 						class="btn preset-tonal min-h-11"
 						type="button"
-						disabled={getCloudSyncStatus() === 'testing'}
+						disabled={syncStatus !== 'idle'}
+						title={authDisabled ? t('cloudSync.authDisabledTitle') : undefined}
+						aria-describedby={authDisabled ? 'cloud-sync-auth-disabled-alert' : undefined}
 						onclick={handleTestConnection}
 					>
-						{getCloudSyncStatus() === 'testing' ? '…' : t('cloudSync.testConnection')}
+						{syncStatus === 'testing' ? '…' : t('cloudSync.testConnection')}
 					</button>
 					<button
 						class="btn preset-filled-primary-500 min-h-11"
 						type="button"
-						disabled={getCloudSyncStatus() === 'syncing'}
+						disabled={syncStatus !== 'idle'}
+						title={authDisabled ? t('cloudSync.authDisabledTitle') : undefined}
+						aria-describedby={authDisabled ? 'cloud-sync-auth-disabled-alert' : undefined}
 						onclick={handleSyncNow}
 					>
-						{getCloudSyncStatus() === 'syncing' ? t('cloudSync.syncing') : t('cloudSync.syncNow')}
+						{syncStatus === 'syncing' ? t('cloudSync.syncing') : t('cloudSync.syncNow')}
 					</button>
 				</div>
 

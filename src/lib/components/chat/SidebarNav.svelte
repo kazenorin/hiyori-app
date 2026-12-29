@@ -22,7 +22,12 @@
 	import { getActEnded, getStoryConcluded } from '#lib/ai/chat.svelte.ts';
 	import { getSettings, isMemoryAvailable, updateSettings } from '#lib/stores/settings.svelte.ts';
 	import { exportStory } from '#lib/features/story-export-load/story-exporter.ts';
-	import { getCloudSyncStatus, runCloudSync, getCloudSyncError } from '#lib/features/cloud-sync/cloud-sync.svelte.ts';
+	import {
+		getCloudSyncStatus,
+		runCloudSync,
+		getCloudSyncError,
+		isCloudSyncAuthDisabled,
+	} from '#lib/features/cloud-sync/cloud-sync.svelte.ts';
 	import { createBackendFromSettings } from '#lib/features/cloud-sync/backend-factory.ts';
 	import { toaster } from '#lib/stores/toaster.svelte.ts';
 	import { type SwipeEndEventDetail } from '@svelte-put/swipeable';
@@ -299,10 +304,12 @@
 	}
 
 	async function handleCloudSync() {
-		if (!getActiveStoryId() || getCloudSyncStatus() === 'syncing') return;
+		if (!getActiveStoryId() || getCloudSyncStatus() !== 'idle') return;
 		try {
 			await runCloudSync();
-			if (getCloudSyncError()) {
+			if (isCloudSyncAuthDisabled()) {
+				toaster.error({ title: t('sidebar.cloudSyncAuthFailed') });
+			} else if (getCloudSyncError()) {
 				toaster.error({ title: t('sidebar.cloudSyncFailed') });
 			} else {
 				toaster.success({ title: t('sidebar.cloudSyncSuccess') });
@@ -379,7 +386,8 @@
 		onToggleGroup={handleToggleGroup}
 		onCloudSync={handleCloudSync}
 		cloudSyncAvailable={isCloudSyncConfigured()}
-		cloudSyncBusy={getCloudSyncStatus() === 'syncing'}
+		cloudSyncAuthDisabled={isCloudSyncAuthDisabled()}
+		cloudSyncBusy={getCloudSyncStatus() === 'syncing' || getCloudSyncStatus() === 'testing'}
 	/>
 {:else}
 	<!-- Toolbar: New/Load Story + collapse button (pinned above the scroll area) -->
@@ -704,9 +712,10 @@
 				class="flex items-center gap-2 p-2 rounded-(--radius-base) hover:bg-surface-200-800 transition-colors duration-150 text-sm text-surface-500 w-full text-left cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
 				type="button"
 				onclick={handleCloudSync}
-				disabled={!getActiveStoryId() || getCloudSyncStatus() === 'syncing'}
+				disabled={!getActiveStoryId() || getCloudSyncStatus() !== 'idle'}
+				title={isCloudSyncAuthDisabled() ? t('cloudSync.authDisabledTooltip') : undefined}
 			>
-				<Icon name="cloud-sync" class="w-4 h-4 shrink-0" />
+				<Icon name="cloud-sync" class="w-4 h-4 shrink-0 {isCloudSyncAuthDisabled() ? 'text-warning-500' : ''}" />
 				{getCloudSyncStatus() === 'syncing' ? t('cloudSync.syncing') : t('sidebar.syncToCloud')}
 			</button>
 		{/if}

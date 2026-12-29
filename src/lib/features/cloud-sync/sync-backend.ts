@@ -17,6 +17,22 @@ export class NotFoundError extends Error {
 	}
 }
 
+export class AuthError extends Error {
+	readonly status?: number;
+	readonly code?: string;
+
+	constructor(message: string, options?: { status?: number; code?: string }) {
+		super(message);
+		this.name = 'AuthError';
+		this.status = options?.status;
+		this.code = options?.code;
+	}
+}
+
+export function isAuthError(err: unknown): err is AuthError {
+	return err instanceof AuthError || (err instanceof Error && err.name === 'AuthError');
+}
+
 /**
  * Transport abstraction for cloud sync. Implementations know nothing about
  * stories; the sync engine (sync-engine.ts) owns all story semantics.

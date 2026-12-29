@@ -25,8 +25,8 @@ vi.mock('#lib/fs/file-system.ts', () => ({
 	fs: { exists: vi.fn(async () => false), readBinaryFile: vi.fn() },
 }));
 
-import { NotFoundError, type SyncBackend } from '#lib/features/cloud-sync/sync-backend.ts';
-import { syncNow, MANIFEST_PATH, type SyncProgress } from '#lib/features/cloud-sync/sync-engine.ts';
+import { AuthError, NotFoundError, type SyncBackend } from '#lib/features/cloud-sync/sync-backend.ts';
+import { syncNow, removeStoryFromCloud, MANIFEST_PATH, type SyncProgress } from '#lib/features/cloud-sync/sync-engine.ts';
 import { computeContentHash } from '#lib/features/cloud-sync/sync-manifest.ts';
 import { getAllStories, type Story } from '#lib/db/stories.ts';
 import { buildStoryExportData, buildStoryArchive } from '#lib/features/story-export-load/story-exporter.ts';
@@ -284,5 +284,76 @@ describe('syncNow story exclusion', () => {
 		// 1 pull candidate + 1 push candidate
 		expect(updates[0]).toEqual({ total: 2, done: 0, current: '' });
 		expect(updates.at(-1)).toEqual({ total: 2, done: 2, current: 'Story 1' });
+	});
+});
+
+describe('syncNow auth failures', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('rethrows AuthError from the manifest download immediately', async () => {
+		mockedStories.mockResolvedValue([story('s1', 'Story 1')]);
+		mockedExportData.mockResolvedValue({ marker: 'dirty' } as never);
+		mockedArchive.mockResolvedValue({ data: new Uint8Array([5]), filename: 'x.zip' } as never);
+		const backend = fakeBackend({});
+		(backend.download as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new AuthError('denied', { status: 403 }));
+
+		await expect(syncNow(backend)).rejects.toBeInstanceOf(AuthError);
+		expect(backend.upload).not.toHaveBeenCalled();
+	});
+
+	it('rethrows AuthError from a pull download immediately', async () => {
+		mockedStories.mockResolvedValue([]);
+		const backend = fakeBackend({});
+		(backend.download as ReturnType<typeof vi.fn>).mockImplementation(async (path: string) => {
+			if (path === MANIFEST_PATH) return manifestJson({ s2: { name: 'Remote Story', archiveHash: 'whatever' } });
+			if (path === 'stories/s2.hiyori.zip') throw new AuthError('denied', { status: 401 });
+			throw new NotFoundError(path);
+		});
+
+		await expect(syncNow(backend)).rejects.toBeInstanceOf(AuthError);
+		expect(backend.upload).not.toHaveBeenCalled();
+	});
+
+	it('rethrows AuthError from a push upload immediately', async () => {
+		mockedStories.mockResolvedValue([story('s1', 'Story 1')]);
+		mockedExportData.mockResolvedValue({ marker: 'dirty' } as never);
+		mockedArchive.mockResolvedValue({ data: new Uint8Array([5]), filename: 'x.zip' } as never);
+		const backend = fakeBackend({
+			[MANIFEST_PATH]: manifestJson({ s1: { name: 'Story 1', archiveHash: 'stale' } }),
+		});
+		(backend.upload as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new AuthError('denied', { status: 403 }));
+
+		await expect(syncNow(backend)).rejects.toBeInstanceOf(AuthError);
+	});
+
+	it('rethrows AuthError from a removal delete immediately', async () => {
+		mockedStories.mockResolvedValue([]);
+		const backend = fakeBackend({
+			[MANIFEST_PATH]: manifestJson({ s2: { name: 'Excluded', archiveHash: 'remote' } }),
+		});
+		(backend.delete as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new AuthError('denied', { status: 403 }));
+
+		await expect(syncNow(backend, { excludedStoryIds: ['s2'] })).rejects.toBeInstanceOf(AuthError);
+		expect(backend.upload).not.toHaveBeenCalled();
+	});
+});
+
+describe('removeStoryFromCloud auth failures', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('rethrows AuthError from delete', async () => {
+		const backend = fakeBackend({});
+		(backend.delete as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new AuthError('denied', { status: 401 }));
+		await expect(removeStoryFromCloud(backend, 's1')).rejects.toBeInstanceOf(AuthError);
+	});
+
+	it('rethrows AuthError from manifest cleanup', async () => {
+		const backend = fakeBackend({});
+		(backend.download as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new AuthError('denied', { status: 403 }));
+		await expect(removeStoryFromCloud(backend, 's1')).rejects.toBeInstanceOf(AuthError);
 	});
 });
