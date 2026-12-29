@@ -553,6 +553,7 @@ describe('runReliveTurn', () => {
 		).rejects.toThrow('Relive turn failed after 3 attempts (2 recovery attempts): no valid `present_turn` tool call was produced');
 
 		expect(hoisted.streamText).toHaveBeenCalledTimes(3);
+		expect(callbacks.onTextDelta).not.toHaveBeenCalled();
 		const secondMessages = streamOptionsAt(1).messages as ModelMessage[];
 		expect(secondMessages).toEqual([{ role: 'user', content: `HIDDEN CONTEXT\n\n${ls('relive.recovery.turnOneMissingTool')}` }]);
 	});

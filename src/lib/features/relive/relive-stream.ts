@@ -317,6 +317,8 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 	const startedAt = Date.now();
 	let lastFailure: PhaseFailure = { kind: 'missing' };
 	const allowFinish = options.phase === 'active' && 'finish_relive' in options.tools;
+	const expectedNames: readonly string[] =
+		options.phase === 'active' ? (allowFinish ? ACTIVE_TERMINATING_TOOLS : ['present_turn']) : COMPILE_TERMINATING_TOOLS;
 
 	for (let attempt = 0; attempt <= maxRecoveryAttempts; attempt++) {
 		throwIfAborted(options.abortSignal);
@@ -360,7 +362,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 						const callId = getPartCallId(part);
 						if (!callId) break;
 						toolNames.set(callId, part.toolName);
-						if (!isProseTool(part.toolName)) break;
+						if (!isProseTool(part.toolName) || !expectedNames.includes(part.toolName)) break;
 						if (streamedCallIds.size > 0 && !inputStreams.has(callId)) {
 							options.callbacks?.onTextReset?.();
 							streamedCallIds.clear();
@@ -377,7 +379,7 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 						let streamState = inputStreams.get(callId);
 						if (!streamState) {
 							const toolName = toolNames.get(callId);
-							if (!toolName || !isProseTool(toolName)) break;
+							if (!toolName || !isProseTool(toolName) || !expectedNames.includes(toolName)) break;
 							streamState = {
 								toolName,
 								extractor: createProseExtractor(toolName),
@@ -419,13 +421,6 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 			const responseMessages = await captureResponseMessages(result);
 			throwIfAborted(options.abortSignal);
 
-			const activeTerminatingTools = options.phase === 'active' ? ACTIVE_TERMINATING_TOOLS.filter((name) => name in options.tools) : [];
-			const expectedNames: readonly string[] =
-				options.phase === 'active'
-					? activeTerminatingTools.length > 0
-						? activeTerminatingTools
-						: ACTIVE_TERMINATING_TOOLS
-					: COMPILE_TERMINATING_TOOLS;
 			const relevant = capturedCalls.filter(
 				(call) => expectedNames.includes(call.toolName) && !call.invalid && !erroredCallIds.has(call.toolCallId)
 			);

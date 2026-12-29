@@ -649,7 +649,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 	const generation = ++sessionGeneration;
 
 	const sceneNumber = params.message.sceneNumber || 1;
-	currentSceneNumber = params.message.sceneNumber ?? null;
+	currentSceneNumber = sceneNumber;
 
 	isActive = true;
 	actLineId = params.actLineId;
