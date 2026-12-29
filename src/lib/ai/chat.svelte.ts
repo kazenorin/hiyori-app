@@ -33,6 +33,7 @@ import { backgroundHeader, narrativeBodyHeader, sectionFormat } from '#lib/defin
 import * as runManager from './chat/run-manager';
 import type { InterruptedRunInfo } from './chat/run-manager';
 import type { PipelineRunKind } from '#lib/db/pipeline-runs.ts';
+import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
 import type { PipelineContext } from './pipeline/types';
 import { getErrorMessage } from '#lib/utils/error-handling.ts';
 import { ensureActPlot } from '#lib/ai/act-plot/index.ts';
@@ -60,6 +61,24 @@ let interruptedRun = $state<InterruptedRunInfo | null>(null);
 
 export function getMessages(): UIMessage[] {
 	return messages;
+}
+
+export function getDisplayedActLineId(): string | null {
+	return displayedActLineId;
+}
+
+export async function invalidateReliveSession(actLineId: string | null): Promise<void> {
+	if (!actLineId) return;
+	try {
+		await dbReliveSessions.deleteReliveSessionForActLine(actLineId);
+	} catch (err) {
+		await log.error('relive-session', 'Failed to delete relive session', err);
+	}
+}
+
+async function cleanupActLineForChatMutation(actLineId: string): Promise<void> {
+	await runManager.cleanupActLine(actLineId, { preserveReliveSession: true });
+	await invalidateReliveSession(actLineId);
 }
 
 /**
@@ -201,6 +220,7 @@ export async function sendMessage(actLineId: string, message: string, rewriteDir
 	error = null;
 	try {
 		const { userMessage, assistantMessage } = await runManager.startMainRun({ actLineId, message, rewriteDirectorNote });
+		await invalidateReliveSession(actLineId);
 		setMessages(userMessage ? [...messages, userMessage, assistantMessage] : [...messages, assistantMessage]);
 		syncDisplayedRun();
 	} catch (err) {
@@ -218,6 +238,7 @@ export async function sendInitialNarration(actLineId: string, rewriteDirectorNot
 	error = null;
 	try {
 		const { assistantMessage } = await runManager.startMainRun({ actLineId, rewriteDirectorNote });
+		await invalidateReliveSession(actLineId);
 		setMessages([assistantMessage]);
 		syncDisplayedRun();
 	} catch (err) {
@@ -374,7 +395,7 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 
 	// If the assistant message is the first message, regenerate as initial narration
 	if (lastAssistantMsgIdx === 0) {
-		await runManager.cleanupActLine(actLineId);
+		await cleanupActLineForChatMutation(actLineId);
 		const removed = await removeMessagesById(actLineId, [messageId]);
 		if (!removed) {
 			await loadActLineMessages(actLineId);
@@ -387,7 +408,7 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 
 	// If this is an epilogue, remove and re-run the epilogue flow
 	if (await dbActLines.isEpilogueWritten(actLineId)) {
-		await runManager.cleanupActLine(actLineId);
+		await cleanupActLineForChatMutation(actLineId);
 		const removed = await removeMessagesById(actLineId, [messageId]);
 		if (!removed) {
 			await loadActLineMessages(actLineId);
@@ -408,7 +429,7 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 
 	const userMessageContent = currentMessages[exchangeStartIdx].content;
 
-	await runManager.cleanupActLine(actLineId);
+	await cleanupActLineForChatMutation(actLineId);
 	const { remaining } = await removeMessagesFromIndex(actLineId, messages, exchangeStartIdx);
 	setMessages(remaining);
 
@@ -437,7 +458,7 @@ export async function deleteLastExchange(actLineId: string): Promise<boolean> {
 		fromIdx--;
 	}
 
-	await runManager.cleanupActLine(actLineId);
+	await cleanupActLineForChatMutation(actLineId);
 	const { success, remaining } = await removeMessagesFromIndex(actLineId, messages, fromIdx);
 	if (success) setMessages(remaining);
 	return success;
@@ -457,7 +478,7 @@ export async function deleteOrphanedUserMessages(actLineId: string): Promise<voi
 		lastUserMsgIdx--;
 	}
 
-	await runManager.cleanupActLine(actLineId);
+	await cleanupActLineForChatMutation(actLineId);
 	const { success, remaining } = await removeMessagesFromIndex(actLineId, messages, lastUserMsgIdx);
 	if (success) setMessages(remaining);
 }

@@ -38,6 +38,7 @@ import * as dbStories from '#lib/db/stories.ts';
 import * as dbActs from '#lib/db/acts.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbMessages from '#lib/db/messages.ts';
+import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
 import { deleteLastExchange, getMessages, loadActLineMessages } from '#lib/ai/chat.svelte.ts';
 
 const LINE = 'line-1';
@@ -140,5 +141,32 @@ describe('deleteLastExchange', () => {
 
 		expect(deleted).toBe(false);
 		expect(await idsInDb()).toEqual([]);
+	});
+
+	it('invalidates the relive session when deleting the last exchange', async () => {
+		await seedLine([
+			{ id: 'm1', role: 'assistant', content: 'The story begins.', sceneNumber: 1 },
+			{ id: 'm2', role: 'user', content: 'I go left', sceneNumber: 1 },
+			{ id: 'm3', role: 'assistant', content: 'Second scene.', sceneNumber: 2 },
+		]);
+		await dbReliveSessions.upsertReliveSession({
+			actLineId: LINE,
+			storyId: 'story-1',
+			targetMessageId: 'm3',
+			quotedExcerpt: null,
+			originalScene: { sceneTitle: 'Scene 2', background: 'bg', narrativeBody: 'Second scene.', cg: 'cg' },
+			status: 'active',
+			modelMessages: [],
+			turns: [],
+			compiledOutput: null,
+			createdAt: 1,
+			updatedAt: 1,
+		});
+		expect(await dbReliveSessions.getReliveSessionForActLine(LINE)).not.toBeNull();
+
+		const deleted = await deleteLastExchange(LINE);
+
+		expect(deleted).toBe(true);
+		expect(await dbReliveSessions.getReliveSessionForActLine(LINE)).toBeNull();
 	});
 });

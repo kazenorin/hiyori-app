@@ -609,6 +609,12 @@ export async function restoreState(): Promise<void> {
 	if (state.activeActId) {
 		activeActId = state.activeActId;
 		await loadActLines(state.activeActId);
+		const restoredLineId =
+			state.activeActLineId && actLines.some((line) => line.id === state.activeActLineId) ? state.activeActLineId : null;
+		activeActLineId = restoredLineId;
+		if (state.activeActLineId && restoredLineId === null) {
+			await dbAppState.setActiveActLine(null);
+		}
 	}
 	isLoading = false;
 }

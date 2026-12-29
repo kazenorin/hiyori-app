@@ -2,6 +2,7 @@ import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbMessages from '#lib/db/messages.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
 import * as dbPipelineRuns from '#lib/db/pipeline-runs.ts';
+import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
 import * as dbDirectorNotes from '#lib/db/director-notes.ts';
 import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import { getDatabase } from '#lib/db/database.ts';
@@ -350,13 +351,16 @@ export function abortRun(actLineId: string): void {
 // --- Cleanup hooks for deletion flows ---
 
 /** Discard any run (live or cached) for an act line whose context is being destroyed. */
-export async function cleanupActLine(actLineId: string): Promise<void> {
+export async function cleanupActLine(actLineId: string, options?: { preserveReliveSession?: boolean }): Promise<void> {
 	const session = sessions.get(actLineId);
 	if (session) {
 		session.discardOnAbort = true;
 		if (session.status === 'running') session.abortController.abort();
 	}
 	await discardCachedRun(actLineId);
+	if (!options?.preserveReliveSession) {
+		await dbReliveSessions.deleteReliveSessionForActLine(actLineId);
+	}
 }
 
 export async function cleanupStory(storyId: string): Promise<void> {
@@ -371,6 +375,7 @@ export async function cleanupStory(storyId: string): Promise<void> {
 		await purgeRunSideEffects(record.actLineId, record.messageId);
 	}
 	await dbPipelineRuns.deletePipelineRunsForStory(storyId);
+	await dbReliveSessions.deleteReliveSessionsForStory(storyId);
 }
 
 /** Discard runs for every act line belonging to an act. */
@@ -385,6 +390,7 @@ export async function cleanupAct(actId: string): Promise<void> {
 		await discardCachedRun(line.id);
 	}
 	await dbPipelineRuns.deletePipelineRunsForAct(actId);
+	await dbReliveSessions.deleteReliveSessionsForAct(actId);
 }
 
 /** Delete the cached run row for a line, purging side effects of its (never-persisted) message. */
