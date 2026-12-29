@@ -343,7 +343,9 @@
 				await deleteActLine(id, removeFolder);
 				clearMessages();
 			}
-			await syncPausedReliveSession(getActiveActLineId());
+			if (!getIsReliveActive()) {
+				await syncPausedReliveSession(getActiveActLineId());
+			}
 		} catch (err) {
 			await log.error('delete', 'Failed to delete', err);
 		}

@@ -93,6 +93,7 @@
 		getCanCompileFinishedRelive,
 		getCanFinishReliveEarly,
 		getCanManageLastReliveTurn,
+		getCanSubmitReliveResponse,
 		getIsReliveActive,
 		getIsReliveStreaming,
 		getPausedReliveSession,
@@ -214,15 +215,8 @@
 	let askSessionCount = $derived(getAskSessions().length);
 	let reliveOriginalScene = $derived(getReliveOriginalScene());
 	let reliveStatus = $derived(getReliveStatus());
-	let reliveTurns = $derived(getReliveTurns());
 	let isReliveStreaming = $derived(getIsReliveStreaming());
-	let canSubmitReliveInput = $derived(
-		reliveStatus === 'active' &&
-			!isReliveStreaming &&
-			reliveTurns.length > 0 &&
-			reliveTurns[reliveTurns.length - 1]?.role === 'narrator' &&
-			Boolean(reliveTurns[reliveTurns.length - 1]?.toolCallId)
-	);
+	let canSubmitReliveInput = $derived(getCanSubmitReliveResponse());
 	let reliveCompiledOutput = $derived(getReliveCompiledOutput());
 	let reliveChoices = $derived(getReliveCurrentChoices());
 	let pausedReliveSession = $derived.by(() => {
