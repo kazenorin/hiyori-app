@@ -624,7 +624,7 @@ describe('relive reconciliation prompt files', () => {
 			expect(prompt, `{{${placeholder}}}`).toContain(`{{${placeholder}}}`);
 		}
 		expect(prompt, '{{turnOfEventsHeader}}').not.toContain('{{turnOfEventsHeader}}');
-		expect(prompt).not.toContain('Turn Of Events');
+		expect(prompt).not.toMatch(/turn of events/i);
 		expect(prompt).not.toContain('劇情轉折');
 		expect(prompt).toContain('advance-phase');
 		expect(prompt).toContain('update-phase-event-status');
