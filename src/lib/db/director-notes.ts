@@ -43,6 +43,21 @@ export async function getDirectorNotesForActLines(actLineIds: string[]): Promise
 	return rows.map(mapRowToDirectorNote);
 }
 
+export function filterActiveDirectorNotes(notes: readonly DirectorNote[], sceneNumber: number): DirectorNote[] {
+	return notes.filter((n) => {
+		if (!n.isActive) return false;
+		if (n.effectiveFromScene !== null && sceneNumber < n.effectiveFromScene) return false;
+		if (n.effectiveToScene !== null && sceneNumber > n.effectiveToScene) return false;
+		return true;
+	});
+}
+
+export function formatActiveDirectorNotes(notes: readonly DirectorNote[], sceneNumber: number): string {
+	return filterActiveDirectorNotes(notes, sceneNumber)
+		.map((n, i) => `${i + 1}. ${n.text}`)
+		.join('\n');
+}
+
 export async function insertDirectorNote(note: DirectorNote): Promise<void> {
 	const db = getDatabase();
 	await db.execute(

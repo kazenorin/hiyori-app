@@ -1,4 +1,5 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { mobileNav } from '#lib/stores/mobile-nav.svelte.ts';
 	import DirectorNotesPanel from './DirectorNotesPanel.svelte';
@@ -9,6 +10,7 @@
 		isDisabled: boolean;
 		placeholder: string;
 		showDirectorNotes: boolean;
+		directorNotesContent?: Snippet;
 		onSubmit: () => void;
 		onStop?: () => void;
 		onKeydown: (e: KeyboardEvent) => void;
@@ -20,6 +22,7 @@
 		isDisabled = false,
 		placeholder = '',
 		showDirectorNotes = false,
+		directorNotesContent,
 		onSubmit,
 		onStop,
 		onKeydown,
@@ -81,7 +84,11 @@
 		<!-- Director notes -->
 		{#if showDirectorNotes}
 			<div class="border-b border-surface-200-800 pb-2 mb-2">
-				<DirectorNotesPanel />
+				{#if directorNotesContent}
+					{@render directorNotesContent()}
+				{:else}
+					<DirectorNotesPanel />
+				{/if}
 			</div>
 		{/if}
 

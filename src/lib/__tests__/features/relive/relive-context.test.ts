@@ -3,10 +3,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 const promptMocks = vi.hoisted(() => {
 	const MAIN = 'MAIN SYSTEM\n\n{{generalInstructions}}';
 	const GENERAL = 'LOADED GENERAL';
-	const ROLE = 'ROLE PROMPT\n\n{{originalSceneHeader}}\n\n{{quotedPassage}}';
+	const NAMING = 'NAMING RULES';
+	const ROLE = 'ROLE PROMPT\n\n{{originalSceneHeader}}\n\n{{characterNamingRules}}\n\n{{quotedPassage}}';
 	return {
 		MAIN,
 		GENERAL,
+		NAMING,
 		ROLE,
 		role: {
 			loadByStory: vi.fn(async () => ROLE),
@@ -20,6 +22,10 @@ const promptMocks = vi.hoisted(() => {
 			loadByStory: vi.fn(async () => GENERAL),
 			loadDefault: vi.fn(async () => GENERAL),
 		},
+		naming: {
+			loadByStory: vi.fn(async () => NAMING),
+			loadDefault: vi.fn(async () => NAMING),
+		},
 	};
 });
 
@@ -27,11 +33,13 @@ vi.mock('#lib/fs/prompts.ts', () => ({
 	reliveRolePromptLoader: promptMocks.role,
 	mainChatSystemPromptLoader: promptMocks.mainChat,
 	generalInstructionsLoader: promptMocks.general,
+	characterNamingRulesLoader: promptMocks.naming,
 }));
 
 import {
 	buildOriginalSceneSection,
 	buildReliveInitialMessages,
+	buildReliveTurnDirectorNoteMessage,
 	fillReliveRolePrompt,
 	resolveRelivePromptHeaders,
 } from '#lib/features/relive/relive-context.ts';
@@ -42,6 +50,8 @@ import enRolePrompt from '../../../fs/en/prompts/relive/relive-role-prompt.md?ra
 import zhRolePrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-role-prompt.md?raw';
 import enCompilePrompt from '../../../fs/en/prompts/relive/relive-compile-prompt.md?raw';
 import zhCompilePrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-compile-prompt.md?raw';
+import enNamingRules from '../../../fs/en/prompts/character/character-naming-rules.md?raw';
+import zhNamingRules from '../../../fs/zh-Hant-HK/prompts/character/character-naming-rules.md?raw';
 
 const WORLD = 'The city runs on captured starlight.';
 
@@ -239,6 +249,25 @@ describe('fillReliveRolePrompt', () => {
 		expect(out).toContain('Literal {{scenesHeader}} and $& $1 $$.');
 		expect(out).not.toContain('{{openingActionRule}}');
 	});
+
+	it('substitutes character naming rules before resolving headers', () => {
+		const out = fillReliveRolePrompt(
+			'### Character Naming\n\n{{characterNamingRules}}\n\n{{cgHeader}}',
+			null,
+			false,
+			'Use `## {{characterProfilesHeader}}` or `# {{actSummaryHeader}}`.'
+		);
+
+		expect(out).not.toMatch(/\{\{[^}]*\}\}/);
+		expect(out).toContain(`## ${ls('common.headers.characterProfiles')}`);
+		expect(out).toContain(`# ${ls('common.headers.actSummary')}`);
+		expect(out).toContain(ls('common.headers.cg'));
+	});
+
+	it('preserves literal dollar sequences in character naming rules', () => {
+		const out = fillReliveRolePrompt('{{characterNamingRules}}', null, false, 'Costs $& $1 $$ here.');
+		expect(out).toBe('Costs $& $1 $$ here.');
+	});
 });
 
 describe('buildReliveInitialMessages', () => {
@@ -255,6 +284,9 @@ describe('buildReliveInitialMessages', () => {
 		expect(promptMocks.role.loadByStory).toHaveBeenCalledWith('s1', 'Story');
 		expect(promptMocks.mainChat.loadByStory).toHaveBeenCalledWith('s1', 'Story');
 		expect(promptMocks.general.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.naming.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		const roleMessage = result.messages.at(-1)?.content;
+		expect(roleMessage).toContain(promptMocks.NAMING);
 		expect(result.systemPrompt).toBe(
 			resolveSharedSystemPrompt({
 				mainChatSystemPrompt: promptMocks.MAIN,
@@ -278,6 +310,7 @@ describe('buildReliveInitialMessages', () => {
 		expect(promptMocks.role.loadByStory).toHaveBeenCalledWith('s1', 'Story');
 		expect(promptMocks.mainChat.loadByStory).not.toHaveBeenCalled();
 		expect(promptMocks.general.loadByStory).not.toHaveBeenCalled();
+		expect(promptMocks.naming.loadByStory).toHaveBeenCalledWith('s1', 'Story');
 		expect(result.systemPrompt).toBe(
 			resolveSharedSystemPrompt({
 				mainChatSystemPrompt: 'OVERRIDE {{generalInstructions}}',
@@ -297,7 +330,76 @@ describe('buildReliveInitialMessages', () => {
 		expect(promptMocks.role.loadDefault).toHaveBeenCalled();
 		expect(promptMocks.mainChat.loadDefault).toHaveBeenCalled();
 		expect(promptMocks.general.loadDefault).toHaveBeenCalled();
+		expect(promptMocks.naming.loadDefault).toHaveBeenCalled();
 		expect(result.systemPrompt).toBe(`MAIN SYSTEM\n\n${promptMocks.GENERAL}`);
+	});
+
+	it('honors a character naming rules override without loading the prompt', async () => {
+		const result = await buildReliveInitialMessages({
+			storyId: 's1',
+			storyName: 'Story',
+			message: makeMessage(),
+			worldContent: WORLD,
+			previousActSummaries: [],
+			characterNamingRules: 'OVERRIDE NAMING',
+		});
+
+		expect(promptMocks.naming.loadByStory).not.toHaveBeenCalled();
+		expect(promptMocks.naming.loadDefault).not.toHaveBeenCalled();
+		expect(result.messages.at(-1)?.content).toContain('OVERRIDE NAMING');
+	});
+
+	it('appends scene director notes as the trailing user message when non-empty', async () => {
+		const notes = '1. Keep Sera guarded.\n2. Mention the rain.';
+		const result = await buildReliveInitialMessages({
+			message: makeMessage(),
+			worldContent: WORLD,
+			previousActSummaries: [],
+			mainChatSystemPrompt: 'MAIN {{generalInstructions}}',
+			generalInstructions: '',
+			directorNotes: notes,
+		});
+
+		expect(result.messages).toHaveLength(4);
+		const last = result.messages.at(-1);
+		expect(last?.role).toBe('user');
+		expect(last?.content).toBe(`## ${ls('common.headers.directorNotes')}\n\n${ls('common.descriptions.directorNotes')}\n\n${notes}`);
+	});
+
+	it('omits scene director notes when empty, whitespace-only, or undefined', async () => {
+		for (const directorNotes of [undefined, '', '   \n ']) {
+			const result = await buildReliveInitialMessages({
+				message: makeMessage(),
+				worldContent: WORLD,
+				previousActSummaries: [],
+				mainChatSystemPrompt: 'MAIN {{generalInstructions}}',
+				generalInstructions: '',
+				directorNotes,
+			});
+			expect(result.messages).toHaveLength(3);
+			expect(
+				result.messages.some(
+					(message) => typeof message.content === 'string' && message.content.includes(ls('common.headers.directorNotes'))
+				)
+			).toBe(false);
+		}
+	});
+
+	it('builds the ephemeral turn director note message per locale and preserves dollar sequences', async () => {
+		expect(buildReliveTurnDirectorNoteMessage('')).toBe('');
+		expect(buildReliveTurnDirectorNoteMessage('   \n\t ')).toBe('');
+
+		for (const locale of ['en', 'zh-Hant-HK'] as const) {
+			await loadLocaleStrings(locale);
+			try {
+				const out = buildReliveTurnDirectorNoteMessage('  Make it rain $& $1 $$ now  ');
+				expect(out).toBe(
+					`## ${ls('common.headers.directorNotes')}\n\n${ls('relive.descriptions.turnDirectorNote')}\n\nMake it rain $& $1 $$ now`
+				);
+			} finally {
+				await loadLocaleStrings('en');
+			}
+		}
 	});
 
 	it('assembles Tiers 0–2, the original scene, and the role prompt in exact order without the upcoming scene plot', async () => {
@@ -400,8 +502,8 @@ describe('buildReliveInitialMessages', () => {
 
 describe('shipped relive prompts resolve cleanly across locales', () => {
 	const shippedRolePrompts = [
-		{ locale: 'en', template: enRolePrompt },
-		{ locale: 'zh-Hant-HK', template: zhRolePrompt },
+		{ locale: 'en', template: enRolePrompt, namingRules: enNamingRules },
+		{ locale: 'zh-Hant-HK', template: zhRolePrompt, namingRules: zhNamingRules },
 	];
 	const shippedCompilePrompts = [
 		{ locale: 'en', template: enCompilePrompt },
@@ -410,24 +512,27 @@ describe('shipped relive prompts resolve cleanly across locales', () => {
 
 	it.each(shippedRolePrompts)(
 		'$locale relive-role-prompt.md resolves every placeholder and preserves $ prose',
-		async ({ locale, template }) => {
+		async ({ locale, template, namingRules }) => {
 			await loadLocaleStrings(locale);
 			const passage = 'Quoted $& $1 $$ prose.';
-			const out = fillReliveRolePrompt(template, passage);
+			const out = fillReliveRolePrompt(template, passage, false, namingRules);
 
 			expect(out).not.toMatch(/\{\{[^}]*\}\}/);
 			expect(out).not.toContain('{{');
 			expect(out).toContain(`> ${passage}`);
 			expect(out).toContain(ls('relive.headers.originalScene'));
+			expect(out).toContain(ls('common.headers.directorNotes'));
 			expect(out).toContain(ls('common.headers.narrativeBody'));
 			expect(out).toContain(ls('common.headers.cg'));
 			expect(out).not.toContain('common.headers.');
 			expect(out).not.toMatch(/(?:\r?\n){3,}/);
 			expect(out).toContain(locale === 'en' ? 'proactive or aggressive' : '主動或強硬');
 			expect(out).toContain('evaluate-risk');
+			expect(out).toContain('suggest-character-name');
+			expect(out).not.toContain('introduce-character');
 			expect(out).not.toMatch(/light novel|trope|shuffle|random/i);
 
-			const openingOut = fillReliveRolePrompt(template, null, true);
+			const openingOut = fillReliveRolePrompt(template, null, true, namingRules);
 			expect(openingOut).not.toMatch(/\{\{[^}]*\}\}/);
 			expect(openingOut).not.toContain('{{');
 			expect(openingOut).toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
@@ -444,6 +549,7 @@ describe('shipped relive prompts resolve cleanly across locales', () => {
 			expect(out).not.toContain('{{');
 			expect(out).toContain('Keep literal $& $1 $$ prose.');
 			expect(out).toContain(ls('relive.headers.originalScene'));
+			expect(out).toContain(ls('common.headers.directorNotes'));
 			expect(out).toContain(ls('common.headers.narrativeBody'));
 			expect(out).toContain(ls('common.headers.cg'));
 			expect(out).toContain(ls('common.headers.worldContent'));

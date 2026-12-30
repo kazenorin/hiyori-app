@@ -16,7 +16,17 @@ const hoisted = vi.hoisted(() => {
 		},
 	};
 	const buildAskTools = vi.fn(async () => askToolSet);
-	return { streamText, model, askToolSet, buildAskTools };
+	const story = { id: 's1', name: 'Test Story', locale: 'en' };
+	const suggestTool = {
+		description: 'suggest a character name',
+		inputSchema: {},
+		execute: vi.fn(async () => 'Name suggestion'),
+	};
+	const getStory = vi.fn(async () => story as typeof story | null);
+	const buildSuggestCharacterNameTools = vi.fn(() => ({
+		'suggest-character-name': suggestTool,
+	}));
+	return { streamText, model, askToolSet, buildAskTools, story, suggestTool, getStory, buildSuggestCharacterNameTools };
 });
 
 vi.mock('ai', async (importOriginal) => {
@@ -30,6 +40,14 @@ vi.mock('#lib/ai/provider/provider.ts', () => ({
 
 vi.mock('#lib/ai/tools/tools.ts', () => ({
 	buildAskTools: hoisted.buildAskTools,
+}));
+
+vi.mock('#lib/db/stories.ts', () => ({
+	getStory: hoisted.getStory,
+}));
+
+vi.mock('#lib/ai/tools/suggest-character-name.ts', () => ({
+	buildSuggestCharacterNameTools: hoisted.buildSuggestCharacterNameTools,
 }));
 
 vi.mock('#lib/stores/settings.svelte.ts', () => ({
@@ -148,6 +166,8 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	hoisted.streamText.mockReset();
 	vi.mocked(getWriterProviderConfig).mockReturnValue(PROVIDER_CONFIG);
+	hoisted.getStory.mockReset().mockResolvedValue(hoisted.story);
+	hoisted.buildSuggestCharacterNameTools.mockClear();
 });
 
 describe('relive tool definitions', () => {
@@ -171,12 +191,21 @@ describe('relive tool definitions', () => {
 	it('builds active tools combining ask tools with non-executing HITL tools', async () => {
 		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
 		expect(hoisted.buildAskTools).toHaveBeenCalledWith('s1', { id: 'l1', actId: 'a1' });
-		expect(Object.keys(tools).sort()).toEqual(['evaluate-risk', 'finish_relive', 'present_turn', 'query-memories', 'read-scene']);
+		expect(hoisted.buildSuggestCharacterNameTools).toHaveBeenCalledWith({ story: hoisted.story });
+		expect(Object.keys(tools).sort()).toEqual([
+			'evaluate-risk',
+			'finish_relive',
+			'present_turn',
+			'query-memories',
+			'read-scene',
+			'suggest-character-name',
+		]);
 		expect(tools['present_turn'].execute).toBeUndefined();
 		expect(tools['finish_relive'].execute).toBeUndefined();
 		expect(typeof tools['evaluate-risk'].execute).toBe('function');
 		expect(tools['evaluate-risk'].description).toBe(ls('tools.evaluateRisk.description'));
 		expect(tools['read-scene'].execute).toBe(hoisted.askToolSet['read-scene'].execute);
+		expect(tools['suggest-character-name']).toBe(hoisted.suggestTool);
 		expect(tools['present_turn'].description).toBe(ls('relive.tools.presentTurn.description'));
 	});
 
@@ -185,15 +214,26 @@ describe('relive tool definitions', () => {
 		expect(Object.keys(tools).sort()).toEqual(['query-memories', 'read-scene', 'submit_compiled_scene']);
 		expect(tools['submit_compiled_scene'].execute).toBeUndefined();
 		expect(tools['evaluate-risk']).toBeUndefined();
+		expect(tools['suggest-character-name']).toBeUndefined();
+		expect(hoisted.buildSuggestCharacterNameTools).not.toHaveBeenCalled();
 		expect(tools['read-scene'].execute).toBe(hoisted.askToolSet['read-scene'].execute);
 		expect(tools['submit_compiled_scene'].description).toBe(ls('relive.tools.submitCompiledScene.description'));
 	});
 
 	it('omits finish_relive when allowFinish is false', async () => {
 		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } }, { allowFinish: false });
-		expect(Object.keys(tools).sort()).toEqual(['evaluate-risk', 'present_turn', 'query-memories', 'read-scene']);
+		expect(Object.keys(tools).sort()).toEqual(['evaluate-risk', 'present_turn', 'query-memories', 'read-scene', 'suggest-character-name']);
 		expect(tools['finish_relive']).toBeUndefined();
 		expect(typeof tools['evaluate-risk'].execute).toBe('function');
+		expect(hoisted.buildSuggestCharacterNameTools).toHaveBeenCalledWith({ story: hoisted.story });
+		expect(tools['suggest-character-name']).toBe(hoisted.suggestTool);
+	});
+
+	it('omits suggest-character-name when the story lookup returns null', async () => {
+		hoisted.getStory.mockResolvedValueOnce(null);
+		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+		expect(tools['suggest-character-name']).toBeUndefined();
+		expect(hoisted.buildSuggestCharacterNameTools).not.toHaveBeenCalled();
 	});
 
 	it('omits read-scene on Scene 1 while keeping read-distant-scene, and keeps read-scene on later scenes', async () => {
@@ -219,6 +259,7 @@ describe('relive tool definitions', () => {
 			'present_turn',
 			'query-memories',
 			'read-distant-scene',
+			'suggest-character-name',
 		]);
 
 		const sceneTwo = await buildReliveActiveTools({
@@ -233,6 +274,7 @@ describe('relive tool definitions', () => {
 			'query-memories',
 			'read-distant-scene',
 			'read-scene',
+			'suggest-character-name',
 		]);
 
 		const compileSceneOne = await buildReliveCompileTools({

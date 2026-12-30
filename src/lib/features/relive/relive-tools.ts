@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { ls } from '#lib/localization/index.ts';
 import { buildAskTools } from '#lib/ai/tools/tools.ts';
 import { createEvaluateRiskTool } from '#lib/ai/tools/evaluate-risk.ts';
+import { getStory } from '#lib/db/stories.ts';
+import { buildSuggestCharacterNameTools } from '#lib/ai/tools/suggest-character-name.ts';
 
 export interface ReliveToolDeps {
 	storyId: string;
@@ -64,10 +66,12 @@ function prepareAskTools(askTools: ToolSet, currentSceneNumber: number | null | 
 }
 
 export async function buildReliveActiveTools(deps: ReliveToolDeps, options?: BuildReliveActiveToolsOptions): Promise<ToolSet> {
-	const askTools = prepareAskTools((await buildAskTools(deps.storyId, deps.actLine)) ?? {}, deps.currentSceneNumber);
+	const [askToolsRaw, story] = await Promise.all([buildAskTools(deps.storyId, deps.actLine), getStory(deps.storyId)]);
+	const askTools = prepareAskTools(askToolsRaw ?? {}, deps.currentSceneNumber);
 
 	const tools: ToolSet = {
 		...askTools,
+		...(story ? buildSuggestCharacterNameTools({ story }) : {}),
 		'evaluate-risk': createEvaluateRiskTool(),
 		present_turn: tool({
 			description: ls('relive.tools.presentTurn.description'),

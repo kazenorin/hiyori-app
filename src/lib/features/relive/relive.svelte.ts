@@ -3,6 +3,7 @@ import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbStories from '#lib/db/stories.ts';
 import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
 import * as dbMessages from '#lib/db/messages.ts';
+import * as dbDirectorNotes from '#lib/db/director-notes.ts';
 import { getProfilesAtScene, type CharacterProfileEntity } from '#lib/db/character-profiles.ts';
 import type {
 	ReliveCompiledOutput,
@@ -22,7 +23,7 @@ import { playerResponseHeader } from '#lib/definitions/common-headers.ts';
 import { reliveCompilePromptLoader } from '#lib/fs/prompts.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { setActiveLocale } from '#lib/fs/prompt-loader.ts';
-import { settings } from '#lib/stores/settings.svelte.ts';
+import { isDirectorModeEnabled, settings } from '#lib/stores/settings.svelte.ts';
 import { log } from '#lib/logging/logger.ts';
 import { applyReliveToLatestScene } from '#lib/ai/chat.svelte.ts';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
@@ -30,7 +31,12 @@ import type { ReliveReconciliationPayload } from '#lib/ai/pipeline/types.ts';
 import { t } from '#lib/i18n/index.ts';
 import { isAbortLikeError } from '#lib/utils/async.ts';
 import { getUserFacingErrorMessage } from '#lib/utils/error-handling.ts';
-import { buildReliveInitialMessages, resolveRelivePromptHeaders, type RelivePreviousActSummary } from './relive-context.ts';
+import {
+	buildReliveInitialMessages,
+	buildReliveTurnDirectorNoteMessage,
+	resolveRelivePromptHeaders,
+	type RelivePreviousActSummary,
+} from './relive-context.ts';
 import { buildReliveActiveTools, buildReliveCompileTools } from './relive-tools.ts';
 import { createToolResultMessage, runReliveCompile, runReliveTurn } from './relive-stream.ts';
 import { getIsActLineEligibleForRelive } from './relive-eligibility.ts';
@@ -58,6 +64,7 @@ let streamingReasoning = $state('');
 let error = $state<string | null>(null);
 let compiledOutput = $state<ReliveCompiledOutput | null>(null);
 let inputDraft = $state('');
+let turnDirectorNote = $state('');
 let pausedSession = $state<ReliveSessionRecord | null>(null);
 let pausedSessionActId: string | null = null;
 
@@ -119,6 +126,15 @@ export function getReliveInputDraft(): string {
 }
 export function setReliveInputDraft(value: string): void {
 	inputDraft = value;
+}
+export function getReliveTurnDirectorNote(): string {
+	return turnDirectorNote;
+}
+export function setReliveTurnDirectorNote(value: string): void {
+	turnDirectorNote = value;
+}
+export function clearReliveTurnDirectorNote(): void {
+	turnDirectorNote = '';
 }
 export function getPausedReliveSession(): ReliveSessionRecord | null {
 	return pausedSession;
@@ -232,6 +248,7 @@ function resetActiveSessionState(): void {
 	error = null;
 	compiledOutput = null;
 	inputDraft = '';
+	turnDirectorNote = '';
 	modelMessages = [];
 	modelMessageCountBeforeCompile = null;
 	lastCompileEarly = false;
@@ -458,6 +475,19 @@ async function loadProfilesForRelive(actLineIdValue: string, sceneNumber: number
 	}
 }
 
+async function loadDirectorNotesForRelive(actLineIdValue: string, sceneNumber: number): Promise<string> {
+	if (!isDirectorModeEnabled()) return '';
+	try {
+		const notes = await dbDirectorNotes.getDirectorNotes(actLineIdValue);
+		return dbDirectorNotes.formatActiveDirectorNotes(notes, sceneNumber);
+	} catch (err) {
+		if (!isAbortLikeError(err)) {
+			await log.warn('relive', `Director notes unavailable for relive: ${err}`);
+		}
+		return '';
+	}
+}
+
 // --- Active turn + compile flows ---
 
 async function runActiveTurn(): Promise<void> {
@@ -487,9 +517,15 @@ async function runActiveTurn(): Promise<void> {
 		);
 		if (generation !== sessionGeneration || controller.signal.aborted) return;
 
+		const baseMessages = getConversationMessages();
+		const activeTurnNote = isDirectorModeEnabled() ? turnDirectorNote.trim() : '';
+		const requestMessages: ModelMessage[] = activeTurnNote
+			? [...baseMessages, { role: 'user', content: buildReliveTurnDirectorNoteMessage(activeTurnNote) }]
+			: baseMessages;
+
 		const result = await runReliveTurn({
 			systemPrompt: getSystemPrompt(),
-			messages: getConversationMessages(),
+			messages: requestMessages,
 			tools,
 			abortSignal: controller.signal,
 			callbacks: {
@@ -510,7 +546,9 @@ async function runActiveTurn(): Promise<void> {
 		if (generation !== sessionGeneration || controller.signal.aborted) return;
 
 		const systemMessage = getSystemMessage();
-		modelMessages = systemMessage ? [systemMessage, ...result.modelMessages] : [...result.modelMessages];
+		const responseMessages = result.modelMessages.slice(requestMessages.length);
+		const nextConversationMessages = [...baseMessages, ...responseMessages];
+		modelMessages = systemMessage ? [systemMessage, ...nextConversationMessages] : nextConversationMessages;
 
 		const turn: ReliveTurn = {
 			id: crypto.randomUUID(),
@@ -527,6 +565,7 @@ async function runActiveTurn(): Promise<void> {
 		error = null;
 		await persistSession();
 		if (generation !== sessionGeneration) return;
+		if (activeTurnNote) turnDirectorNote = '';
 		if (result.toolName === 'finish_relive') shouldAutoCompile = true;
 	} catch (err) {
 		if (generation !== sessionGeneration) return;
@@ -677,6 +716,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 	compiledOutput = null;
 	error = null;
 	inputDraft = '';
+	turnDirectorNote = '';
 	isStreaming = false;
 	streamingText = '';
 	streamingReasoning = '';
@@ -729,12 +769,13 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 			if (generation !== sessionGeneration) return;
 		}
 
-		const [worldContent, actPlot, previousActSummaries, lineMessages, profiles] = await Promise.all([
+		const [worldContent, actPlot, previousActSummaries, lineMessages, profiles, directorNotes] = await Promise.all([
 			loadWorldForRelive(params.storyId, story?.name, buildController.signal),
 			loadActPlotForRelive(story, actLineMeta, actNumber),
 			loadPreviousActSummariesForRelive(params.actLineId),
 			loadLineMessagesForRelive(params.actLineId),
 			loadProfilesForRelive(params.actLineId, sceneNumber),
+			loadDirectorNotesForRelive(params.actLineId, sceneNumber),
 		]);
 		if (generation !== sessionGeneration || buildController.signal.aborted) return;
 
@@ -768,6 +809,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 			scenesSections,
 			characterProfiles,
 			hasPriorPlayerAction,
+			directorNotes,
 		});
 		if (generation !== sessionGeneration) return;
 
@@ -830,6 +872,7 @@ export async function resumeReliveSession(actLineIdValue: string): Promise<boole
 	lastCompileEarly = !turns.some((turn) => turn.role === 'narrator' && Boolean(turn.endingOutcome));
 	error = null;
 	inputDraft = '';
+	turnDirectorNote = '';
 	isStreaming = false;
 	streamingText = '';
 	streamingReasoning = '';
@@ -898,6 +941,7 @@ export function leaveReliveMode(): void {
 	sessionGeneration += 1;
 	abortLiveStream();
 	isActive = false;
+	turnDirectorNote = '';
 	if (leftActLineId) {
 		if (canBuildSessionRecord()) {
 			pausedSession = buildSessionRecord();

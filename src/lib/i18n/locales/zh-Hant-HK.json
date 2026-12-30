@@ -702,6 +702,14 @@
 				"placeholder": "描述你在這幕中做了甚麼或說了甚麼…",
 				"ariaLabel": "重歷行動輸入"
 			},
+			"turnDirectorNote": {
+				"title": "導演本回合",
+				"activeBadge": "已啟用",
+				"placeholder": "僅指示本回合方向（例如語氣、節奏或必經情節）…",
+				"ariaLabel": "導演本回合備註",
+				"hint": "僅套用於下一回合。",
+				"clear": "清除"
+			},
 			"empty": {
 				"title": "踏入這個場景",
 				"description": "以你自己的方式重歷這一幕。選擇方向或輸入你的行動來開始。"

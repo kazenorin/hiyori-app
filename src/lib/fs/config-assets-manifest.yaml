@@ -382,14 +382,14 @@ src:
           relive:
             relive-compile-prompt.md:
               configPath: en/prompt-templates/relive/relive-compile-prompt.md
-              hash: 0d8e4a8205eb7fa20e3acd7f8c7d66168db741e1a7e05707e0855649cb59cd88
+              hash: bea098df37967b4ce5183a9b3213df53ff2d7290893689fd70ff97a0e879990f
               oldHashes: []
-              updatedAt: "2026-12-30T10:47:55.664Z"
+              updatedAt: "2026-12-30T13:51:29.204Z"
             relive-role-prompt.md:
               configPath: en/prompt-templates/relive/relive-role-prompt.md
-              hash: dac1bd6f88d7181cecf38824a217b464b0202b45713ff4f64eac3ec09b6d9cb7
+              hash: a63731f4019078160c58e41aa4e0c14bdfe7aba2cb2e0bba26793e8f2e242363
               oldHashes: []
-              updatedAt: "2026-12-30T10:47:55.664Z"
+              updatedAt: "2026-12-30T13:51:29.204Z"
         view-templates:
           story-message-template.md:
             configPath: en/view-templates/story-message-template.md
@@ -850,14 +850,14 @@ src:
           relive:
             relive-compile-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/relive/relive-compile-prompt.md
-              hash: 435f1db43a625175a67b8672c6d94ea2066f8914e9cbc0e2e51ea8c215676b8a
+              hash: b8aa0f5babdc14ab608a540c0cc466eec88e10b1fc22312a94bc0516fd6ca94e
               oldHashes: []
-              updatedAt: "2026-12-30T10:47:55.664Z"
+              updatedAt: "2026-12-30T13:51:29.204Z"
             relive-role-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/relive/relive-role-prompt.md
-              hash: b1f4aa5b5ae0dc6f59cb0bbb7f2f447bdd51ec2ecd5812ac82e86b196ed35da0
+              hash: 2ae61c1aa684929d9ebe8802cb0f899635aef7e3112d717e2dddda44b8a35896
               oldHashes: []
-              updatedAt: "2026-12-30T10:51:57.578Z"
+              updatedAt: "2026-12-30T13:51:29.204Z"
         view-templates:
           story-message-template.md:
             configPath: zh-Hant-HK/view-templates/story-message-template.md
@@ -935,7 +935,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: e6aee3d39b02b32ae986d7de2fe234ca1b1587234a96490f8932e9e682f1d3cf
+          hash: c187038ce51963db4db3428b156f88ac7aeb89ba17e1e03e9e4d89e865acdcb5
           oldHashes:
             - 20a901d1b72c2063f98d78fa1ec1d6e9e0fd9e90335b26f042c000671fe9ec12
             - 49ecf8c35aad79f3e8dd1b3dc3b00c81451ffff79f175dccc28886316094cec4
@@ -957,10 +957,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-30T10:47:55.664Z"
+          updatedAt: "2026-12-30T13:51:29.204Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: ea3ca9110edd8e816aee04f3d6224e72b22c4a6bec2969c024a69db4b6290658
+          hash: 90df31cd66f71a3ff40df20489178231431d447c4c905d71f95c3b0e04a2485b
           oldHashes:
             - a31e0606e214f9064907cfdef288e30f815c59a491cd6532c9db65f9264f27de
             - 662be4b65cae1d4e1159b0a5d2cfaf157ab42eb0c34069a98d10a101235fb6bf
@@ -982,4 +982,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-30T10:47:55.664Z"
+          updatedAt: "2026-12-30T13:51:29.204Z"

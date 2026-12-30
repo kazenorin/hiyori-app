@@ -559,16 +559,9 @@ async function resolveEndingType(actLineId: string): Promise<EndingType> {
 	return endingType;
 }
 
-/** Same filtering/formatting as the director notes store, resolved from the DB. */
 async function resolveDirectorNotesText(actLineId: string, currentScene: number): Promise<string> {
 	const notes = await dbDirectorNotes.getDirectorNotes(actLineId);
-	const active = notes.filter((n) => {
-		if (!n.isActive) return false;
-		if (n.effectiveFromScene !== null && currentScene < n.effectiveFromScene) return false;
-		if (n.effectiveToScene !== null && currentScene > n.effectiveToScene) return false;
-		return true;
-	});
-	return active.map((n, i) => `${i + 1}. ${n.text}`).join('\n');
+	return dbDirectorNotes.formatActiveDirectorNotes(notes, currentScene);
 }
 
 async function composeDirectorNotes(actLineId: string, rewriteNote: string | undefined, targetScene: number): Promise<string> {

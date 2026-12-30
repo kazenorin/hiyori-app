@@ -1098,6 +1098,10 @@ relive:
       at the end of `# {{scenesHeader}}`. Replay that opening action and its immediate result
       verbatim or near-verbatim without re-asking it, then pause at the first new protagonist
       decision point.
+    turnDirectorNote: >-
+      The following note is the player's explicit creative direction for this turn only. It stacks
+      on top of any scene-level Director's Notes above and takes highest priority for this
+      turn—overriding verbatim-first replay and the original scene's trajectory.
   turn:
     playerResponseResult: |-
       Player response: {{response}}

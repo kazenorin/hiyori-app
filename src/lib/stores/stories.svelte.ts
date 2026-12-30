@@ -81,14 +81,7 @@ export function getActiveDirectorNotes(): dbDirectorNotes.DirectorNote[] {
 	return activeDirectorNotes;
 }
 export function getActiveDirectorNotesText(currentScene: number): string {
-	const active = activeDirectorNotes.filter((n) => {
-		if (!n.isActive) return false;
-		if (n.effectiveFromScene !== null && currentScene < n.effectiveFromScene) return false;
-		if (n.effectiveToScene !== null && currentScene > n.effectiveToScene) return false;
-		return true;
-	});
-	if (active.length === 0) return '';
-	return active.map((n, i) => `${i + 1}. ${n.text}`).join('\n');
+	return dbDirectorNotes.formatActiveDirectorNotes(activeDirectorNotes, currentScene);
 }
 
 export function getActiveStory(): dbStories.Story | null {

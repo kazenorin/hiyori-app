@@ -72,7 +72,10 @@ vi.mock('#lib/db/relive-sessions.ts', () => ({
 	deleteReliveSessionsForAct: vi.fn(async () => {}),
 	deleteReliveSessionsForStory: vi.fn(async () => {}),
 }));
-vi.mock('#lib/db/director-notes.ts', () => ({ getDirectorNotes: vi.fn(async () => []) }));
+vi.mock('#lib/db/director-notes.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/db/director-notes.ts')>();
+	return { ...actual, getDirectorNotes: vi.fn(async () => []) };
+});
 vi.mock('#lib/db/messages.ts', () => ({ getMessagesByIds: vi.fn(async () => []) }));
 vi.mock('#lib/db/acts.ts', () => ({ traceActLineChain: vi.fn(async () => []) }));
 vi.mock('#lib/db/character-profiles.ts', () => ({ getLatestProfilesByActLine: vi.fn(async () => []) }));

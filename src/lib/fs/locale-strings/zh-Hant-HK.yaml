@@ -1080,6 +1080,7 @@ relive:
   descriptions:
     quotedPassage: '請直接從上方引用段落開始重歷，無須編寫前導鋪墊。引用段落之前的所有原文必須逐字保留且不作互動重演，並於之後第一個主角的自然決定點暫停。'
     openingAction: '本場景開頭承接並演出 `# {{scenesHeader}}` 末尾 `### {{playerResponseHeader}}` 中玩家已作出的決定。請逐字或近乎逐字重現該開場行動與其直接結果，切勿重問，並在之後第一個新的主角自然決定點暫停。'
+    turnDirectorNote: '以下備註代表玩家僅針對本回合的明確創作方向。它疊加於上方的場景導演備註之上，並於本回合享有最高優先級——高於逐字優先重現與原場景軌跡。'
   turn:
     playerResponseResult: |-
       玩家回應：{{response}}

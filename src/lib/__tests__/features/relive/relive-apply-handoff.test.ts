@@ -43,6 +43,7 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
 	getDefaultPlotMode: () => 'guidance',
 	getSummarizerProviderConfig: () => undefined,
 	isPhraseHighlightingEnabled: () => false,
+	isDirectorModeEnabled: () => false,
 	getMemoryProviderConfig: () => undefined,
 	isMemoryAvailable: () => false,
 	isInventoryAvailable: () => false,
@@ -80,6 +81,7 @@ vi.mock('#lib/ai/act-plot/index.ts', () => ({
 }));
 vi.mock('#lib/features/relive/relive-context.ts', () => ({
 	buildReliveInitialMessages: vi.fn(async () => ({ systemPrompt: 'SYSTEM PROMPT', messages: [] })),
+	buildReliveTurnDirectorNoteMessage: vi.fn((note: string) => note),
 	resolveRelivePromptHeaders: vi.fn((text: string) => text),
 }));
 vi.mock('#lib/features/relive/relive-tools.ts', () => ({

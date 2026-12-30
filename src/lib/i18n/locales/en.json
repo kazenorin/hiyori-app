@@ -702,6 +702,14 @@
 				"placeholder": "Write what you do or say in this scene...",
 				"ariaLabel": "Relive action input"
 			},
+			"turnDirectorNote": {
+				"title": "Direct the turn",
+				"activeBadge": "Active",
+				"placeholder": "Direct this turn only (e.g., tone, pacing, or a beat to hit)...",
+				"ariaLabel": "Direct the turn note",
+				"hint": "Applies to the next turn only.",
+				"clear": "Clear"
+			},
 			"empty": {
 				"title": "Step into this scene",
 				"description": "Relive this scene your own way. Pick a direction or write your action to begin."

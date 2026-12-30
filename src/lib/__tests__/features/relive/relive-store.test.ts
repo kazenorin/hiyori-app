@@ -43,7 +43,10 @@ const hoisted = vi.hoisted(() => {
 			.replaceAll('{{narrativeBodyHeader}}', 'Narrative Body')
 			.replaceAll('{{cgHeader}}', 'CG')
 			.replaceAll('{{worldContentHeader}}', 'World Content')
+			.replaceAll('{{directorNotesHeader}}', "Director's Notes")
 	);
+	const buildReliveTurnDirectorNoteMessage = vi.fn((note: string) => (note ? `## Director's Notes\n\nTURN_NOTE:${note}` : ''));
+	const isDirectorModeEnabled = vi.fn((): boolean => false);
 	return {
 		applyReliveToLatestScene,
 		runReliveTurn,
@@ -59,6 +62,8 @@ const hoisted = vi.hoisted(() => {
 		loadLocaleStrings,
 		setActiveLocale,
 		resolveRelivePromptHeaders,
+		buildReliveTurnDirectorNoteMessage,
+		isDirectorModeEnabled,
 	};
 });
 
@@ -84,6 +89,7 @@ vi.mock('#lib/features/relive/relive-tools.ts', () => ({
 
 vi.mock('#lib/features/relive/relive-context.ts', () => ({
 	buildReliveInitialMessages: hoisted.buildReliveInitialMessages,
+	buildReliveTurnDirectorNoteMessage: hoisted.buildReliveTurnDirectorNoteMessage,
 	resolveRelivePromptHeaders: hoisted.resolveRelivePromptHeaders,
 }));
 
@@ -116,6 +122,7 @@ vi.mock('#lib/stores/settings.svelte.ts', () => ({
 		characterProfileImportanceThreshold: 2,
 		characterProfileMaxIncluded: 10,
 	},
+	isDirectorModeEnabled: hoisted.isDirectorModeEnabled,
 }));
 
 vi.mock('#lib/fs/prompt-loader.ts', () => ({
@@ -142,6 +149,8 @@ import * as dbActs from '#lib/db/acts.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbMessages from '#lib/db/messages.ts';
 import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
+import * as dbDirectorNotes from '#lib/db/director-notes.ts';
+import type { DirectorNote } from '#lib/db/director-notes.ts';
 import * as store from '#lib/features/relive/relive.svelte.ts';
 
 const STORY_ID = 'story-1';
@@ -353,6 +362,8 @@ beforeEach(async () => {
 	hoisted.readActPlotIfExists.mockReset().mockResolvedValue('');
 	hoisted.loadActLineMessagesFromDB.mockReset().mockResolvedValue([]);
 	hoisted.getProfilesAtScene.mockReset().mockResolvedValue([]);
+	hoisted.isDirectorModeEnabled.mockReset().mockReturnValue(false);
+	hoisted.buildReliveTurnDirectorNoteMessage.mockClear();
 	randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.999999);
 	await seedStoryLine();
 	await addMessage('m1', 'assistant', 'She opened the door.', 1, SCENE_VARS);
@@ -1641,5 +1652,290 @@ describe('relive store — shared-prefix architecture', () => {
 		expect((persisted!.modelMessages as ModelMessage[]).slice(1, 1 + MULTI_PREFIX.length)).toEqual(MULTI_PREFIX);
 		expect((persisted!.modelMessages as ModelMessage[])[1 + MULTI_PREFIX.length]).toEqual(parallelAssistant);
 		expect((persisted!.modelMessages as ModelMessage[])[1 + MULTI_PREFIX.length + 1]).toEqual(readResult);
+	});
+});
+
+describe('relive store — scene and single-turn director notes', () => {
+	function makeDirectorNote(overrides: Partial<DirectorNote> = {}): DirectorNote {
+		return {
+			id: 'dn-1',
+			actLineId: LINE,
+			text: 'Note',
+			isActive: true,
+			effectiveFromScene: null,
+			effectiveToScene: null,
+			createdAt: 1,
+			...overrides,
+		};
+	}
+
+	function messageContents(messages: readonly unknown[]): string[] {
+		return messages.map((message) => {
+			const content = (message as { content?: unknown })?.content;
+			return typeof content === 'string' ? content : JSON.stringify(content);
+		});
+	}
+
+	it('snapshots active Scene N director notes into buildReliveInitialMessages when Director Mode is enabled', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(true);
+		await dbDirectorNotes.insertDirectorNote(makeDirectorNote({ id: 'dn-1', text: 'Active everywhere', createdAt: 1 }));
+		await dbDirectorNotes.insertDirectorNote(
+			makeDirectorNote({ id: 'dn-2', text: 'Active for scene 2', effectiveFromScene: 2, effectiveToScene: 3, createdAt: 2 })
+		);
+		await dbDirectorNotes.insertDirectorNote(makeDirectorNote({ id: 'dn-3', text: 'Inactive', isActive: false, createdAt: 3 }));
+		await dbDirectorNotes.insertDirectorNote(
+			makeDirectorNote({ id: 'dn-4', text: 'Future scene only', effectiveFromScene: 5, createdAt: 4 })
+		);
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+
+		await store.startReliveSession({
+			actLineId: LINE,
+			storyId: STORY_ID,
+			message: { ...targetMessage(), sceneNumber: 2 },
+		});
+
+		const params = hoisted.buildReliveInitialMessages.mock.calls[0]![0] as { directorNotes?: string };
+		expect(params.directorNotes).toBe('1. Active everywhere\n2. Active for scene 2');
+	});
+
+	it('passes empty directorNotes when Director Mode is disabled even if active notes exist', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(false);
+		await dbDirectorNotes.insertDirectorNote(makeDirectorNote({ id: 'dn-1', text: 'Active note' }));
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+
+		const params = hoisted.buildReliveInitialMessages.mock.calls[0]![0] as { directorNotes?: string };
+		expect(params.directorNotes).toBe('');
+	});
+
+	it('gets, sets, and clears the single-turn director note', () => {
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+		store.setReliveTurnDirectorNote('Make it tense.');
+		expect(store.getReliveTurnDirectorNote()).toBe('Make it tense.');
+		store.clearReliveTurnDirectorNote();
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+	});
+
+	it('resets the turn note on start, resume, leave, discard, and confirm apply', async () => {
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+		store.setReliveTurnDirectorNote('Stale start note');
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+
+		store.setReliveTurnDirectorNote('Stale leave note');
+		store.leaveReliveMode();
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+
+		await dbReliveSessions.upsertReliveSession(
+			makeStoredSession({
+				turns: [narratorTurn('n1', 'Opening.', ['A', 'B', 'C', 'D'], 'call-1', 2)],
+				modelMessages: [
+					{ role: 'system', content: 'SYSTEM PROMPT' },
+					{ role: 'user', content: 'CONTEXT' },
+					{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'call-1', toolName: 'present_turn', input: {} }] },
+				],
+			})
+		);
+		store.setReliveTurnDirectorNote('Stale resume note');
+		expect(await store.resumeReliveSession(LINE)).toBe(true);
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+
+		store.setReliveTurnDirectorNote('Stale discard note');
+		await store.discardReliveSession();
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+		queueCompiles([{ narrativeBody: 'Compiled.', cg: 'cg' }]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		await store.requestCompileRelive(true);
+		store.setReliveTurnDirectorNote('Stale apply note');
+		await store.confirmApplyRelive();
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+	});
+
+	it('injects the turn note only into the request, strips it from persisted modelMessages, clears it, and keeps turn counts exact', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(true);
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'After A.', choices: ['E', 'F', 'G', 'H'] },
+			{ kind: 'present', toolCallId: 'call-3', narrativeSegment: 'After B.', choices: ['I', 'J', 'K', 'L'] },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+
+		store.setReliveTurnDirectorNote('  Make it tense  ');
+		await store.submitReliveResponse('A');
+
+		const submitCall = hoisted.runReliveTurn.mock.calls[1]![0] as { messages: ModelMessage[] };
+		expect(hoisted.buildReliveTurnDirectorNoteMessage).toHaveBeenCalledWith('Make it tense');
+		expect(submitCall.messages).toHaveLength(4);
+		expect(submitCall.messages.at(-1)).toEqual({
+			role: 'user',
+			content: hoisted.buildReliveTurnDirectorNoteMessage('Make it tense'),
+		});
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+
+		const persistedAfterTurnTwo = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persistedAfterTurnTwo!.modelMessages).toHaveLength(5);
+		expect(messageContents(persistedAfterTurnTwo!.modelMessages).join('\n')).not.toContain('TURN_NOTE:');
+		expect(store.getReliveTurns()[2]).toMatchObject({ role: 'narrator', text: 'After A.', modelMessageCountBeforeTurn: 4 });
+
+		await store.submitReliveResponse('B');
+		const nextCall = hoisted.runReliveTurn.mock.calls[2]![0] as { messages: ModelMessage[] };
+		expect(nextCall.messages).toHaveLength(5);
+		expect(messageContents(nextCall.messages).join('\n')).not.toContain('TURN_NOTE:');
+		expect(nextCall.messages.at(-1)).toMatchObject({ role: 'tool' });
+		expect(store.getReliveTurns()[4]).toMatchObject({ role: 'narrator', text: 'After B.', modelMessageCountBeforeTurn: 6 });
+
+		await store.deleteLastReliveTurn();
+		expect(store.getReliveTurns()).toHaveLength(3);
+		const persistedAfterDelete = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persistedAfterDelete!.modelMessages).toHaveLength(5);
+	});
+
+	it('preserves the turn note on error and re-injects it on retry until success', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(true);
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'error', error: new Error('network failed') },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Recovered.', choices: ['E', 'F', 'G', 'H'] },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		store.setReliveTurnDirectorNote('Retry direction');
+
+		await store.submitReliveResponse('A');
+		expect(store.getReliveError()).toContain('network failed');
+		expect(store.getReliveTurnDirectorNote()).toBe('Retry direction');
+		const failedCall = hoisted.runReliveTurn.mock.calls[1]![0] as { messages: ModelMessage[] };
+		expect(failedCall.messages.at(-1)).toEqual({
+			role: 'user',
+			content: hoisted.buildReliveTurnDirectorNoteMessage('Retry direction'),
+		});
+
+		await store.retryReliveAction();
+		const retryCall = hoisted.runReliveTurn.mock.calls[2]![0] as { messages: ModelMessage[] };
+		expect(retryCall.messages.at(-1)).toEqual({
+			role: 'user',
+			content: hoisted.buildReliveTurnDirectorNoteMessage('Retry direction'),
+		});
+		expect(store.getReliveError()).toBeNull();
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(messageContents(persisted!.modelMessages).join('\n')).not.toContain('TURN_NOTE:');
+	});
+
+	it('preserves the turn note when generation is stopped, then re-injects it on retry', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(true);
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Recovered.', choices: ['E', 'F', 'G', 'H'] },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		store.setReliveTurnDirectorNote('Keep me');
+		hoisted.runReliveTurn.mockImplementationOnce(async () => {
+			store.stopReliveGeneration();
+			throw new DOMException('Aborted', 'AbortError');
+		});
+
+		await store.submitReliveResponse('A');
+		expect(store.getReliveError()).toBeNull();
+		expect(store.getReliveTurnDirectorNote()).toBe('Keep me');
+		expect(store.getReliveTurns().at(-1)?.role).toBe('player');
+
+		await store.retryReliveAction();
+		const retryCall = hoisted.runReliveTurn.mock.calls[2]![0] as { messages: ModelMessage[] };
+		expect(retryCall.messages.at(-1)).toEqual({
+			role: 'user',
+			content: hoisted.buildReliveTurnDirectorNoteMessage('Keep me'),
+		});
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+		expect(store.getReliveTurns().at(-1)).toMatchObject({ role: 'narrator', text: 'Recovered.' });
+	});
+
+	it('injects a newly typed turn note on Turn 1 regeneration and clears it on success', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(true);
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Regenerated opening.', choices: ['E', 'F', 'G', 'H'] },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		store.setReliveTurnDirectorNote('Regenerate opening differently');
+
+		await store.regenerateLastReliveTurn();
+
+		const regenCall = hoisted.runReliveTurn.mock.calls[1]![0] as { messages: ModelMessage[] };
+		expect(regenCall.messages.at(-1)).toEqual({
+			role: 'user',
+			content: hoisted.buildReliveTurnDirectorNoteMessage('Regenerate opening differently'),
+		});
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+		expect(store.getReliveTurns()).toHaveLength(1);
+		expect(store.getReliveTurns()[0]).toMatchObject({ text: 'Regenerated opening.', modelMessageCountBeforeTurn: 2 });
+		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.modelMessages).toHaveLength(3);
+		expect(messageContents(persisted!.modelMessages).join('\n')).not.toContain('TURN_NOTE:');
+	});
+
+	it('injects a newly typed turn note on Turn k regeneration, strips it, and keeps delete turn slicing exact', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(true);
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Second.', choices: ['E', 'F', 'G', 'H'] },
+			{ kind: 'present', toolCallId: 'call-3', narrativeSegment: 'Regenerated second.', choices: ['I', 'J', 'K', 'L'] },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		await store.submitReliveResponse('A');
+		store.setReliveTurnDirectorNote('Regenerate second turn');
+
+		await store.regenerateLastReliveTurn();
+
+		const regenCall = hoisted.runReliveTurn.mock.calls[2]![0] as { messages: ModelMessage[] };
+		expect(regenCall.messages.at(-1)).toEqual({
+			role: 'user',
+			content: hoisted.buildReliveTurnDirectorNoteMessage('Regenerate second turn'),
+		});
+		expect(store.getReliveTurnDirectorNote()).toBe('');
+		expect(store.getReliveTurns()).toHaveLength(3);
+		expect(store.getReliveTurns()[2]).toMatchObject({ text: 'Regenerated second.', modelMessageCountBeforeTurn: 4 });
+		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.modelMessages).toHaveLength(5);
+		expect(messageContents(persisted!.modelMessages).join('\n')).not.toContain('TURN_NOTE:');
+
+		await store.deleteLastReliveTurn();
+		expect(store.getReliveTurns()).toHaveLength(1);
+		const persistedAfterDelete = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persistedAfterDelete!.modelMessages).toHaveLength(3);
+	});
+
+	it('does not inject or clear a stale turn note when Director Mode is disabled', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(false);
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'After A.', choices: ['E', 'F', 'G', 'H'] },
+		]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		store.setReliveTurnDirectorNote('Hidden direction');
+
+		await store.submitReliveResponse('A');
+
+		const submitCall = hoisted.runReliveTurn.mock.calls[1]![0] as { messages: ModelMessage[] };
+		expect(submitCall.messages).toHaveLength(3);
+		expect(messageContents(submitCall.messages).join('\n')).not.toContain('TURN_NOTE:');
+		expect(store.getReliveTurnDirectorNote()).toBe('Hidden direction');
+	});
+
+	it('never injects the turn note into compilation', async () => {
+		hoisted.isDirectorModeEnabled.mockReturnValue(true);
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+		queueCompiles([{ narrativeBody: 'Compiled.', cg: 'cg-compiled' }]);
+		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
+		store.setReliveTurnDirectorNote('Do not compile this');
+
+		await store.requestCompileRelive(true);
+
+		const compileCall = hoisted.runReliveCompile.mock.calls[0]![0] as { messages: ModelMessage[] };
+		expect(messageContents(compileCall.messages).join('\n')).not.toContain('TURN_NOTE:');
+		expect(hoisted.buildReliveTurnDirectorNoteMessage).not.toHaveBeenCalled();
+		expect(store.getReliveTurnDirectorNote()).toBe('Do not compile this');
 	});
 });

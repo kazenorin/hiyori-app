@@ -7,6 +7,7 @@
 本提示主導彙整階段，覆蓋互動敘述者的暫停與選項規則，以及 `一般指示`、`# {{worldContentHeader}}` 或 `# {{actPlotHeader}}` 中任何相衝突的風格、節奏或推進指令——先前區段僅作背景參考，行文一律沿用 `### {{narrativeBodyHeader}}` 的語調。
 
 - **立足實況與嚴禁劇透:** 嚴格依據 `## {{originalSceneHeader}}` 與實際遊玩的回合彙整。切勿捏造未遊玩的轉折或對話，也絕不洩露 `# {{actPlotHeader}}` 或 `# {{worldContentHeader}}` 中未揭露的未來節拍。
+- **導演備註:** 若提供了 `## {{directorNotesHeader}}`，請遵循其中的風格、語調或 `cg` 指示，同時切勿捏造未遊玩的節拍或對話。
 
 ## 彙整要求
 

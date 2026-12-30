@@ -106,6 +106,7 @@
 		getReliveStatus,
 		getReliveStreamingReasoning,
 		getReliveStreamingText,
+		getReliveTurnDirectorNote,
 		getReliveTurns,
 		leaveReliveMode,
 		regenerateCompilation,
@@ -115,6 +116,7 @@
 		retryReliveAction,
 		returnFromPreviewToRelive,
 		setReliveInputDraft,
+		setReliveTurnDirectorNote,
 		startReliveSession,
 		stopReliveGeneration,
 		submitReliveResponse,
@@ -163,6 +165,7 @@
 	import ReliveMessageList from '#lib/components/relive/ReliveMessageList.svelte';
 	import ReliveOriginalScenePanel from '#lib/components/relive/ReliveOriginalScenePanel.svelte';
 	import RelivePreviewPanel from '#lib/components/relive/RelivePreviewPanel.svelte';
+	import ReliveTurnDirectorNotePanel from '#lib/components/relive/ReliveTurnDirectorNotePanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { mobileNav, mobileFeatures } from '#lib/stores/mobile-nav.svelte.ts';
@@ -217,6 +220,9 @@
 	let reliveOriginalScene = $derived(getReliveOriginalScene());
 	let reliveStatus = $derived(getReliveStatus());
 	let isReliveStreaming = $derived(getIsReliveStreaming());
+	let reliveDirectorNotesCount = $derived(
+		isDirectorModeEnabled() && reliveStatus === 'active' && getReliveTurnDirectorNote().trim().length > 0 ? 1 : 0
+	);
 	let canSubmitReliveInput = $derived(getCanSubmitReliveResponse());
 	let reliveCompiledOutput = $derived(getReliveCompiledOutput());
 	let reliveChoices = $derived(getReliveCurrentChoices());
@@ -1035,7 +1041,10 @@
 			{/if}
 		</div>
 
-		<RightPanelShell label={showOriginalScene ? t('chat.relive.originalScene.title') : t('chat.relive.brand')}>
+		<RightPanelShell
+			label={showOriginalScene ? t('chat.relive.originalScene.title') : t('chat.relive.brand')}
+			notesCount={reliveDirectorNotesCount}
+		>
 			{#if showOriginalScene && reliveOriginalScene}
 				<div class="flex min-h-0 flex-1 flex-col max-h-[45vh] lg:max-h-none">
 					<ReliveOriginalScenePanel
@@ -1047,6 +1056,10 @@
 				</div>
 			{:else}
 				<div class="flex min-h-0 flex-1 flex-col gap-3">
+					{#if isDirectorModeEnabled() && reliveStatus === 'active'}
+						<ReliveTurnDirectorNotePanel bind:value={getReliveTurnDirectorNote, setReliveTurnDirectorNote} disabled={isReliveStreaming} />
+					{/if}
+
 					{#if reliveChoices.length > 0}
 						<div class="max-h-[45%] overflow-y-auto">
 							<div class="text-xs font-medium text-surface-500 uppercase tracking-wider mb-1">
@@ -1109,11 +1122,19 @@
 					isStreaming={isReliveStreaming}
 					isDisabled={!canSubmitReliveInput && !isReliveStreaming}
 					placeholder={t('chat.relive.input.placeholder')}
-					showDirectorNotes={false}
+					showDirectorNotes={isDirectorModeEnabled()}
 					onSubmit={handleReliveSubmit}
 					onStop={stopReliveGeneration}
 					onKeydown={handleReliveKeydown}
-				/>
+				>
+					{#snippet directorNotesContent()}
+						<ReliveTurnDirectorNotePanel
+							bind:value={getReliveTurnDirectorNote, setReliveTurnDirectorNote}
+							disabled={isReliveStreaming}
+							bordered={false}
+						/>
+					{/snippet}
+				</MobileInputSheet>
 			</div>
 		{/if}
 
