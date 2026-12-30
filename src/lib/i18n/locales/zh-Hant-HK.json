@@ -703,10 +703,10 @@
 				"ariaLabel": "重歷行動輸入"
 			},
 			"turnDirectorNote": {
-				"title": "導演本回合",
+				"title": "執導本回合",
 				"activeBadge": "已啟用",
 				"placeholder": "僅指示本回合方向（例如語氣、節奏或必經情節）…",
-				"ariaLabel": "導演本回合備註",
+				"ariaLabel": "執導本回合備註",
 				"hint": "僅套用於下一回合。",
 				"clear": "清除"
 			},
