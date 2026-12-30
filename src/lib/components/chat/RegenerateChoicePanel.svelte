@@ -86,7 +86,7 @@
 				</button>
 				{#if actions.onRelive}
 					<button
-						class="btn preset-tonal text-xs gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
+						class="btn preset-filled-tertiary-500 text-xs gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
 						disabled={isBusy}
 						title={t('chat.relive.hint')}
 						onclick={actions.onRelive}
@@ -138,7 +138,7 @@
 				</button>
 				{#if actions.onRelive}
 					<button
-						class="btn preset-tonal min-h-11 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+						class="btn preset-filled-tertiary-500 min-h-11 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
 						disabled={isBusy}
 						title={t('chat.relive.hint')}
 						onclick={actions.onRelive}
