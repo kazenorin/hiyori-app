@@ -1090,116 +1090,89 @@ relive:
     quotedPassage: Relived passage
   descriptions:
     quotedPassage: >-
-      The player wants to relive the scene starting from the quoted passage above rather than from the
-      opening. Preserve all text before the quoted passage verbatim and do not replay it interactively.
-      Begin Turn 1 from the start of the quoted passage without synthesizing a lead-in, and replay
-      untouched original prose verbatim or near-verbatim up to the next natural protagonist decision or
-      reaction point, allowing either clean convergence back onto original beats or an honest
-      divergence through to the scene's end.
+      Relive starting directly from the quoted passage above with no synthetic lead-in. Preserve all
+      preceding text verbatim without replaying it interactively, and pause at the first natural
+      protagonist decision point afterward.
     openingAction: >-
-      This scene opens by enacting the player's already-committed decision from
-      `### {{playerResponseHeader}}` at the end of `# {{scenesHeader}}`. Replay that opening action
-      and its immediate result verbatim or near-verbatim without pausing to re-ask it, and make
-      Turn 1's first pause at the first new natural protagonist decision or reaction point afterward.
+      This scene opens by enacting the player's committed decision from `### {{playerResponseHeader}}`
+      at the end of `# {{scenesHeader}}`. Replay that opening action and its immediate result
+      verbatim or near-verbatim without re-asking it, then pause at the first new protagonist
+      decision point.
   turn:
     playerResponseResult: |-
       Player response: {{response}}
 
-      Weave this response naturally into the scene in the original scene's exact grammatical person (1st, 2nd, or 3rd person), tense, and prose voice. When compatible with untouched original passages, resume verbatim or near-verbatim reproduction; otherwise play out the honest consequences. Stop immediately before the next natural protagonist decision point (1–3 short paragraphs) without skipping intermediate beats, and call `present_turn` (or `finish_relive` only if the scene has genuinely reached its ending).
+      Weave this response naturally into the scene in the original POV, tense, and voice (resuming verbatim or near-verbatim replay on untouched beats, or playing out honest consequences). Stop immediately before the next natural protagonist decision point (1–3 short paragraphs) and call `present_turn`—or `finish_relive` only if the scene has genuinely ended.
   compile:
     instructions:
       finishEarly: >-
-        The player has chosen to end the reliving session early. Compile the scene as it has played out
-        so far, preserving any pre-passage text verbatim, and call `submit_compiled_scene` with the
-        complete `narrativeBody` and updated `cg`.
+        The player ended the relive session early. Compile what has played out so far (preserving any
+        pre-passage text verbatim) and call `submit_compiled_scene` with `narrativeBody` and updated
+        `cg`.
       afterEnding: >-
-        The relive session has reached its ending. Compile the full relived scene into a single cohesive
-        `narrativeBody` and update the single-line `cg` description, preserving any pre-passage text
-        verbatim, then call `submit_compiled_scene`.
+        The relive session has reached its ending. Compile the full scene (preserving any pre-passage
+        text verbatim) and call `submit_compiled_scene` with `narrativeBody` and updated single-line
+        `cg`.
     toolResults:
       finishEarly: 'The player chose to finish the relive session early.'
       afterEnding: 'The relive session has reached its ending.'
   recovery:
     turnOneMissingTool: >-
-      Your previous response did not include a valid `present_turn` tool call. Turn 1 must end by
-      calling `present_turn` with no prose outside the tool call. Replay the opening of the scene
-      (or quoted passage) verbatim or near-verbatim in the original grammatical person, tense, and
-      prose voice up to the first new natural protagonist decision or reaction point (replaying any
-      already-committed opening action and its immediate result without pausing to re-ask it), then
-      call `present_turn` with `narrativeSegment` and exactly 4 distinct, unmarked choices.
-    turnOneInvalidTool: >-
-      Your previous `{{toolName}}` tool call was invalid: {{error}}. On Turn 1 you must call
-      `present_turn` with valid arguments and no prose outside the tool call: a non-empty
-      `narrativeSegment` (1–3 short paragraphs stopping immediately before the first new natural
-      decision or reaction point) and `choices` containing exactly 4 non-empty strings.
-    activeMissingTool: >-
-      Your previous response did not include a valid terminating tool call. Every active relive turn
-      must end by calling exactly one of `present_turn` or `finish_relive`, with no prose outside the
-      tool call. Continue from the current moment: call `present_turn` with the next `narrativeSegment`
-      and 4 choices, or call `finish_relive` with `endingSegment` and `outcome` if the scene has ended.
-    activeInvalidTool: >-
-      Your previous `{{toolName}}` tool call was invalid: {{error}}. Call `present_turn` or
-      `finish_relive` again with valid arguments and no prose outside the tool call. `present_turn`
-      requires a non-empty `narrativeSegment` and exactly 4 non-empty `choices`; `finish_relive`
-      requires a non-empty `endingSegment` and an `outcome` of either `original_ending` or `diverged`.
-    compileMissingTool: >-
-      Your previous response did not include a `submit_compiled_scene` tool call. You must call
-      `submit_compiled_scene` with the complete `narrativeBody` and single-line `cg` description, with
-      no prose outside the tool call.
-    compileInvalidTool: >-
-      Your previous `submit_compiled_scene` tool call was invalid: {{error}}. Call
-      `submit_compiled_scene` again with a non-empty `narrativeBody` and a `cg` string, with no prose
+      Your previous response lacked a valid `present_turn` call. Turn 1 must end exclusively by
+      calling `present_turn` with `narrativeSegment` and 4 distinct, unmarked choices—no text
       outside the tool call.
+    turnOneInvalidTool: >-
+      Your previous `{{toolName}}` call was invalid: {{error}}. Call `present_turn` with a
+      non-empty `narrativeSegment` and `choices` (4 non-empty strings)—no text outside the tool
+      call.
+    activeMissingTool: >-
+      Your previous response lacked a terminating tool call. Call `present_turn` (`narrativeSegment`,
+      4 choices) to continue, or `finish_relive` (`endingSegment`, `outcome`) if ended—no text
+      outside the tool call.
+    activeInvalidTool: >-
+      Your previous `{{toolName}}` call was invalid: {{error}}. Retry with no text outside the tool
+      call: `present_turn` needs non-empty `narrativeSegment` and 4 non-empty `choices`;
+      `finish_relive` needs non-empty `endingSegment` and `outcome` (`original_ending` or
+      `diverged`).
+    compileMissingTool: >-
+      Your previous response lacked a `submit_compiled_scene` call. Call `submit_compiled_scene`
+      with the complete `narrativeBody` and single-line `cg`—no text outside the tool call.
+    compileInvalidTool: >-
+      Your previous `submit_compiled_scene` call was invalid: {{error}}. Retry with a non-empty
+      `narrativeBody` and `cg` string—no text outside the tool call.
   tools:
     presentTurn:
       description: >-
-        Deliver the current turn's narrative segment of the relived scene in the original scene's exact
-        grammatical person (1st, 2nd, or 3rd person), tense, and prose voice — reproducing untouched
-        original passages verbatim or near-verbatim, adapting prose only to weave in player responses
-        or consequences — and pause at every new natural protagonist decision point without skipping
-        early or intermediate beats, presenting exactly 4 distinct, unmarked choices. Never write
-        prose outside this tool call.
+        Present one relive turn's prose in the original POV, tense, and voice and pause at the next
+        protagonist decision point with 4 distinct, unmarked choices. No text outside this call.
       parameters:
         narrativeSegment: >-
-          1–3 concise paragraphs in the original scene's exact grammatical person, tense, and prose
-          voice. Reproduce untouched original passages verbatim or near-verbatim; adapt prose only to
-          weave in the player's latest response, play out consequences, or bridge back onto untouched
-          beats. Stop immediately before the protagonist's next natural decision, action, or spoken
-          line without pre-narrating it or skipping intermediate beats.
+          1–3 short paragraphs in the original POV, tense, and voice (verbatim or near-verbatim on
+          untouched beats; adapted only for player input, consequences, or bridging), stopping
+          before the protagonist's next move.
         choices: >-
-          Exactly 4 distinct, non-empty, unmarked strings (1 matching the original protagonist
-          decision when on track plus 3 contextual alternatives — proactive or aggressive,
-          cautious/hesitant, and alternative angle — or 4 distinct contextual choices when fully
-          diverged). Concise concrete action or spoken intent with no numbering, bullets, or
-          markdown; match the protagonist's grammatical person if pronouns appear.
+          4 distinct, non-empty, unmarked strings: concise concrete action or spoken intent (no
+          numbering, bullets, or markdown; match protagonist's person if pronouns appear). On track:
+          1 original + 3 alternatives; diverged: 4 contextual.
     finishRelive:
       description: >-
-        End the relive session (Turn 2+ only) once the scene genuinely reaches its original ending or a
-        coherent divergent outcome, written in the original scene's exact grammatical person, tense,
-        and prose voice. Never write prose outside this tool call.
+        End the session (Turn 2+ only) once the scene genuinely reaches its original ending or a
+        coherent divergent conclusion. No text outside this call.
       parameters:
         endingSegment: >-
-          Non-empty closing prose in the original scene's exact grammatical person, tense, and prose
-          voice — reproducing untouched original closing beats verbatim or near-verbatim when on track,
-          or landing the honest consequences of a divergence.
+          Closing prose in the original POV, tense, and voice (verbatim or near-verbatim on
+          untouched closing beats, or landing divergent consequences).
         outcome: >-
-          Set to `original_ending` if the scene reached the ending of the original scene, or `diverged`
-          if the player's choices carried the scene onto a coherent divergent trajectory.
+          `original_ending` (reached original ending) or `diverged` (coherent divergent conclusion).
     submitCompiledScene:
       description: >-
-        Submit the final compiled scene after the relive session finishes or ends early. Provide one
-        cohesive `narrativeBody` in the original scene's exact grammatical person, tense, and prose
-        voice (preserving untouched original passages verbatim or near-verbatim and any pre-passage
-        text verbatim) plus an updated single-line `cg` description. Never write prose outside this
-        tool call.
+        Submit the compiled final scene (`narrativeBody` and single-line `cg`) after the session
+        ends or finishes early. No text outside this call.
       parameters:
         narrativeBody: >-
-          Complete, uninterrupted narrative body matching the original scene's exact grammatical person,
-          tense, and prose voice. Preserve untouched original passages verbatim or near-verbatim and
-          any pre-passage text verbatim, integrate interactive decisions and consequences smoothly,
-          close cleanly on the final played beat if finished early without dangling prompts or invented
-          twists, and omit choice lists, tool names, ending labels, or meta commentary.
+          Complete, uninterrupted narrative in the original POV, tense, and voice. Keep untouched
+          beats verbatim or near-verbatim (pre-passage text verbatim), weave played turns smoothly,
+          close cleanly if ended early, and omit choices, tool names, or meta text.
         cg: >-
-          Updated single-line Visual Novel CG description in the original CG's visual style reflecting
-          the actual final visual state of the scene (or closely retaining the original CG description
-          if unchanged).
+          Single-line Visual Novel CG description in the original CG's style matching the compiled
+          scene's final visual state (or closely retaining the original if unchanged).
