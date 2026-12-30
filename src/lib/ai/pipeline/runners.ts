@@ -368,7 +368,7 @@ function lockReconciliationVariables(
 		sceneTitle: normalizeOptionalField(reliveReconciliation.sceneTitle),
 		background: normalizeOptionalField(reliveReconciliation.background),
 		narrativeBody: reliveReconciliation.narrativeBody,
-		turnOfEvents: variables?.turnOfEvents ?? null,
+		turnOfEvents: null,
 		cg: normalizeOptionalField(reliveReconciliation.cg),
 		gameData: variables?.gameData ?? null,
 	};

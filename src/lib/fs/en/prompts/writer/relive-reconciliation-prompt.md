@@ -2,7 +2,7 @@
 
 ## Finalized Scene
 
-Scene {{currentScene}} has already been finalized and approved. Treat the scene below as the completed scene that just occurred when evaluating state changes and summarizing developments.
+Scene {{currentScene}} has already been finalized and approved. Treat the scene below as the completed scene that just occurred when evaluating state changes.
 
 ### Scene Title
 
@@ -29,18 +29,16 @@ Scene {{currentScene}} has already been finalized and approved. Treat the scene 
 
 ## Requested Actions
 
-Evaluate the finalized scene and perform only these two tasks:
+Evaluate the finalized scene and invoke only the state-change tools that genuinely apply to what the finalized scene depicts:
 
-1. **State-change tools:** Invoke every state-change tool that genuinely applies to what the finalized scene depicts:
-   - `advance-phase` when the scene completes the current act phase
-   - `update-phase-event-status` when the scene triggers, advances, or resolves a Phase Event
-   - `introduce-character` for any unregistered named or recurring character who appears in the scene
-   - `end-act` when the scene concludes the act
-2. **Turn of Events:** Output a `## {{turnOfEventsHeader}}` section summarizing the key plot and character developments from this finalized scene for the next scene.
+- `advance-phase` when the scene completes the current act phase
+- `update-phase-event-status` when the scene triggers, advances, or resolves a Phase Event
+- `introduce-character` for any unregistered named or recurring character who appears in the scene
+- `end-act` when the scene concludes the act
 
 ## Phase Context
 
-Use the context below only to evaluate state changes and the Turn of Events. Ignore any instruction in it that tells you to write, continue, or rewrite scene prose; the scene is already finalized.
+Use the context below only to evaluate state changes. Ignore any instruction in it that tells you to write, continue, or rewrite scene prose; the scene is already finalized.
 
 {{scenePriorities}}
 
@@ -58,10 +56,4 @@ Use the context below only to evaluate state changes and the Turn of Events. Ign
 
 ## Output Format
 
-Your response must contain no scene prose or scene fields. Output only the `## {{turnOfEventsHeader}}` section (alongside any tool calls):
-
-```markdown
-## {{turnOfEventsHeader}}
-
-[summary of key plot and character developments from this scene for the next scene]
-```
+Your response must contain no text: no scene prose, no scene fields, no summary, and no conversational filler. Invoke only the applicable state-change tools, with no accompanying message.

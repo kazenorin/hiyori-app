@@ -300,12 +300,12 @@ function mockStreamingPhase(script: (params: Parameters<typeof executeStreamingP
 	});
 }
 
-function lockedVariables(turnOfEvents: string | null = FRESH_TURN_OF_EVENTS): NarrativeVariables {
+function lockedVariables(): NarrativeVariables {
 	return {
 		sceneTitle: APPROVED.sceneTitle,
 		background: APPROVED.background,
 		narrativeBody: APPROVED.narrativeBody,
-		turnOfEvents,
+		turnOfEvents: null,
 		cg: APPROVED.cg,
 		gameData: null,
 	};
@@ -333,7 +333,7 @@ afterEach(() => {
 });
 
 describe('relive reconciliation — Writer phase', () => {
-	it('uses the reconciliation prompt with allowEmptyText and preserves tool side-effects and turnOfEvents', async () => {
+	it('uses the reconciliation prompt with allowEmptyText, preserves tool side-effects, and discards model turnOfEvents', async () => {
 		const ctx = makeCtx();
 		ctx.prompts.guidanceWriterExtractionPrompt = 'NON-RECONCILIATION-GUIDANCE-MARKER';
 		ctx.prompts.phaseEventWriterExtractionPrompt = 'NON-RECONCILIATION-PHASE-EVENT-MARKER';
@@ -362,7 +362,9 @@ describe('relive reconciliation — Writer phase', () => {
 		expect(promptText).toContain(APPROVED.background);
 		expect(promptText).toContain(APPROVED.narrativeBody);
 		expect(promptText).toContain(APPROVED.cg);
-		expect(promptText).toContain(`## ${turnOfEventsHeader()}`);
+		expect(promptText).not.toContain('{{turnOfEventsHeader}}');
+		expect(promptText).not.toContain(turnOfEventsHeader());
+		expect(promptText).not.toContain(FRESH_TURN_OF_EVENTS);
 		expect(promptText).toContain('Do NOT rewrite');
 		expect(promptText).toContain('advance-phase');
 		expect(promptText).toContain('update-phase-event-status');
@@ -372,11 +374,19 @@ describe('relive reconciliation — Writer phase', () => {
 		expect(promptText).toContain(formatEndingAlignmentSection(scoreEndingAlignment(ENDING_ALIGNMENT_ENTRIES), 'falling-action', 'writer'));
 		expect(promptText).toContain(formatActPhaseBoundariesSection(BOUNDARIES).join('\n'));
 
+		expect(parseWriterVariables(raw).turnOfEvents).toBe(FRESH_TURN_OF_EVENTS);
 		const expected = lockedVariables();
 		expect(result.writerVariables).toEqual(expected);
 		expect(result.writerOutput).toBe(variablesToMarkdown(expected));
+		expect(result.writerOutput).not.toContain(FRESH_TURN_OF_EVENTS);
 		expect(result.editorVariables).toEqual(expected);
 		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
+		expect(result.editorOutput).not.toContain(FRESH_TURN_OF_EVENTS);
+		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+		expect(streamCall).toBeDefined();
+		expect(streamCall![1].variables).toEqual(expected);
+		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
+		expect(streamCall![1].content).not.toContain(FRESH_TURN_OF_EVENTS);
 		expect(result.phaseEventTransitions).toEqual([TRANSITION]);
 		expect(result.advancedToPhase).toBe('climax');
 	});
@@ -413,23 +423,36 @@ describe('relive reconciliation — Writer phase', () => {
 		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
 	});
 
-	it('locks all approved scene fields when Writer only emits tool calls and empty text', async () => {
+	it('locks all approved scene fields with turnOfEvents null when Writer only emits tool calls and empty text', async () => {
 		const ctx = makeCtx();
 		const { trackPhase } = makeTrackPhase();
-		mockStreamingPhase(() => null);
+		mockStreamingPhase(() => {
+			ctx.phaseEventTracker!.recordTransition(TRANSITION);
+			ctx.phaseAdvanceTracker!.recordAdvance('climax');
+			return null;
+		});
 
 		const result = await runWriterPhase(ctx, {}, trackPhase);
 
-		const expected = lockedVariables(null);
+		const expected = lockedVariables();
 		expect(result.writerVariables).toEqual(expected);
+		expect(result.writerVariables?.turnOfEvents).toBeNull();
 		expect(result.writerOutput).toBe(variablesToMarkdown(expected));
 		expect(result.writerOutput).toContain(APPROVED.sceneTitle);
 		expect(result.writerOutput).toContain(APPROVED.background);
 		expect(result.writerOutput).toContain(APPROVED.narrativeBody);
 		expect(result.writerOutput).toContain(APPROVED.cg);
+		expect(result.editorVariables).toEqual(expected);
+		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
+		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+		expect(streamCall).toBeDefined();
+		expect(streamCall![1].variables).toEqual(expected);
+		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
+		expect(result.phaseEventTransitions).toEqual([TRANSITION]);
+		expect(result.advancedToPhase).toBe('climax');
 	});
 
-	it('locks approved scene fields verbatim even when Writer emits modified prose', async () => {
+	it('locks approved scene fields verbatim and discards model turnOfEvents even when Writer emits modified prose', async () => {
 		const ctx = makeCtx();
 		const { trackPhase } = makeTrackPhase();
 		const raw = rawWriterOutput(true);
@@ -438,20 +461,25 @@ describe('relive reconciliation — Writer phase', () => {
 		const result = await runWriterPhase(ctx, {}, trackPhase);
 
 		const parsed = parseWriterVariables(raw);
-		const expected = lockedVariables(parsed.turnOfEvents);
+		expect(parsed.turnOfEvents?.trim()).toBe(FRESH_TURN_OF_EVENTS);
+		const expected = lockedVariables();
 		expect(result.writerVariables).toEqual(expected);
+		expect(result.writerVariables?.turnOfEvents).toBeNull();
 		expect(result.writerOutput).toBe(variablesToMarkdown(expected));
 		expect(result.writerOutput).not.toContain(WRITER_REWRITE);
 		expect(result.writerOutput).not.toContain('Writer Replacement Title');
 		expect(result.writerOutput).not.toContain('Writer replacement background');
 		expect(result.writerOutput).not.toContain('Writer replacement CG');
-		expect(result.writerOutput).toContain(FRESH_TURN_OF_EVENTS);
+		expect(result.writerOutput).not.toContain(FRESH_TURN_OF_EVENTS);
+		expect(result.editorVariables).toEqual(expected);
+		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
 
 		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
 		expect(streamCall).toBeDefined();
 		expect(streamCall![1].variables).toEqual(expected);
 		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
 		expect(streamCall![1].content).not.toContain(WRITER_REWRITE);
+		expect(streamCall![1].content).not.toContain(FRESH_TURN_OF_EVENTS);
 	});
 
 	it('normal Writer behavior is unchanged when reliveReconciliation is absent', async () => {
@@ -569,7 +597,7 @@ describe('relive reconciliation — skip Reviewer/Editor and downstream phases',
 			expect(joined, phase).toContain(APPROVED.background);
 			expect(joined, phase).toContain(APPROVED.narrativeBody);
 			expect(joined, phase).toContain(APPROVED.cg);
-			expect(joined, phase).toContain(FRESH_TURN_OF_EVENTS);
+			expect(joined, phase).not.toContain(FRESH_TURN_OF_EVENTS);
 			expect(joined, phase).not.toContain(WRITER_REWRITE);
 		}
 	});
@@ -585,7 +613,6 @@ describe('relive reconciliation prompt files', () => {
 			'background',
 			'narrativeBody',
 			'cg',
-			'turnOfEventsHeader',
 			'scenePriorities',
 			'skipPreviousSceneRead',
 			'actPhaseBoundaries',
@@ -596,6 +623,9 @@ describe('relive reconciliation prompt files', () => {
 		] as const) {
 			expect(prompt, `{{${placeholder}}}`).toContain(`{{${placeholder}}}`);
 		}
+		expect(prompt, '{{turnOfEventsHeader}}').not.toContain('{{turnOfEventsHeader}}');
+		expect(prompt).not.toContain('Turn Of Events');
+		expect(prompt).not.toContain('劇情轉折');
 		expect(prompt).toContain('advance-phase');
 		expect(prompt).toContain('update-phase-event-status');
 		expect(prompt).toContain('introduce-character');
@@ -608,13 +638,19 @@ describe('relive reconciliation prompt files', () => {
 		expect(levels('zh-Hant-HK')).toEqual(levels('en'));
 	});
 
+	it('en and zh-Hant-HK prompts have matching placeholders', () => {
+		const placeholders = (locale: Locale) =>
+			[...promptFile(locale, 'relive-reconciliation-prompt').matchAll(/\{\{(\w+)\}\}/g)].map((match) => match[1]);
+		expect(placeholders('zh-Hant-HK')).toEqual(placeholders('en'));
+	});
+
 	it.each(LOCALES)('%s: prompt explicitly forbids rewriting the finalized scene', (locale) => {
 		const prompt = promptFile(locale, 'relive-reconciliation-prompt');
 		const forbiddenPhrase = locale === 'en' ? 'Do NOT rewrite' : '切勿改寫';
 		expect(prompt).toContain(forbiddenPhrase);
 	});
 
-	it('resolves the localized turn-of-events header and scene fields for zh-Hant-HK too', async () => {
+	it('resolves localized scene fields and discards model turnOfEvents for zh-Hant-HK too', async () => {
 		await loadLocaleStrings('zh-Hant-HK');
 		try {
 			const ctx = makeCtx({ locale: 'zh-Hant-HK' });
@@ -626,10 +662,20 @@ describe('relive reconciliation prompt files', () => {
 
 			const promptText = executeStreamingPhaseMock.mock.calls[0]![0].messages.map((m) => m.content).join('\n---\n');
 			expect(promptText).not.toMatch(/\{\{\w+\}\}/);
-			expect(promptText).toContain(`## ${ls('common.headers.turnOfEvents')}`);
+			expect(promptText).not.toContain(ls('common.headers.turnOfEvents'));
+			expect(promptText).not.toContain(FRESH_TURN_OF_EVENTS);
 			expect(promptText).toContain(APPROVED.narrativeBody);
-			expect(result.writerVariables).toEqual(lockedVariables());
-			expect(result.writerOutput).toBe(variablesToMarkdown(lockedVariables()));
+			const expected = lockedVariables();
+			expect(result.writerVariables).toEqual(expected);
+			expect(result.writerVariables?.turnOfEvents).toBeNull();
+			expect(result.writerOutput).toBe(variablesToMarkdown(expected));
+			expect(result.writerOutput).not.toContain(FRESH_TURN_OF_EVENTS);
+			expect(result.editorVariables).toEqual(expected);
+			expect(result.editorOutput).toBe(variablesToMarkdown(expected));
+			const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+			expect(streamCall).toBeDefined();
+			expect(streamCall![1].variables).toEqual(expected);
+			expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
 		} finally {
 			await loadLocaleStrings('en');
 		}
