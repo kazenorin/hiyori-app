@@ -82,7 +82,6 @@ class StreamingJsonStringFieldExtractor implements JsonStringFieldExtractor {
 	private keyRaw = '';
 	private keyEscaped = false;
 	private currentKeyIsTarget = false;
-	private hasCaptured = false;
 	private unicodeDigits = '';
 	private pendingHighSurrogate: number | null = null;
 	private skipInString = false;
@@ -117,7 +116,6 @@ class StreamingJsonStringFieldExtractor implements JsonStringFieldExtractor {
 		this.keyRaw = '';
 		this.keyEscaped = false;
 		this.currentKeyIsTarget = false;
-		this.hasCaptured = false;
 		this.unicodeDigits = '';
 		this.pendingHighSurrogate = null;
 		this.skipInString = false;
@@ -158,7 +156,7 @@ class StreamingJsonStringFieldExtractor implements JsonStringFieldExtractor {
 					return true;
 				}
 				if (ch === '"') {
-					this.currentKeyIsTarget = !this.hasCaptured && this.targetKeys.has(decodeKey(this.keyRaw));
+					this.currentKeyIsTarget = this.targetKeys.has(decodeKey(this.keyRaw));
 					this.state = 'colon';
 					return true;
 				}
@@ -181,7 +179,6 @@ class StreamingJsonStringFieldExtractor implements JsonStringFieldExtractor {
 				this.skipPrimitive = false;
 				if (this.currentKeyIsTarget && ch === '"') {
 					this.skipDepth = 0;
-					this.hasCaptured = true;
 					this.state = 'capture';
 					return true;
 				}
@@ -244,7 +241,7 @@ class StreamingJsonStringFieldExtractor implements JsonStringFieldExtractor {
 				}
 				if (ch === '"') {
 					this.flushPendingHighSurrogate(out);
-					this.state = 'after-value';
+					this.state = 'done';
 					return true;
 				}
 				this.appendCodeUnit(ch.charCodeAt(0), out);

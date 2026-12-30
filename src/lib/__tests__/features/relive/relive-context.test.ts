@@ -36,6 +36,11 @@ vi.mock('#lib/fs/prompts.ts', () => ({
 	characterNamingRulesLoader: promptMocks.naming,
 }));
 
+vi.mock('#lib/logging/logger.ts', () => ({
+	log: { info: vi.fn(async () => {}), error: vi.fn(async () => {}), warn: vi.fn(async () => {}), debug: vi.fn(async () => {}) },
+	fileLog: vi.fn(async () => {}),
+}));
+
 import {
 	buildOriginalSceneSection,
 	buildReliveInitialMessages,

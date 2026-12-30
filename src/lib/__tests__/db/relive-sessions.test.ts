@@ -27,7 +27,7 @@ function makeSession(overrides: Partial<ReliveSessionRecord> = {}): ReliveSessio
 		status: 'active',
 		modelMessages: [
 			{ role: 'system', content: 'You are a narrator.' },
-			{ role: 'user', content: [{ type: 'text', text: 'What is behind the door?' }], id: 'm1' },
+			{ role: 'user', content: [{ type: 'text', text: 'What is behind the door?' }] },
 		],
 		turns: [
 			{

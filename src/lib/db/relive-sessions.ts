@@ -1,3 +1,4 @@
+import type { ModelMessage } from 'ai';
 import { getDatabase } from './database';
 import type { MessageMetadata } from '#lib/ai/chat-stream.ts';
 
@@ -34,7 +35,7 @@ export interface ReliveSessionRecord {
 	quotedExcerpt: string | null;
 	originalScene: ReliveOriginalScene;
 	status: ReliveSessionStatus;
-	modelMessages: unknown[];
+	modelMessages: ModelMessage[];
 	turns: ReliveTurn[];
 	compiledOutput: ReliveCompiledOutput | null;
 	createdAt: number;
@@ -123,7 +124,7 @@ function mapRowToRecord(row: ReliveSessionRow): ReliveSessionRecord {
 		quotedExcerpt: row.quoted_excerpt,
 		originalScene: parseOriginalScene(row.original_scene_json),
 		status: parseStatus(row.status),
-		modelMessages: Array.isArray(modelMessages) ? modelMessages : [],
+		modelMessages: Array.isArray(modelMessages) ? (modelMessages as ModelMessage[]) : [],
 		turns: Array.isArray(turns) ? (turns as ReliveTurn[]) : [],
 		compiledOutput: parseCompiledOutput(row.compiled_output_json),
 		createdAt: row.created_at,
@@ -160,6 +161,7 @@ export async function upsertReliveSession(session: ReliveSessionRecord): Promise
 			session.updatedAt,
 		]
 	);
+	// Flush immediately so in-progress Relive sessions survive Web OPFS page unload.
 	await db.flush();
 }
 

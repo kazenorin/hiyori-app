@@ -1,9 +1,11 @@
-import { stepCountIs, streamText, type JSONValue, type ModelMessage, type ToolModelMessage, type ToolSet } from 'ai';
+import { isStepCount, streamText, type JSONValue, type ModelMessage, type ToolModelMessage, type ToolSet } from 'ai';
+import type { z } from 'zod';
 import { buildMetadata, type MessageMetadata } from '#lib/ai/chat-stream.ts';
 import { createModel } from '#lib/ai/provider/provider.ts';
 import { extractCacheTokens, type StreamResultMetadata } from '#lib/ai/streaming.ts';
 import { ERR_NO_PROVIDER_FOR_PHASE } from '#lib/definitions/error-messages.ts';
 import { ls } from '#lib/localization/index.ts';
+import { fileLog } from '#lib/logging/logger.ts';
 import { getWriterProviderConfig, type ProviderConfig } from '#lib/stores/settings.svelte.ts';
 import { isAbortLikeError } from '#lib/utils/async.ts';
 import { createJsonStringFieldExtractor, type JsonStringFieldExtractor } from './partial-json-extractor.ts';
@@ -23,7 +25,6 @@ const ACTIVE_TERMINATING_TOOLS = ['present_turn', 'finish_relive'] as const;
 const COMPILE_TERMINATING_TOOLS = ['submit_compiled_scene'] as const;
 
 type ReliveTerminatingToolName = (typeof ACTIVE_TERMINATING_TOOLS)[number] | (typeof COMPILE_TERMINATING_TOOLS)[number];
-type ReliveProseToolName = ReliveTerminatingToolName;
 type Phase = 'active' | 'compile';
 
 export interface ReliveStreamCallbacks {
@@ -68,7 +69,7 @@ export interface ReliveCompileResult {
 }
 
 interface ToolInputStreamState {
-	toolName: ReliveProseToolName;
+	toolName: ReliveTerminatingToolName;
 	extractor: JsonStringFieldExtractor;
 }
 
@@ -95,63 +96,38 @@ interface PhaseSuccess {
 }
 
 interface ProseToolSpec {
-	name: ReliveTerminatingToolName;
 	proseField: 'narrativeSegment' | 'endingSegment' | 'narrativeBody';
 	validate: (input: unknown) => { ok: true; value: unknown } | { ok: false; error: string };
 }
 
-const PROSE_TOOLS: readonly ProseToolSpec[] = [
-	{
-		name: 'present_turn',
+const PROSE_TOOL_SPECS: Record<ReliveTerminatingToolName, ProseToolSpec> = {
+	present_turn: {
 		proseField: 'narrativeSegment',
 		validate: (input) => validateWithSchema(presentTurnSchema, input),
 	},
-	{
-		name: 'finish_relive',
+	finish_relive: {
 		proseField: 'endingSegment',
 		validate: (input) => validateWithSchema(finishReliveSchema, input),
 	},
-	{
-		name: 'submit_compiled_scene',
+	submit_compiled_scene: {
 		proseField: 'narrativeBody',
 		validate: (input) => validateWithSchema(submitCompiledSceneSchema, input),
 	},
-];
+};
 
-function isProseTool(toolName: string): toolName is ReliveProseToolName {
-	return toolName === 'present_turn' || toolName === 'finish_relive' || toolName === 'submit_compiled_scene';
+function isTerminatingToolName(toolName: string): toolName is ReliveTerminatingToolName {
+	return Object.hasOwn(PROSE_TOOL_SPECS, toolName);
 }
 
-function createProseExtractor(toolName: ReliveProseToolName): JsonStringFieldExtractor {
-	const spec = PROSE_TOOLS.find((entry) => entry.name === toolName);
-	if (!spec) throw new Error(`Unknown relive prose tool: ${toolName}`);
-	return createJsonStringFieldExtractor([spec.proseField]);
+function createProseExtractor(toolName: ReliveTerminatingToolName): JsonStringFieldExtractor {
+	return createJsonStringFieldExtractor([PROSE_TOOL_SPECS[toolName].proseField]);
 }
 
-function validateWithSchema(
-	schema: {
-		safeParse: (
-			input: unknown
-		) => { success: true; data: unknown } | { success: false; error: { issues: { path: PropertyKey[]; message: string }[] } };
-	},
-	input: unknown
-) {
+function validateWithSchema(schema: z.ZodType, input: unknown) {
 	const parsed = schema.safeParse(input);
 	if (parsed.success) return { ok: true as const, value: parsed.data };
 	const error = parsed.error.issues.map((issue) => `${issue.path.map(String).join('.') || 'input'}: ${issue.message}`).join('; ');
 	return { ok: false as const, error };
-}
-
-function getPartCallId(part: { id?: unknown; toolCallId?: unknown }): string | null {
-	if (typeof part.id === 'string') return part.id;
-	if (typeof part.toolCallId === 'string') return part.toolCallId;
-	return null;
-}
-
-function getPartInputDelta(part: { delta?: unknown; inputTextDelta?: unknown }): string | null {
-	if (typeof part.delta === 'string') return part.delta;
-	if (typeof part.inputTextDelta === 'string') return part.inputTextDelta;
-	return null;
 }
 
 function throwIfAborted(abortSignal?: AbortSignal): void {
@@ -166,26 +142,7 @@ function extractProseField(input: unknown, proseField: string): string {
 	return typeof value === 'string' ? value : '';
 }
 
-interface ResponseMessageCarrier {
-	responseMessages?: PromiseLike<ModelMessage[] | undefined>;
-	response?: PromiseLike<{ messages?: ModelMessage[] } | undefined>;
-}
-
-async function captureResponseMessages(result: unknown): Promise<ModelMessage[]> {
-	const carrier = result as ResponseMessageCarrier;
-	if (carrier.responseMessages) {
-		const messages = await carrier.responseMessages;
-		if (Array.isArray(messages)) return messages;
-	}
-	if (carrier.response) {
-		const response = await carrier.response;
-		if (response && Array.isArray(response.messages)) return response.messages;
-	}
-	return [];
-}
-
 function validateRelevantToolCalls(
-	phase: Phase,
 	relevant: readonly CapturedToolCall[]
 ): { ok: true; call: ValidatedToolCall } | { ok: false; failure: PhaseFailure } {
 	if (relevant.length === 0) {
@@ -202,10 +159,10 @@ function validateRelevantToolCalls(
 		};
 	}
 	const call = relevant[0];
-	const spec = PROSE_TOOLS.find((entry) => entry.name === call.toolName);
-	if (!spec) {
+	if (!isTerminatingToolName(call.toolName)) {
 		return { ok: false, failure: { kind: 'missing' } };
 	}
+	const spec = PROSE_TOOL_SPECS[call.toolName];
 	const validation = spec.validate(call.input);
 	if (!validation.ok) {
 		return { ok: false, failure: { kind: 'invalid', toolName: call.toolName, error: validation.error } };
@@ -214,7 +171,7 @@ function validateRelevantToolCalls(
 		ok: true,
 		call: {
 			toolCallId: call.toolCallId,
-			toolName: spec.name,
+			toolName: call.toolName,
 			input: validation.value,
 			prose: extractProseField(validation.value, spec.proseField),
 		},
@@ -247,8 +204,8 @@ function extractAssistantText(messages: readonly ModelMessage[]): string | null 
 			continue;
 		}
 		if (!Array.isArray(message.content)) continue;
-		for (const part of message.content as Array<Record<string, unknown>>) {
-			if (part?.type === 'text' && typeof part.text === 'string' && part.text.trim().length > 0) {
+		for (const part of message.content) {
+			if (part.type === 'text' && part.text.trim().length > 0) {
 				chunks.push(part.text);
 			}
 		}
@@ -262,11 +219,13 @@ function hasUnansweredToolCalls(messages: readonly ModelMessage[]): boolean {
 	const answered = new Set<string>();
 	for (const message of messages) {
 		if (!Array.isArray(message.content)) continue;
-		for (const part of message.content as Array<Record<string, unknown>>) {
-			if (message.role === 'assistant' && part?.type === 'tool-call' && typeof part.toolCallId === 'string') {
-				called.add(part.toolCallId);
-			} else if (message.role === 'tool' && part?.type === 'tool-result' && typeof part.toolCallId === 'string') {
-				answered.add(part.toolCallId);
+		if (message.role === 'assistant') {
+			for (const part of message.content) {
+				if (part.type === 'tool-call') called.add(part.toolCallId);
+			}
+		} else if (message.role === 'tool') {
+			for (const part of message.content) {
+				if (part.type === 'tool-result') answered.add(part.toolCallId);
 			}
 		}
 	}
@@ -281,20 +240,109 @@ function applyCorrectiveTurn(
 	failedResponseMessages: readonly ModelMessage[],
 	correctiveMessage: string
 ): ModelMessage[] {
-	const trailing = messages[messages.length - 1];
 	const plainAssistantText = hasUnansweredToolCalls(failedResponseMessages) ? null : extractAssistantText(failedResponseMessages);
-	if (plainAssistantText && trailing?.role === 'user') {
-		return [...messages, { role: 'assistant', content: plainAssistantText }, { role: 'user', content: correctiveMessage }];
-	}
-	if (trailing?.role === 'user') {
-		const existing = typeof trailing.content === 'string' ? trailing.content : '';
-		const merged = existing.trim().length > 0 ? `${existing}\n\n${correctiveMessage}` : correctiveMessage;
-		return [...messages.slice(0, -1), { role: 'user', content: merged }];
-	}
 	if (plainAssistantText) {
 		return [...messages, { role: 'assistant', content: plainAssistantText }, { role: 'user', content: correctiveMessage }];
 	}
+	const trailing = messages[messages.length - 1];
+	if (trailing?.role === 'user' && typeof trailing.content === 'string') {
+		const merged = trailing.content.trim().length > 0 ? `${trailing.content}\n\n${correctiveMessage}` : correctiveMessage;
+		return [...messages.slice(0, -1), { role: 'user', content: merged }];
+	}
 	return [...messages, { role: 'user', content: correctiveMessage }];
+}
+
+interface ConsumedReliveStream {
+	capturedCalls: CapturedToolCall[];
+	erroredCallIds: Set<string>;
+	streamedCallIds: Set<string>;
+}
+
+async function consumeReliveStream(
+	stream: ReturnType<typeof streamText>['stream'],
+	expectedNames: readonly string[],
+	abortSignal?: AbortSignal,
+	callbacks?: ReliveStreamCallbacks
+): Promise<ConsumedReliveStream> {
+	const inputStreams = new Map<string, ToolInputStreamState>();
+	const toolNames = new Map<string, string>();
+	const streamedCallIds = new Set<string>();
+	let capturedCalls: CapturedToolCall[] = [];
+	const erroredCallIds = new Set<string>();
+
+	for await (const part of stream) {
+		throwIfAborted(abortSignal);
+		switch (part.type) {
+			case 'start-step':
+			case 'reset-step': {
+				if (streamedCallIds.size > 0) callbacks?.onTextReset?.();
+				capturedCalls = [];
+				inputStreams.clear();
+				streamedCallIds.clear();
+				toolNames.clear();
+				erroredCallIds.clear();
+				break;
+			}
+			case 'reasoning-delta':
+				callbacks?.onReasoningDelta?.(part.text);
+				break;
+			case 'tool-input-start': {
+				const callId = part.id;
+				if (!callId) break;
+				toolNames.set(callId, part.toolName);
+				if (!isTerminatingToolName(part.toolName) || !expectedNames.includes(part.toolName)) break;
+				if (streamedCallIds.size > 0 && !inputStreams.has(callId)) {
+					callbacks?.onTextReset?.();
+					streamedCallIds.clear();
+				}
+				inputStreams.set(callId, {
+					toolName: part.toolName,
+					extractor: createProseExtractor(part.toolName),
+				});
+				break;
+			}
+			case 'tool-input-delta': {
+				const callId = part.id;
+				if (!callId) break;
+				let streamState = inputStreams.get(callId);
+				if (!streamState) {
+					const toolName = toolNames.get(callId);
+					if (!toolName || !isTerminatingToolName(toolName) || !expectedNames.includes(toolName)) break;
+					streamState = {
+						toolName,
+						extractor: createProseExtractor(toolName),
+					};
+					inputStreams.set(callId, streamState);
+				}
+				if (!part.delta) break;
+				const decoded = streamState.extractor.push(part.delta);
+				if (decoded !== null) {
+					streamedCallIds.add(callId);
+					callbacks?.onTextDelta?.(decoded);
+				}
+				break;
+			}
+			case 'tool-call':
+				capturedCalls.push({
+					toolCallId: part.toolCallId,
+					toolName: part.toolName,
+					input: part.input,
+					invalid: part.invalid === true,
+				});
+				break;
+			case 'tool-error':
+				if (typeof part.toolCallId === 'string') erroredCallIds.add(part.toolCallId);
+				break;
+			case 'error':
+				throw part.error instanceof Error ? part.error : new Error(String(part.error));
+			case 'abort':
+				throw new DOMException('Aborted', 'AbortError');
+			default:
+				break;
+		}
+	}
+
+	return { capturedCalls, erroredCallIds, streamedCallIds };
 }
 
 async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Promise<PhaseSuccess> {
@@ -314,6 +362,12 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 	let lastFailure: PhaseFailure = { kind: 'missing' };
 	const expectedNames: readonly string[] = options.phase === 'active' ? ACTIVE_TERMINATING_TOOLS : COMPILE_TERMINATING_TOOLS;
 
+	let totalInputTokens = 0;
+	let totalOutputTokens = 0;
+	let totalTokens = 0;
+	let totalCacheReadTokens: number | undefined;
+	let totalCacheWriteTokens: number | undefined;
+
 	for (let attempt = 0; attempt <= maxRecoveryAttempts; attempt++) {
 		throwIfAborted(options.abortSignal);
 		if (attempt > 0) options.callbacks?.onTextReset?.();
@@ -326,103 +380,45 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 				abortSignal: options.abortSignal,
 				...(providerConfig.callSettings ?? {}),
 				tools: options.tools,
-				stopWhen: stepCountIs(RELIVE_MAX_STEPS),
+				stopWhen: isStepCount(RELIVE_MAX_STEPS),
 			});
 
-			const inputStreams = new Map<string, ToolInputStreamState>();
-			const toolNames = new Map<string, string>();
-			const streamedCallIds = new Set<string>();
-			let capturedCalls: CapturedToolCall[] = [];
-			const erroredCallIds = new Set<string>();
+			const { capturedCalls, erroredCallIds, streamedCallIds } = await consumeReliveStream(
+				result.stream,
+				expectedNames,
+				options.abortSignal,
+				options.callbacks
+			);
+			throwIfAborted(options.abortSignal);
 
-			const fullStream = result.fullStream ?? result.stream;
-			for await (const part of fullStream) {
-				throwIfAborted(options.abortSignal);
-				switch (part.type) {
-					case 'start-step':
-					case 'reset-step': {
-						if (streamedCallIds.size > 0) options.callbacks?.onTextReset?.();
-						capturedCalls = [];
-						inputStreams.clear();
-						streamedCallIds.clear();
-						toolNames.clear();
-						erroredCallIds.clear();
-						break;
-					}
-					case 'reasoning-delta':
-						options.callbacks?.onReasoningDelta?.(part.text);
-						break;
-					case 'tool-input-start': {
-						const callId = getPartCallId(part);
-						if (!callId) break;
-						toolNames.set(callId, part.toolName);
-						if (!isProseTool(part.toolName) || !expectedNames.includes(part.toolName)) break;
-						if (streamedCallIds.size > 0 && !inputStreams.has(callId)) {
-							options.callbacks?.onTextReset?.();
-							streamedCallIds.clear();
-						}
-						inputStreams.set(callId, {
-							toolName: part.toolName,
-							extractor: createProseExtractor(part.toolName),
-						});
-						break;
-					}
-					case 'tool-input-delta': {
-						const callId = getPartCallId(part);
-						if (!callId) break;
-						let streamState = inputStreams.get(callId);
-						if (!streamState) {
-							const toolName = toolNames.get(callId);
-							if (!toolName || !isProseTool(toolName) || !expectedNames.includes(toolName)) break;
-							streamState = {
-								toolName,
-								extractor: createProseExtractor(toolName),
-							};
-							inputStreams.set(callId, streamState);
-						}
-						const delta = getPartInputDelta(part);
-						if (!delta) break;
-						const decoded = streamState.extractor.push(delta);
-						if (decoded !== null) {
-							streamedCallIds.add(callId);
-							options.callbacks?.onTextDelta?.(decoded);
-						}
-						break;
-					}
-					case 'tool-call':
-						capturedCalls.push({
-							toolCallId: part.toolCallId,
-							toolName: part.toolName,
-							input: part.input,
-							invalid: part.invalid === true,
-						});
-						break;
-					case 'tool-error':
-						if (typeof part.toolCallId === 'string') erroredCallIds.add(part.toolCallId);
-						break;
-					case 'error':
-						throw part.error instanceof Error ? part.error : new Error(String(part.error));
-					case 'abort':
-						throw new DOMException('Aborted', 'AbortError');
-					default:
-						break;
-				}
+			const [usage, finishReason, rawResponseMessages] = await Promise.all([result.usage, result.finishReason, result.responseMessages]);
+			const responseMessages = Array.isArray(rawResponseMessages) ? rawResponseMessages : [];
+			throwIfAborted(options.abortSignal);
+
+			totalInputTokens += usage?.inputTokens ?? 0;
+			totalOutputTokens += usage?.outputTokens ?? 0;
+			totalTokens += usage?.totalTokens ?? 0;
+			const cacheTokens = extractCacheTokens((usage ?? {}) as unknown as Record<string, unknown>);
+			if (cacheTokens.cacheReadTokens !== undefined) {
+				totalCacheReadTokens = (totalCacheReadTokens ?? 0) + cacheTokens.cacheReadTokens;
 			}
-
-			throwIfAborted(options.abortSignal);
-
-			const [usage, finishReason] = await Promise.all([result.usage, result.finishReason]);
-			const responseMessages = await captureResponseMessages(result);
-			throwIfAborted(options.abortSignal);
+			if (cacheTokens.cacheWriteTokens !== undefined) {
+				totalCacheWriteTokens = (totalCacheWriteTokens ?? 0) + cacheTokens.cacheWriteTokens;
+			}
 
 			const relevant = capturedCalls.filter(
 				(call) => expectedNames.includes(call.toolName) && !call.invalid && !erroredCallIds.has(call.toolCallId)
 			);
-			const validation = validateRelevantToolCalls(options.phase, relevant);
+			const validation = validateRelevantToolCalls(relevant);
 
 			if (!validation.ok) {
 				lastFailure = validation.failure;
 				if (attempt < maxRecoveryAttempts) {
+					await fileLog(
+						'warn',
+						'relive',
+						`Relive ${options.phase} attempt ${attempt + 1}/${maxRecoveryAttempts + 1} failed (${describeFailure(options.phase, validation.failure)}); retrying with corrective turn`
+					);
 					workingMessages = applyCorrectiveTurn(
 						workingMessages,
 						responseMessages,
@@ -438,15 +434,14 @@ async function runRelivePhase(options: ReliveRunOptions & { phase: Phase }): Pro
 				options.callbacks?.onTextDelta?.(validated.prose);
 			}
 
-			const usageRecord = (usage ?? {}) as unknown as Record<string, unknown>;
-			const cacheTokens = extractCacheTokens(usageRecord);
 			const streamMetadata: StreamResultMetadata = {
 				finishReason: finishReason ?? 'unknown',
 				usage: {
-					inputTokens: usage?.inputTokens ?? 0,
-					outputTokens: usage?.outputTokens ?? 0,
-					totalTokens: usage?.totalTokens ?? 0,
-					...cacheTokens,
+					inputTokens: totalInputTokens,
+					outputTokens: totalOutputTokens,
+					totalTokens,
+					...(totalCacheReadTokens !== undefined ? { cacheReadTokens: totalCacheReadTokens } : {}),
+					...(totalCacheWriteTokens !== undefined ? { cacheWriteTokens: totalCacheWriteTokens } : {}),
 				},
 				durationMs: Date.now() - startedAt,
 				models: new Set(providerConfig.model ? [providerConfig.model] : []),

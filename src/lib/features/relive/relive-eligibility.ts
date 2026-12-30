@@ -20,6 +20,13 @@ function ineligible(
 	return { eligible: false, reason, messages, targetMessage, targetIndex };
 }
 
+export function hasEligibleLatestExchange(messages: ReadonlyArray<{ role: string }>): boolean {
+	const lastIndex = messages.length - 1;
+	if (lastIndex < 0) return false;
+	if (messages[lastIndex].role !== 'assistant') return false;
+	return lastIndex === 0 || messages[lastIndex - 1].role === 'user';
+}
+
 /**
  * Relive can only be started/applied against the latest assistant message of an
  * eligible act line: Scene 1 (opening narration) or a normal user/exchange scene,
@@ -40,7 +47,7 @@ export async function getReliveEligibility(actLineId: string, targetMessageId?: 
 		return ineligible('not-latest', messages, last, lastIndex);
 	}
 
-	if (lastIndex > 0 && messages[lastIndex - 1].role !== 'user') {
+	if (!hasEligibleLatestExchange(messages)) {
 		return ineligible('not-normal-exchange', messages, last, lastIndex);
 	}
 

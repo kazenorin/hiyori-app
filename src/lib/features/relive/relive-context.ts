@@ -4,7 +4,15 @@ import type { PlotMode } from '#lib/ai/narrative-types.ts';
 import type { PipelineContext } from '#lib/ai/pipeline/types.ts';
 import { buildPhaseMessages } from '#lib/ai/pipeline/message-builder.ts';
 import { resolveSharedSystemPrompt } from '#lib/definitions/pipeline-prompts.ts';
-import { cgHeader, directorNotesHeader, resolveCommonHeaderPlaceholders, sectionFormat } from '#lib/definitions/common-headers.ts';
+import {
+	backgroundHeader,
+	cgHeader,
+	directorNotesHeader,
+	narrativeBodyHeader,
+	resolveCommonHeaderPlaceholders,
+	sceneTitleHeader,
+	sectionFormat,
+} from '#lib/definitions/common-headers.ts';
 import { ls } from '#lib/localization/index.ts';
 import { sceneWithNumberLabel } from '#lib/definitions/common-labels.ts';
 import {
@@ -65,17 +73,17 @@ export function buildOriginalSceneSection(message: UIMessage): string {
 	}
 
 	const title = message.variables?.sceneTitle?.trim();
-	if (title) sections.push(buildSection(ls('common.headers.sceneTitle'), title));
+	if (title) sections.push(buildSection(sceneTitleHeader(), title));
 
 	const background = message.variables?.background?.trim();
-	if (background) sections.push(buildSection(ls('common.headers.background'), background));
+	if (background) sections.push(buildSection(backgroundHeader(), background));
 
 	const cg = message.variables?.cg?.trim();
-	if (cg) sections.push(buildSection(ls('common.headers.cg'), cg));
+	if (cg) sections.push(buildSection(cgHeader(), cg));
 
 	// Same narrative rule as the chat transcript: the parsed body wins over the raw content.
 	const narrative = message.variables?.narrativeBody?.trim() || message.content.trim();
-	if (narrative) sections.push(buildSection(ls('common.headers.narrativeBody'), narrative));
+	if (narrative) sections.push(buildSection(narrativeBodyHeader(), narrative));
 
 	if (sections.length === 0) return '';
 	return `## ${ls('relive.headers.originalScene')}\n\n${sections.join('\n\n')}`;
@@ -134,7 +142,7 @@ export async function buildReliveInitialMessages(params: BuildReliveInitialMessa
 
 	const systemPrompt = resolveSharedSystemPrompt({
 		mainChatSystemPrompt,
-		generalInstructions: generalInstructions ?? '',
+		generalInstructions,
 	});
 
 	const originalScene = buildOriginalSceneSection(params.message);

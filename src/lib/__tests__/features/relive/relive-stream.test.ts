@@ -63,6 +63,7 @@ vi.mock('#lib/logging/logger.ts', () => ({
 import { toolModelMessageSchema } from 'ai';
 import { createModel } from '#lib/ai/provider/provider.ts';
 import { ls, loadLocaleStrings } from '#lib/localization/index.ts';
+import { fileLog } from '#lib/logging/logger.ts';
 import { getWriterProviderConfig } from '#lib/stores/settings.svelte.ts';
 import {
 	createToolResultMessage,
@@ -118,11 +119,10 @@ function makeStreamResult(parts: readonly Part[], options: MockResultOptions = {
 		inputTokenDetails: { cacheReadTokens: 4, cacheWriteTokens: 1 },
 	};
 	return {
-		fullStream: (async function* () {
+		stream: (async function* () {
 			for (const part of parts) yield part;
 		})(),
 		responseMessages: Promise.resolve(responseMessages),
-		response: Promise.resolve({ messages: responseMessages }),
 		usage: Promise.resolve(usage),
 		finishReason: Promise.resolve(options.finishReason ?? 'tool-calls'),
 	};
@@ -202,8 +202,6 @@ describe('relive tool definitions', () => {
 		]);
 		expect(tools['present_turn'].execute).toBeUndefined();
 		expect(tools['finish_relive'].execute).toBeUndefined();
-		expect(tools['present_turn']).toBeDefined();
-		expect(tools['finish_relive']).toBeDefined();
 		expect(typeof tools['evaluate-risk'].execute).toBe('function');
 		expect(tools['evaluate-risk'].description).toBe(ls('tools.evaluateRisk.description'));
 		expect(tools['read-scene'].execute).toBe(hoisted.askToolSet['read-scene'].execute);
@@ -562,6 +560,43 @@ describe('runReliveTurn', () => {
 		expect(callbacks.onTextReset).toHaveBeenCalledTimes(2);
 	});
 
+	it('accumulates token usage and logs warnings across automatic recovery retries', async () => {
+		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+		const goodPresent = { narrativeSegment: 'Recovered prose.', choices: ['a', 'b', 'c', 'd'] };
+		const firstResponse = [{ role: 'assistant', content: 'Plain prose.' }];
+		const secondResponse = [
+			{ role: 'assistant', content: [{ type: 'tool-call', toolCallId: 'good-1', toolName: 'present_turn', input: goodPresent }] },
+		];
+
+		hoisted.streamText
+			.mockReturnValueOnce(
+				makeStreamResult([{ type: 'text-delta', id: 't1', text: 'Plain prose.' }], {
+					responseMessages: firstResponse,
+					usage: { inputTokens: 100, outputTokens: 25, totalTokens: 125, inputTokenDetails: { cacheReadTokens: 40, cacheWriteTokens: 10 } },
+				})
+			)
+			.mockReturnValueOnce(
+				makeStreamResult(chunkedToolParts('good-1', 'present_turn', goodPresent), {
+					responseMessages: secondResponse,
+					usage: { inputTokens: 150, outputTokens: 35, totalTokens: 185, inputTokenDetails: { cacheReadTokens: 80, cacheWriteTokens: 5 } },
+				})
+			);
+
+		const result = await runReliveTurn({
+			systemPrompt: 'SYSTEM',
+			messages: INITIAL_MESSAGES,
+			tools,
+			providerConfig: PROVIDER_CONFIG,
+		});
+
+		expect(result.metadata.inputTokens).toBe(250);
+		expect(result.metadata.outputTokens).toBe(60);
+		expect(result.metadata.totalTokens).toBe(310);
+		expect(result.metadata.cacheReadTokens).toBe(120);
+		expect(result.metadata.cacheWriteTokens).toBe(15);
+		expect(fileLog).toHaveBeenCalledWith('warn', 'relive', expect.stringContaining('retrying with corrective turn'));
+	});
+
 	it('preserves multi-message shared-prefix inputs across retries and returned modelMessages', async () => {
 		const tools = await buildReliveActiveTools({
 			storyId: 's1',
@@ -754,12 +789,11 @@ describe('runReliveTurn', () => {
 			{ type: 'tool-input-delta', id: 'call-abort', delta: '{"narrativeSegment":"Half' },
 		];
 		hoisted.streamText.mockReturnValueOnce({
-			fullStream: (async function* () {
+			stream: (async function* () {
 				for (const part of partial) yield part;
 				controller.abort();
 			})(),
 			responseMessages: Promise.resolve([]),
-			response: Promise.resolve({ messages: [] }),
 			usage: Promise.resolve({ inputTokens: 0, outputTokens: 0, totalTokens: 0 }),
 			finishReason: Promise.resolve('stop'),
 		});
