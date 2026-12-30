@@ -158,6 +158,15 @@ function clonePlain<T>(value: T): T {
 	return JSON.parse(JSON.stringify(value)) as T;
 }
 
+export function shuffleChoices(choices: readonly string[], random: () => number = Math.random): string[] {
+	const shuffled = [...choices];
+	for (let i = shuffled.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1));
+		[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+	}
+	return shuffled;
+}
+
 function canBuildSessionRecord(): boolean {
 	return Boolean(actLineId && storyId && targetMessageId && originalScene);
 }
@@ -507,7 +516,7 @@ async function runActiveTurn(): Promise<void> {
 			role: 'narrator',
 			text: result.toolName === 'present_turn' ? result.input.narrativeSegment : result.input.endingSegment,
 			...(result.toolName === 'present_turn'
-				? { choices: result.input.choices, toolCallId: result.toolCallId }
+				? { choices: shuffleChoices(result.input.choices), toolCallId: result.toolCallId }
 				: { endingOutcome: result.input.outcome }),
 			reasoning: streamingReasoning,
 			metadata: result.metadata,
@@ -730,6 +739,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 
 		const targetIdx = lineMessages.findIndex((m) => m.id === params.message.id);
 		const priorMessages = targetIdx >= 0 ? lineMessages.slice(0, targetIdx) : [];
+		const hasPriorPlayerAction = priorMessages.at(-1)?.role === 'user';
 		const { summarizationPoint, actSummaryAtSP, scenesFromScene } = resolveSummariesSnapshot(
 			priorMessages,
 			sceneNumber,
@@ -755,6 +765,7 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 			actSummaryAtSP,
 			scenesSections,
 			characterProfiles,
+			hasPriorPlayerAction,
 		});
 		if (generation !== sessionGeneration) return;
 

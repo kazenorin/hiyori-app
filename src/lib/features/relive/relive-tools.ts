@@ -2,6 +2,7 @@ import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
 import { ls } from '#lib/localization/index.ts';
 import { buildAskTools } from '#lib/ai/tools/tools.ts';
+import { createEvaluateRiskTool } from '#lib/ai/tools/evaluate-risk.ts';
 
 export interface ReliveToolDeps {
 	storyId: string;
@@ -67,6 +68,7 @@ export async function buildReliveActiveTools(deps: ReliveToolDeps, options?: Bui
 
 	const tools: ToolSet = {
 		...askTools,
+		'evaluate-risk': createEvaluateRiskTool(),
 		present_turn: tool({
 			description: ls('relive.tools.presentTurn.description'),
 			inputSchema: buildPresentTurnInputSchema(),

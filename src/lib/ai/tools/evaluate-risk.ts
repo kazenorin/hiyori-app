@@ -17,7 +17,7 @@ function getOutcomeMessage(outcome: RiskOutcome): string {
 	return ls(OUTCOME_LABELS[outcome]);
 }
 
-export function createEvaluateRiskTool(_ctx: ToolContext) {
+export function createEvaluateRiskTool(_ctx?: ToolContext) {
 	return tool({
 		description: ls('tools.evaluateRisk.description'),
 		inputSchema: z.object({

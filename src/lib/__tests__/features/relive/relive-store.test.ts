@@ -8,6 +8,7 @@ import type { MessageMetadata } from '#lib/ai/chat-stream.ts';
 import { ls } from '#lib/localization/index.ts';
 
 let testDb: ReturnType<typeof createTestDatabase>;
+let randomSpy: ReturnType<typeof vi.spyOn>;
 
 const hoisted = vi.hoisted(() => {
 	const applyReliveToLatestScene = vi.fn(async () => {});
@@ -352,12 +353,38 @@ beforeEach(async () => {
 	hoisted.readActPlotIfExists.mockReset().mockResolvedValue('');
 	hoisted.loadActLineMessagesFromDB.mockReset().mockResolvedValue([]);
 	hoisted.getProfilesAtScene.mockReset().mockResolvedValue([]);
+	randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.999999);
 	await seedStoryLine();
 	await addMessage('m1', 'assistant', 'She opened the door.', 1, SCENE_VARS);
 });
 
 afterEach(() => {
+	randomSpy.mockRestore();
 	testDb.close();
+});
+
+describe('shuffleChoices', () => {
+	it('preserves all elements, does not mutate the input, and shuffles deterministically with a supplied RNG', () => {
+		const input = ['A', 'B', 'C', 'D'];
+		const values = [0.99, 0.5, 0.1];
+		const random = () => values.shift()!;
+
+		const shuffled = store.shuffleChoices(input, random);
+
+		expect(shuffled).toEqual(['C', 'A', 'B', 'D']);
+		expect([...shuffled].sort()).toEqual([...input].sort());
+		expect(input).toEqual(['A', 'B', 'C', 'D']);
+		expect(shuffled).not.toBe(input);
+	});
+
+	it('defaults to Math.random and returns a new array', () => {
+		randomSpy.mockReturnValue(0);
+		const input = ['A', 'B', 'C', 'D'];
+		const shuffled = store.shuffleChoices(input);
+
+		expect(shuffled).toEqual(['B', 'C', 'D', 'A']);
+		expect(input).toEqual(['A', 'B', 'C', 'D']);
+	});
 });
 
 describe('relive store — session lifecycle', () => {
@@ -430,6 +457,40 @@ describe('relive store — session lifecycle', () => {
 		expect(persisted!.turns[0]).toMatchObject({ role: 'narrator', text: 'Opening prose.', choices: ['A', 'B', 'C', 'D'] });
 		expect(persisted!.modelMessages).toHaveLength(3);
 		expect(persisted!.modelMessages[0]).toEqual({ role: 'system', content: 'SYSTEM PROMPT' });
+	});
+
+	it('stores shuffled choices on the narrator turn without mutating modelMessages', async () => {
+		queueTurns([
+			{
+				kind: 'present',
+				toolCallId: 'call-1',
+				narrativeSegment: 'Opening prose.',
+				choices: ['A', 'B', 'C', 'D'],
+			},
+		]);
+		randomSpy.mockReturnValue(0);
+
+		await store.startReliveSession({
+			actLineId: LINE,
+			storyId: STORY_ID,
+			message: targetMessage(),
+		});
+
+		const expectedChoices = store.shuffleChoices(['A', 'B', 'C', 'D'], () => 0);
+		expect(expectedChoices).toEqual(['B', 'C', 'D', 'A']);
+		expect(store.getReliveTurns()[0].choices).toEqual(expectedChoices);
+		expect(store.getReliveCurrentChoices()).toEqual(expectedChoices);
+
+		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
+		expect(persisted!.turns[0].choices).toEqual(expectedChoices);
+		const modelMessages = persisted!.modelMessages as Array<{ role: string; content?: unknown }>;
+		const assistant = modelMessages.find((message) => message.role === 'assistant') as {
+			content: Array<Record<string, unknown>>;
+		};
+		expect(assistant.content[0].input).toEqual({
+			narrativeSegment: 'Opening prose.',
+			choices: ['A', 'B', 'C', 'D'],
+		});
 	});
 
 	it('submits choices and custom text, persisting player turns and tool results', async () => {
@@ -1442,6 +1503,38 @@ describe('relive store — shared-prefix architecture', () => {
 			{ storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 },
 			{ allowFinish: true }
 		);
+	});
+
+	it('passes hasPriorPlayerAction false for Scene 1 and true when a later scene follows a user message', async () => {
+		queueTurns([
+			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
+			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Scene two.', choices: ['E', 'F', 'G', 'H'] },
+		]);
+
+		await store.startReliveSession({
+			actLineId: LINE,
+			storyId: STORY_ID,
+			message: targetMessage(),
+		});
+		const sceneOneParams = hoisted.buildReliveInitialMessages.mock.calls[0]![0] as { hasPriorPlayerAction?: boolean };
+		expect(sceneOneParams.hasPriorPlayerAction).toBe(false);
+
+		const priorUser: UIMessage = { id: 'm-user', role: 'user', content: 'I chose earlier.', sceneNumber: 1 };
+		const sceneTwoMessage: UIMessage = {
+			...targetMessage('m2'),
+			sceneNumber: 2,
+			content: 'Scene two body.',
+			variables: { ...SCENE_VARS, narrativeBody: 'Scene two body.' } as UIMessage['variables'],
+		};
+		hoisted.loadActLineMessagesFromDB.mockResolvedValue([priorUser, sceneTwoMessage]);
+
+		await store.startReliveSession({
+			actLineId: LINE,
+			storyId: STORY_ID,
+			message: sceneTwoMessage,
+		});
+		const sceneTwoParams = hoisted.buildReliveInitialMessages.mock.calls[1]![0] as { hasPriorPlayerAction?: boolean };
+		expect(sceneTwoParams.hasPriorPlayerAction).toBe(true);
 	});
 
 	it('preserves multi-message shared prefixes across deleteLastReliveTurn, regenerateLastReliveTurn, and resolveCompileBoundary', async () => {

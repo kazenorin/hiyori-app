@@ -29,6 +29,7 @@ export interface BuildReliveInitialMessagesParams {
 	plotMode?: PlotMode;
 	mainChatSystemPrompt?: string | null;
 	generalInstructions?: string | null;
+	hasPriorPlayerAction?: boolean;
 }
 
 export interface ReliveInitialMessages {
@@ -82,9 +83,13 @@ function buildQuotedPassageBlock(quotedPassage: string | null | undefined): stri
 	return `\n\n### ${ls('relive.headers.quotedPassage')}\n\n${blockquote}\n\n${ls('relive.descriptions.quotedPassage')}`;
 }
 
-export function fillReliveRolePrompt(template: string, quotedPassage?: string | null): string {
+export function fillReliveRolePrompt(template: string, quotedPassage?: string | null, hasPriorPlayerAction = false): string {
+	const openingActionRule =
+		hasPriorPlayerAction && !quotedPassage?.trim() ? resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')) : '';
+
 	// Function replacements: a `$` sequence in the quoted passage is prose, not a replace substitution pattern.
 	return resolveRelivePromptHeaders(template)
+		.replaceAll('{{openingActionRule}}', () => openingActionRule)
 		.replaceAll('{{quotedPassage}}', () => buildQuotedPassageBlock(quotedPassage))
 		.replace(/(?:\r?\n){3,}/g, '\n\n');
 }
@@ -110,7 +115,7 @@ export async function buildReliveInitialMessages(params: BuildReliveInitialMessa
 	});
 
 	const originalScene = buildOriginalSceneSection(params.message);
-	const rolePrompt = fillReliveRolePrompt(roleTemplate, params.quotedPassage);
+	const rolePrompt = fillReliveRolePrompt(roleTemplate, params.quotedPassage, params.hasPriorPlayerAction);
 	const pipelineContext: PipelineContext = {
 		worldContent: params.worldContent,
 		actPlot: params.actPlot ?? '',

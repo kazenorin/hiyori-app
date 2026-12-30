@@ -174,7 +174,7 @@
 					<span>{t('chat.relive.status.compilingCohesive')}</span>
 				</div>
 				{#if streamingReasoning}
-					<ReasoningAccordion label={t('chat.reasoning')} value="compiling-reasoning" defaultOpen={true}>
+					<ReasoningAccordion label={t('chat.reasoning')} value="compiling-reasoning">
 						{streamingReasoning}
 					</ReasoningAccordion>
 				{/if}
@@ -193,7 +193,7 @@
 		{:else if isStreaming && status === 'active'}
 			<div class="rounded-(--radius-container) bg-surface-50-950 p-3 md:p-5 shadow-message border border-surface-200-800">
 				{#if streamingReasoning}
-					<ReasoningAccordion label={t('chat.reasoning')} value="streaming-reasoning" defaultOpen={true}>
+					<ReasoningAccordion label={t('chat.reasoning')} value="streaming-reasoning">
 						{streamingReasoning}
 					</ReasoningAccordion>
 				{/if}

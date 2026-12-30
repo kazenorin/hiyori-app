@@ -186,6 +186,59 @@ describe('fillReliveRolePrompt', () => {
 		expect(out).not.toContain('{{originalSceneHeader}}');
 		expect(out).not.toContain('{{quotedPassage}}');
 	});
+
+	it.each(['en', 'zh-Hant-HK'] as const)(
+		'injects the resolved opening action rule when a prior player action exists (%s)',
+		async (locale) => {
+			await loadLocaleStrings(locale);
+			try {
+				const template = '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.';
+				const out = fillReliveRolePrompt(template, null, true);
+
+				expect(out).not.toMatch(/\{\{[^}]*\}\}/);
+				expect(out).not.toContain('{{openingActionRule}}');
+				expect(out).toContain(`### ${ls('common.headers.playerResponse')}`);
+				expect(out).toContain(`# ${ls('common.headers.scenes')}`);
+				expect(out).toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+				if (locale === 'en') {
+					expect(out).toContain('Player Response');
+					expect(out).toContain('Scenes');
+				}
+				expect(out).not.toMatch(/(?:\r?\n){3,}/);
+			} finally {
+				await loadLocaleStrings('en');
+			}
+		}
+	);
+
+	it('omits the opening action rule for Scene 1 without blank-line gaps or leftovers', () => {
+		const template = '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.';
+		const out = fillReliveRolePrompt(template, null, false);
+
+		expect(out).toBe('# Task\n\nBegin.');
+		expect(out).not.toContain('{{openingActionRule}}');
+		expect(out).not.toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+		expect(out).not.toMatch(/(?:\r?\n){3,}/);
+	});
+
+	it('omits the opening action rule when a quoted passage is provided', () => {
+		const template = '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.';
+		const out = fillReliveRolePrompt(template, 'Quoted line.', true);
+
+		expect(out).not.toContain('{{openingActionRule}}');
+		expect(out).not.toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+		expect(out).toContain('> Quoted line.');
+		expect(out).not.toMatch(/(?:\r?\n){3,}/);
+	});
+
+	it('does not resolve placeholders or dollar patterns inside the quoted passage', () => {
+		const passage = 'Literal {{scenesHeader}} and $& $1 $$.';
+		const out = fillReliveRolePrompt('{{openingActionRule}}\n\n{{quotedPassage}}', passage, false);
+
+		expect(out).toContain(`> ${passage}`);
+		expect(out).toContain('Literal {{scenesHeader}} and $& $1 $$.');
+		expect(out).not.toContain('{{openingActionRule}}');
+	});
 });
 
 describe('buildReliveInitialMessages', () => {
@@ -329,6 +382,20 @@ describe('buildReliveInitialMessages', () => {
 		expect(joined).not.toContain(`## ${ls('common.headers.characterProfiles')}`);
 		expect(joined).not.toContain(`# ${ls('common.headers.upcomingScenePlot')}`);
 	});
+
+	it('forwards hasPriorPlayerAction to the role prompt', async () => {
+		promptMocks.role.loadDefault.mockResolvedValueOnce('ROLE PROMPT\n\n{{openingActionRule}}');
+		const result = await buildReliveInitialMessages({
+			message: makeMessage(),
+			worldContent: WORLD,
+			previousActSummaries: [],
+			hasPriorPlayerAction: true,
+		});
+
+		const roleMessage = result.messages.at(-1)?.content;
+		expect(typeof roleMessage).toBe('string');
+		expect(roleMessage as string).toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+	});
 });
 
 describe('shipped relive prompts resolve cleanly across locales', () => {
@@ -356,6 +423,14 @@ describe('shipped relive prompts resolve cleanly across locales', () => {
 			expect(out).toContain(ls('common.headers.cg'));
 			expect(out).not.toContain('common.headers.');
 			expect(out).not.toMatch(/(?:\r?\n){3,}/);
+			expect(out).toContain(locale === 'en' ? 'proactive or aggressive' : '主動或強硬');
+			expect(out).toContain('evaluate-risk');
+			expect(out).not.toMatch(/light novel|trope|shuffle|random/i);
+
+			const openingOut = fillReliveRolePrompt(template, null, true);
+			expect(openingOut).not.toMatch(/\{\{[^}]*\}\}/);
+			expect(openingOut).not.toContain('{{');
+			expect(openingOut).toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
 		}
 	);
 

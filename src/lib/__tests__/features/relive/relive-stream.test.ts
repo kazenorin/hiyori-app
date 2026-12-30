@@ -171,9 +171,11 @@ describe('relive tool definitions', () => {
 	it('builds active tools combining ask tools with non-executing HITL tools', async () => {
 		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
 		expect(hoisted.buildAskTools).toHaveBeenCalledWith('s1', { id: 'l1', actId: 'a1' });
-		expect(Object.keys(tools).sort()).toEqual(['finish_relive', 'present_turn', 'query-memories', 'read-scene']);
+		expect(Object.keys(tools).sort()).toEqual(['evaluate-risk', 'finish_relive', 'present_turn', 'query-memories', 'read-scene']);
 		expect(tools['present_turn'].execute).toBeUndefined();
 		expect(tools['finish_relive'].execute).toBeUndefined();
+		expect(typeof tools['evaluate-risk'].execute).toBe('function');
+		expect(tools['evaluate-risk'].description).toBe(ls('tools.evaluateRisk.description'));
 		expect(tools['read-scene'].execute).toBe(hoisted.askToolSet['read-scene'].execute);
 		expect(tools['present_turn'].description).toBe(ls('relive.tools.presentTurn.description'));
 	});
@@ -182,14 +184,16 @@ describe('relive tool definitions', () => {
 		const tools = await buildReliveCompileTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
 		expect(Object.keys(tools).sort()).toEqual(['query-memories', 'read-scene', 'submit_compiled_scene']);
 		expect(tools['submit_compiled_scene'].execute).toBeUndefined();
+		expect(tools['evaluate-risk']).toBeUndefined();
 		expect(tools['read-scene'].execute).toBe(hoisted.askToolSet['read-scene'].execute);
 		expect(tools['submit_compiled_scene'].description).toBe(ls('relive.tools.submitCompiledScene.description'));
 	});
 
 	it('omits finish_relive when allowFinish is false', async () => {
 		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } }, { allowFinish: false });
-		expect(Object.keys(tools).sort()).toEqual(['present_turn', 'query-memories', 'read-scene']);
+		expect(Object.keys(tools).sort()).toEqual(['evaluate-risk', 'present_turn', 'query-memories', 'read-scene']);
 		expect(tools['finish_relive']).toBeUndefined();
+		expect(typeof tools['evaluate-risk'].execute).toBe('function');
 	});
 
 	it('omits read-scene on Scene 1 while keeping read-distant-scene, and keeps read-scene on later scenes', async () => {
@@ -209,14 +213,27 @@ describe('relive tool definitions', () => {
 			actLine: { id: 'l1', actId: 'a1' },
 			currentSceneNumber: 1,
 		});
-		expect(Object.keys(sceneOne).sort()).toEqual(['finish_relive', 'present_turn', 'query-memories', 'read-distant-scene']);
+		expect(Object.keys(sceneOne).sort()).toEqual([
+			'evaluate-risk',
+			'finish_relive',
+			'present_turn',
+			'query-memories',
+			'read-distant-scene',
+		]);
 
 		const sceneTwo = await buildReliveActiveTools({
 			storyId: 's1',
 			actLine: { id: 'l1', actId: 'a1' },
 			currentSceneNumber: 2,
 		});
-		expect(Object.keys(sceneTwo).sort()).toEqual(['finish_relive', 'present_turn', 'query-memories', 'read-distant-scene', 'read-scene']);
+		expect(Object.keys(sceneTwo).sort()).toEqual([
+			'evaluate-risk',
+			'finish_relive',
+			'present_turn',
+			'query-memories',
+			'read-distant-scene',
+			'read-scene',
+		]);
 
 		const compileSceneOne = await buildReliveCompileTools({
 			storyId: 's1',
@@ -414,6 +431,42 @@ describe('runReliveTurn', () => {
 			'read-scene': expect.any(Object),
 			present_turn: expect.any(Object),
 			finish_relive: expect.any(Object),
+		});
+	});
+
+	it('executes evaluate-risk in a tool loop before present_turn', async () => {
+		const tools = await buildReliveActiveTools({ storyId: 's1', actLine: { id: 'l1', actId: 'a1' } });
+		const executeEvaluateRisk = tools['evaluate-risk'].execute as (input: { riskLevel: number }) => Promise<{ result: string }>;
+		const riskOutput = await executeEvaluateRisk({ riskLevel: 6 });
+		expect(riskOutput).toEqual({ result: expect.any(String) });
+		expect(riskOutput.result).not.toBe('');
+
+		const input = { narrativeSegment: 'After rolling for risk.', choices: ['a', 'b', 'c', 'd'] };
+		const parts: Part[] = [
+			{ type: 'tool-input-start', id: 'risk-1', toolName: 'evaluate-risk' },
+			{ type: 'tool-input-delta', id: 'risk-1', delta: '{"riskLevel":6}' },
+			{ type: 'tool-call', toolCallId: 'risk-1', toolName: 'evaluate-risk', input: { riskLevel: 6 } },
+			{ type: 'tool-result', toolCallId: 'risk-1', toolName: 'evaluate-risk', input: { riskLevel: 6 }, output: riskOutput },
+			...chunkedToolParts('call-risk', 'present_turn', input),
+		];
+		hoisted.streamText.mockReturnValueOnce(makeStreamResult(parts));
+		const callbacks = makeCallbacks();
+
+		const result = await runReliveTurn({
+			systemPrompt: 'SYSTEM',
+			messages: INITIAL_MESSAGES,
+			tools,
+			providerConfig: PROVIDER_CONFIG,
+			callbacks,
+		});
+
+		expect(result.toolName).toBe('present_turn');
+		expect(result.toolCallId).toBe('call-risk');
+		expect(result.input).toEqual(input);
+		expect(callbacks.onTextDelta.mock.calls.map((call) => call[0] as string).join('')).toBe(input.narrativeSegment);
+		expect(streamOptionsAt(0).tools).toMatchObject({
+			'evaluate-risk': expect.any(Object),
+			present_turn: expect.any(Object),
 		});
 	});
 
