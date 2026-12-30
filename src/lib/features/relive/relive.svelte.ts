@@ -506,15 +506,11 @@ async function runActiveTurn(): Promise<void> {
 
 	let shouldAutoCompile = false;
 	try {
-		const allowFinish = turns.some((turn) => turn.role === 'player');
-		const tools = await buildReliveActiveTools(
-			{
-				storyId: activeStoryId,
-				actLine: { id: activeActLineId, actId: currentActId },
-				currentSceneNumber,
-			},
-			{ allowFinish }
-		);
+		const tools = await buildReliveActiveTools({
+			storyId: activeStoryId,
+			actLine: { id: activeActLineId, actId: currentActId },
+			currentSceneNumber,
+		});
 		if (generation !== sessionGeneration || controller.signal.aborted) return;
 
 		const baseMessages = getConversationMessages();

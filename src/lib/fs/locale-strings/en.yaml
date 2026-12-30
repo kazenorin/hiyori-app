@@ -1121,14 +1121,6 @@ relive:
       finishEarly: 'The player chose to finish the relive session early.'
       afterEnding: 'The relive session has reached its ending.'
   recovery:
-    turnOneMissingTool: >-
-      Your previous response lacked a valid `present_turn` call. Turn 1 must end exclusively by
-      calling `present_turn` with `narrativeSegment` and 4 distinct, unmarked choices—no text
-      outside the tool call.
-    turnOneInvalidTool: >-
-      Your previous `{{toolName}}` call was invalid: {{error}}. Call `present_turn` with a
-      non-empty `narrativeSegment` and `choices` (4 non-empty strings)—no text outside the tool
-      call.
     activeMissingTool: >-
       Your previous response lacked a terminating tool call. Call `present_turn` (`narrativeSegment`,
       4 choices) to continue, or `finish_relive` (`endingSegment`, `outcome`) if ended—no text

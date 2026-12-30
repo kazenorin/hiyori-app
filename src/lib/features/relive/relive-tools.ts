@@ -12,10 +12,6 @@ export interface ReliveToolDeps {
 	currentSceneNumber?: number | null;
 }
 
-export interface BuildReliveActiveToolsOptions {
-	allowFinish?: boolean;
-}
-
 export const presentTurnSchema = z.object({
 	narrativeSegment: z.string().min(1),
 	// Array + length instead of z.tuple: tuples emit `prefixItems`, which some OpenAI-compatible providers reject.
@@ -65,11 +61,11 @@ function prepareAskTools(askTools: ToolSet, currentSceneNumber: number | null | 
 	return tools;
 }
 
-export async function buildReliveActiveTools(deps: ReliveToolDeps, options?: BuildReliveActiveToolsOptions): Promise<ToolSet> {
+export async function buildReliveActiveTools(deps: ReliveToolDeps): Promise<ToolSet> {
 	const [askToolsRaw, story] = await Promise.all([buildAskTools(deps.storyId, deps.actLine), getStory(deps.storyId)]);
 	const askTools = prepareAskTools(askToolsRaw ?? {}, deps.currentSceneNumber);
 
-	const tools: ToolSet = {
+	return {
 		...askTools,
 		...(story ? buildSuggestCharacterNameTools({ story }) : {}),
 		'evaluate-risk': createEvaluateRiskTool(),
@@ -77,14 +73,11 @@ export async function buildReliveActiveTools(deps: ReliveToolDeps, options?: Bui
 			description: ls('relive.tools.presentTurn.description'),
 			inputSchema: buildPresentTurnInputSchema(),
 		}),
-	};
-	if (options?.allowFinish !== false) {
-		tools.finish_relive = tool({
+		finish_relive: tool({
 			description: ls('relive.tools.finishRelive.description'),
 			inputSchema: buildFinishReliveInputSchema(),
-		});
-	}
-	return tools;
+		}),
+	};
 }
 
 export async function buildReliveCompileTools(deps: ReliveToolDeps): Promise<ToolSet> {

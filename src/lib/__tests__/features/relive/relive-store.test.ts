@@ -452,14 +452,11 @@ describe('relive store — session lifecycle', () => {
 		const options = hoisted.runReliveTurn.mock.calls[0]![0] as { systemPrompt: string; messages: ModelMessage[] };
 		expect(options.systemPrompt).toBe('SYSTEM PROMPT');
 		expect(options.messages).toEqual([{ role: 'user', content: 'CONTEXT' }]);
-		expect(hoisted.buildReliveActiveTools).toHaveBeenCalledWith(
-			{
-				storyId: STORY_ID,
-				actLine: { id: LINE, actId: ACT_ID },
-				currentSceneNumber: 1,
-			},
-			{ allowFinish: false }
-		);
+		expect(hoisted.buildReliveActiveTools).toHaveBeenCalledWith({
+			storyId: STORY_ID,
+			actLine: { id: LINE, actId: ACT_ID },
+			currentSceneNumber: 1,
+		});
 
 		const persisted = await dbReliveSessions.getReliveSessionForActLine(LINE);
 		expect(persisted).not.toBeNull();
@@ -726,14 +723,11 @@ describe('relive store — session lifecycle', () => {
 		const resumedCall = hoisted.runReliveTurn.mock.calls[2]![0] as { systemPrompt: string; messages: ModelMessage[] };
 		expect(resumedCall.systemPrompt).toBe('COLD SYSTEM PROMPT');
 		expect(resumedCall.messages).toHaveLength(5);
-		expect(hoisted.buildReliveActiveTools).toHaveBeenLastCalledWith(
-			{
-				storyId: STORY_ID,
-				actLine: { id: LINE, actId: ACT_ID },
-				currentSceneNumber: 1,
-			},
-			{ allowFinish: true }
-		);
+		expect(hoisted.buildReliveActiveTools).toHaveBeenLastCalledWith({
+			storyId: STORY_ID,
+			actLine: { id: LINE, actId: ACT_ID },
+			currentSceneNumber: 1,
+		});
 		expect(store.getReliveTurns()).toHaveLength(5);
 		expect(store.getReliveCurrentChoices()).toEqual(['I', 'J', 'K', 'L']);
 	});
@@ -1475,17 +1469,14 @@ describe('relive store — shared-prefix architecture', () => {
 		const profilesJoined = initialParams.characterProfiles!.join('\n');
 		expect(profilesJoined).toContain('Sera');
 		expect(profilesJoined).toContain('A lamplighter.');
-		expect(hoisted.buildReliveActiveTools).toHaveBeenCalledWith(
-			{
-				storyId: STORY_ID,
-				actLine: { id: LINE, actId: ACT_ID },
-				currentSceneNumber: 5,
-			},
-			{ allowFinish: false }
-		);
+		expect(hoisted.buildReliveActiveTools).toHaveBeenCalledWith({
+			storyId: STORY_ID,
+			actLine: { id: LINE, actId: ACT_ID },
+			currentSceneNumber: 5,
+		});
 	});
 
-	it('passes allowFinish false on Turn 1 and Turn-1 regeneration, and true from Turn 2 onward', async () => {
+	it('builds identical active tool arguments on Turn 1, Turn-1 regeneration, and Turn 2+ for prefix-cache stability', async () => {
 		queueTurns([
 			{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] },
 			{ kind: 'present', toolCallId: 'call-2', narrativeSegment: 'Regenerated opening.', choices: ['E', 'F', 'G', 'H'] },
@@ -1493,27 +1484,17 @@ describe('relive store — shared-prefix architecture', () => {
 		]);
 		await store.startReliveSession({ actLineId: LINE, storyId: STORY_ID, message: targetMessage() });
 
-		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(
-			1,
-			{ storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 },
-			{ allowFinish: false }
-		);
+		const expectedArgs = { storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 };
+		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(1, expectedArgs);
 
 		await store.regenerateLastReliveTurn();
-		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(
-			2,
-			{ storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 },
-			{ allowFinish: false }
-		);
+		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(2, expectedArgs);
 		expect(store.getReliveTurns()).toHaveLength(1);
 		expect(store.getReliveTurns()[0].text).toBe('Regenerated opening.');
 
 		await store.submitReliveResponse('A');
-		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(
-			3,
-			{ storyId: STORY_ID, actLine: { id: LINE, actId: ACT_ID }, currentSceneNumber: 1 },
-			{ allowFinish: true }
-		);
+		expect(hoisted.buildReliveActiveTools).toHaveBeenNthCalledWith(3, expectedArgs);
+		expect(hoisted.buildReliveActiveTools.mock.calls).toEqual([[expectedArgs], [expectedArgs], [expectedArgs]]);
 	});
 
 	it('passes hasPriorPlayerAction false for Scene 1 and true when a later scene follows a user message', async () => {
