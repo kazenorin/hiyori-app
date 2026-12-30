@@ -38,7 +38,7 @@
 				class="input w-full resize-none text-sm leading-snug disabled:opacity-60"
 				placeholder={t('chat.relive.turnDirectorNote.placeholder')}
 				aria-label={t('chat.relive.turnDirectorNote.ariaLabel')}></textarea>
-			<div class="flex items-center justify-between gap-2 mt-1.5">
+			<div class="flex items-center justify-between gap-2">
 				<span class="text-[11px] text-surface-500">{t('chat.relive.turnDirectorNote.hint')}</span>
 				<button
 					type="button"

@@ -565,7 +565,7 @@ async function runActiveTurn(): Promise<void> {
 		error = null;
 		await persistSession();
 		if (generation !== sessionGeneration) return;
-		if (activeTurnNote) turnDirectorNote = '';
+		if (activeTurnNote && turnDirectorNote.trim() === activeTurnNote) turnDirectorNote = '';
 		if (result.toolName === 'finish_relive') shouldAutoCompile = true;
 	} catch (err) {
 		if (generation !== sessionGeneration) return;
