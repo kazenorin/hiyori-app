@@ -1106,7 +1106,7 @@ relive:
     playerResponseResult: |-
       Player response: {{response}}
 
-      Weave this response naturally into the scene in the original POV, tense, and voice (resuming verbatim or near-verbatim replay on untouched beats, or playing out honest consequences). Stop immediately before the next natural protagonist decision point (1–3 short paragraphs) and call `present_turn`—or `finish_relive` only if the scene has genuinely ended.
+      Open by depicting the protagonist's response in-scene in the original POV, tense, and voice, then play out the immediate reaction or honest consequences (verbatim or near-verbatim on untouched beats). Stop immediately before the next natural protagonist decision point (1–3 short paragraphs) and call `present_turn`—or `finish_relive` only if the scene has genuinely ended.
   compile:
     instructions:
       finishEarly: >-
@@ -1175,8 +1175,9 @@ relive:
       parameters:
         narrativeBody: >-
           Complete, uninterrupted narrative in the original POV, tense, and voice. Keep untouched
-          beats verbatim or near-verbatim (pre-passage text verbatim), weave played turns smoothly,
-          close cleanly if ended early, and omit choices, tool names, or meta text.
+          beats verbatim or near-verbatim (pre-passage text verbatim), weave every played turn and
+          player decision smoothly, close cleanly if ended early, and omit choices, tool names, or
+          meta text.
         cg: >-
           Single-line Visual Novel CG description in the original CG's style matching the compiled
           scene's final visual state (or closely retaining the original if unchanged).
