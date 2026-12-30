@@ -3,10 +3,12 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import MarkdownContent from '#lib/components/MarkdownContent.svelte';
 	import MetadataPanel from '#lib/components/MetadataPanel.svelte';
+	import ReadAloudButton from '#lib/components/chat/ReadAloudButton.svelte';
 	import ReasoningAccordion from '#lib/components/chat/ReasoningAccordion.svelte';
 	import Spinner from '#lib/components/ui/Spinner.svelte';
 	import { isNearBottom, scrollToBottom } from '#lib/utils/scroll.ts';
 	import type { ReliveSessionStatus, ReliveTurn } from '#lib/db/relive-sessions.ts';
+	import { buildReliveTurnTTSPassage } from '#lib/features/relive/relive-tts.ts';
 
 	interface Props {
 		turns: ReliveTurn[];
@@ -22,6 +24,11 @@
 		onRetry: () => void;
 		onReturnToRelive?: () => void;
 		onCompileFinished?: () => void;
+		ttsVisible?: boolean;
+		ttsHasVoice?: boolean;
+		playingTurnId?: string | null;
+		onReadTurn?: (turn: ReliveTurn) => void;
+		onStopReading?: () => void;
 	}
 
 	let {
@@ -38,6 +45,11 @@
 		onRetry,
 		onReturnToRelive,
 		onCompileFinished,
+		ttsVisible = false,
+		ttsHasVoice = false,
+		playingTurnId = null,
+		onReadTurn,
+		onStopReading,
 	}: Props = $props();
 
 	let feedEl = $state<HTMLDivElement | null>(null);
@@ -55,6 +67,29 @@
 	function handleScroll() {
 		if (!feedEl) return;
 		isPinned = isNearBottom(feedEl);
+	}
+
+	const readableTurnsById = $derived.by(() => {
+		const map: Record<string, boolean> = {};
+		if (!ttsVisible) return map;
+		for (const turn of turns) {
+			if (buildReliveTurnTTSPassage(turn)) {
+				map[turn.id] = true;
+			}
+		}
+		return map;
+	});
+
+	function isLastTurnActions(index: number): boolean {
+		return index === turns.length - 1 && canManageLastTurn && !isStreaming;
+	}
+
+	function isPlayingTurn(turn: ReliveTurn): boolean {
+		return playingTurnId === turn.id;
+	}
+
+	function showTurnRead(turn: ReliveTurn): boolean {
+		return Boolean(readableTurnsById[turn.id]) && (!isStreaming || (isPlayingTurn(turn) && Boolean(onStopReading)));
 	}
 </script>
 
@@ -135,32 +170,43 @@
 					{#if turn.metadata}
 						<MetadataPanel metadata={turn.metadata} />
 					{/if}
-					{#if index === turns.length - 1 && canManageLastTurn && !isStreaming}
+					{#if isLastTurnActions(index) || showTurnRead(turn)}
 						<div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-surface-200-800">
-							{#if turn.endingOutcome && onCompileFinished && status === 'active'}
+							{#if isLastTurnActions(index) && turn.endingOutcome && onCompileFinished && status === 'active'}
 								<button type="button" class="btn btn-sm preset-filled-primary-500 gap-1.5" onclick={onCompileFinished}>
 									<Icon name="sparkles" class="size-3.5" aria-hidden="true" />
 									{t('chat.relive.header.compileScene')}
 								</button>
 							{/if}
-							<button
-								type="button"
-								class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors py-1 px-1.5"
-								title={t('chat.relive.turnActions.regenerate')}
-								onclick={onRegenerateLastTurn}
-							>
-								<Icon name="regenerate" class="w-3.5 h-3.5" />
-								{t('chat.relive.turnActions.regenerate')}
-							</button>
-							<button
-								type="button"
-								class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-error-500 transition-colors py-1 px-1.5"
-								title={t('chat.relive.turnActions.delete')}
-								onclick={onDeleteLastTurn}
-							>
-								<Icon name="trash" class="w-3.5 h-3.5" />
-								{t('chat.relive.turnActions.delete')}
-							</button>
+							{#if showTurnRead(turn)}
+								<ReadAloudButton
+									class="py-1 px-1.5"
+									isPlaying={isPlayingTurn(turn) && Boolean(onStopReading)}
+									hasVoice={ttsHasVoice && Boolean(onReadTurn)}
+									onRead={() => onReadTurn?.(turn)}
+									onStop={() => onStopReading?.()}
+								/>
+							{/if}
+							{#if isLastTurnActions(index)}
+								<button
+									type="button"
+									class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors py-1 px-1.5"
+									title={t('chat.relive.turnActions.regenerate')}
+									onclick={onRegenerateLastTurn}
+								>
+									<Icon name="regenerate" class="w-3.5 h-3.5" />
+									{t('chat.relive.turnActions.regenerate')}
+								</button>
+								<button
+									type="button"
+									class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-error-500 transition-colors py-1 px-1.5"
+									title={t('chat.relive.turnActions.delete')}
+									onclick={onDeleteLastTurn}
+								>
+									<Icon name="trash" class="w-3.5 h-3.5" />
+									{t('chat.relive.turnActions.delete')}
+								</button>
+							{/if}
 						</div>
 					{/if}
 				</div>

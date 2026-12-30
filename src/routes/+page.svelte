@@ -134,6 +134,13 @@
 	import { isTTSSupportedLocale } from '#lib/kokoro/locale-mapping.ts';
 	import { ttsPlayer } from '#lib/kokoro/player.svelte.ts';
 	import { buildTTSPassage } from '#lib/kokoro/passage.ts';
+	import type { ReliveTurn } from '#lib/db/relive-sessions.ts';
+	import {
+		buildReliveTurnTTSPassage,
+		getReliveTurnTtsId,
+		parseReliveTurnTtsId,
+		shouldStopReliveTurnTts,
+	} from '#lib/features/relive/relive-tts.ts';
 	import MarkdownContent from '#lib/components/MarkdownContent.svelte';
 	import ChatControls from '#lib/components/ChatControls.svelte';
 	import DirectorNotesPanel from '#lib/components/DirectorNotesPanel.svelte';
@@ -158,6 +165,7 @@
 	import RightPanelShell from '#lib/components/chat/RightPanelShell.svelte';
 	import DecisionChoicesList from '#lib/components/chat/DecisionChoicesList.svelte';
 	import MessageActions from '#lib/components/chat/MessageActions.svelte';
+	import ReadAloudButton from '#lib/components/chat/ReadAloudButton.svelte';
 	import ForkChoicePanel from '#lib/components/chat/ForkChoicePanel.svelte';
 	import RegenerateChoicePanel from '#lib/components/chat/RegenerateChoicePanel.svelte';
 	import MessageEditForm from '#lib/components/chat/MessageEditForm.svelte';
@@ -501,10 +509,26 @@
 		wasReliveActive = reliveActive;
 		if (!enteredRelive) return;
 		untrack(() => {
+			if (ttsPlayer.playingMessageId && !parseReliveTurnTtsId(ttsPlayer.playingMessageId)) {
+				ttsPlayer.stop();
+			}
 			if (!mobileFeatures.isPhone && getSettings().rightPanelCollapsed) {
 				void updateSettings({ rightPanelCollapsed: false });
 			}
 		});
+	});
+
+	$effect(() => {
+		if (
+			shouldStopReliveTurnTts({
+				playingMessageId: ttsPlayer.playingMessageId,
+				isReliveActive: getIsReliveActive(),
+				status: reliveStatus,
+				turns: getReliveTurns(),
+			})
+		) {
+			ttsPlayer.stop();
+		}
 	});
 
 	$effect(() => {
@@ -630,17 +654,24 @@
 		return getTTSVoiceByLocale(getActiveStory()?.locale ?? settings.locale);
 	}
 
-	function handleTTS(message: UIMessage): void {
-		const passage = buildTTSPassage(message.variables, message.content);
+	function playTTSPassage(passage: string, playbackId: string): void {
 		if (!passage) return;
 		const voice = getCurrentTtsVoice();
 		if (!voice) return;
-		const speed = getTTSSpeed();
-		ttsPlayer.play(passage, message.id, voice, speed);
+		ttsPlayer.play(passage, playbackId, voice, getTTSSpeed());
+	}
+
+	function handleTTS(message: UIMessage): void {
+		playTTSPassage(buildTTSPassage(message.variables, message.content), message.id);
+	}
+
+	function handleReliveTurnTTS(turn: ReliveTurn): void {
+		playTTSPassage(buildReliveTurnTTSPassage(turn), getReliveTurnTtsId(turn.id));
 	}
 
 	const ttsVisible = $derived(isTTSSupportedLocale(getActiveStory()?.locale));
 	const ttsHasVoice = $derived(Boolean(getCurrentTtsVoice()));
+	const playingReliveTurnId = $derived(parseReliveTurnTtsId(ttsPlayer.playingMessageId));
 
 	async function handleRegenerate(messageId: string) {
 		const actLineId = getActiveActLineId();
@@ -1037,6 +1068,11 @@
 					onRetry={() => void retryReliveAction()}
 					onReturnToRelive={returnFromPreviewToRelive}
 					onCompileFinished={() => void requestCompileRelive(false)}
+					{ttsVisible}
+					{ttsHasVoice}
+					playingTurnId={playingReliveTurnId}
+					onReadTurn={handleReliveTurnTTS}
+					onStopReading={() => ttsPlayer.stop()}
 				/>
 			{/if}
 		</div>
@@ -1394,34 +1430,12 @@
 												</button>
 											{/if}
 											{#if ttsVisible && message.role === 'assistant' && message.content}
-												{#if ttsPlayer.playingMessageId === message.id}
-													<button
-														class="flex items-center gap-1 text-xs text-primary-400-500 hover:text-primary-700-300 transition-colors"
-														title={t('tts.stopReading')}
-														onclick={() => ttsPlayer.stop()}
-													>
-														<Icon name="volume-x" class="w-3.5 h-3.5" />
-														{t('tts.stop')}
-													</button>
-												{:else if ttsHasVoice}
-													<button
-														class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors"
-														title={t('tts.readAloud')}
-														onclick={() => handleTTS(message)}
-													>
-														<Icon name="volume-2" class="w-3.5 h-3.5" />
-														{t('tts.read')}
-													</button>
-												{:else}
-													<button
-														class="flex items-center gap-1 text-xs text-surface-300-600 cursor-not-allowed"
-														title={t('tts.enableTtsInSettings')}
-														disabled
-													>
-														<Icon name="volume-2" class="w-3.5 h-3.5" />
-														{t('tts.read')}
-													</button>
-												{/if}
+												<ReadAloudButton
+													isPlaying={ttsPlayer.playingMessageId === message.id}
+													hasVoice={ttsHasVoice}
+													onRead={() => handleTTS(message)}
+													onStop={() => ttsPlayer.stop()}
+												/>
 											{/if}
 											{#if message.variables && hasTemplateMetadata(message.variables) && i === lastMessageIdx}
 												<button
