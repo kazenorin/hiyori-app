@@ -34,7 +34,7 @@ describe('selection action registry', () => {
 
 		const close = vi.fn();
 		const onRelive = vi.fn();
-		relive.run({ messageId: 'm1', excerpt: 'quoted passage', close, isLatestEligibleScene: true, section: 'narrative', onRelive });
+		relive.run({ messageId: 'm1', excerpt: 'quoted passage', close, onRelive });
 		expect(close).toHaveBeenCalledOnce();
 		expect(onRelive).toHaveBeenCalledWith('quoted passage');
 		expect(close.mock.invocationCallOrder[0]).toBeLessThan(onRelive.mock.invocationCallOrder[0]);

@@ -719,6 +719,7 @@
 			}
 		},
 		"selection": {
+			"title": "選取操作",
 			"adjust": "調整段落選取範圍",
 			"previous": "上一段",
 			"next": "下一段",

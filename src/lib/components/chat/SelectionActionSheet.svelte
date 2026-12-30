@@ -40,7 +40,7 @@
 	class="fixed inset-x-0 bottom-[52px] z-50 bg-surface-50-950 border-t border-surface-200-800 rounded-t-2xl p-4 max-h-[75vh] overflow-y-auto animate-slide-up"
 	role="dialog"
 	aria-modal="true"
-	aria-label={t('chat.ask.title')}
+	aria-label={t('chat.selection.title')}
 	tabindex="0"
 	onclick={(e) => e.stopPropagation()}
 	onkeydown={(e) => {
@@ -64,47 +64,47 @@
 				<div class="flex items-center gap-1">
 					<span class="text-xs font-medium uppercase tracking-wider text-surface-500">{t('chat.selection.previous')}</span>
 					<button
-						class="btn btn-sm preset-tonal h-8 w-8 min-h-0 min-w-0 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
+						class="btn btn-sm preset-tonal h-10 w-10 min-h-10 min-w-10 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
 						type="button"
 						disabled={!canExpandPrev}
 						aria-label={t('chat.selection.expandPrevious')}
 						title={t('chat.selection.expandPrevious')}
-						onclick={() => onAdjustSelection?.('start', -1)}
+						onclick={() => onAdjustSelection('start', -1)}
 					>
-						<Icon name="plus" class="w-4 h-4" />
+						<Icon name="plus" class="size-4" />
 					</button>
 					<button
-						class="btn btn-sm preset-tonal h-8 w-8 min-h-0 min-w-0 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
+						class="btn btn-sm preset-tonal h-10 w-10 min-h-10 min-w-10 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
 						type="button"
 						disabled={!canShrinkStart}
 						aria-label={t('chat.selection.shrinkStart')}
 						title={t('chat.selection.shrinkStart')}
-						onclick={() => onAdjustSelection?.('start', 1)}
+						onclick={() => onAdjustSelection('start', 1)}
 					>
-						<Icon name="minus" class="w-4 h-4" />
+						<Icon name="minus" class="size-4" />
 					</button>
 				</div>
 				<div class="flex items-center gap-1">
 					<span class="text-xs font-medium uppercase tracking-wider text-surface-500">{t('chat.selection.next')}</span>
 					<button
-						class="btn btn-sm preset-tonal h-8 w-8 min-h-0 min-w-0 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
+						class="btn btn-sm preset-tonal h-10 w-10 min-h-10 min-w-10 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
 						type="button"
 						disabled={!canExpandNext}
 						aria-label={t('chat.selection.expandNext')}
 						title={t('chat.selection.expandNext')}
-						onclick={() => onAdjustSelection?.('end', 1)}
+						onclick={() => onAdjustSelection('end', 1)}
 					>
-						<Icon name="plus" class="w-4 h-4" />
+						<Icon name="plus" class="size-4" />
 					</button>
 					<button
-						class="btn btn-sm preset-tonal h-8 w-8 min-h-0 min-w-0 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
+						class="btn btn-sm preset-tonal h-10 w-10 min-h-10 min-w-10 p-0 disabled:opacity-50 disabled:cursor-not-allowed"
 						type="button"
 						disabled={!canShrinkEnd}
 						aria-label={t('chat.selection.shrinkEnd')}
 						title={t('chat.selection.shrinkEnd')}
-						onclick={() => onAdjustSelection?.('end', -1)}
+						onclick={() => onAdjustSelection('end', -1)}
 					>
-						<Icon name="minus" class="w-4 h-4" />
+						<Icon name="minus" class="size-4" />
 					</button>
 				</div>
 			</div>
@@ -120,7 +120,7 @@
 			<button
 				class="btn preset-filled-primary-500 w-full min-h-11"
 				type="button"
-				onclick={() => action.run({ messageId, excerpt, close: onClose, isLatestEligibleScene, section, onRelive })}
+				onclick={() => action.run({ messageId, excerpt, close: onClose, onRelive })}
 			>
 				<Icon name={action.icon} class="w-4 h-4" />
 				<span>{t(action.labelKey)}</span>

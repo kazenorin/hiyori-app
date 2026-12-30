@@ -4,7 +4,7 @@
 	import { getSelectionActions } from '#lib/features/ask-about-this/selection-actions.ts';
 	import type { SelectionSection } from '#lib/features/ask-about-this/selection.ts';
 
-	interface Props {
+	interface SelectionMenuPosition {
 		x: number;
 		y: number;
 		selectionBottom: number;
@@ -12,6 +12,10 @@
 		maxX: number;
 		minY: number;
 		maxY: number;
+	}
+
+	interface Props {
+		position: SelectionMenuPosition;
 		messageId: string;
 		excerpt: string;
 		onDismiss: () => void;
@@ -20,36 +24,18 @@
 		onRelive?: (excerpt: string) => void;
 	}
 
-	let {
-		x,
-		y,
-		selectionBottom,
-		minX,
-		maxX,
-		minY,
-		maxY,
-		messageId,
-		excerpt,
-		onDismiss,
-		isLatestEligibleScene = false,
-		section = 'narrative',
-		onRelive,
-	}: Props = $props();
+	let { position, messageId, excerpt, onDismiss, isLatestEligibleScene = false, section = 'narrative', onRelive }: Props = $props();
 	let actions = $derived(getSelectionActions({ isLatestEligibleScene, section }));
 	let menuWidth = $state(0);
 	let menuHeight = $state(0);
 
 	const MENU_GAP = 8;
-	const left = $derived(Math.max(minX, Math.min(x - menuWidth / 2, Math.max(minX, maxX - menuWidth))));
+	const left = $derived(Math.max(position.minX, Math.min(position.x - menuWidth / 2, Math.max(position.minX, position.maxX - menuWidth))));
 	const top = $derived.by(() => {
-		const above = y - menuHeight - MENU_GAP;
-		const preferred = above >= minY ? above : selectionBottom + MENU_GAP;
-		return Math.max(minY, Math.min(preferred, Math.max(minY, maxY - menuHeight)));
+		const above = position.y - menuHeight - MENU_GAP;
+		const preferred = above >= position.minY ? above : position.selectionBottom + MENU_GAP;
+		return Math.max(position.minY, Math.min(preferred, Math.max(position.minY, position.maxY - menuHeight)));
 	});
-
-	function clearNativeSelection(): void {
-		window.getSelection()?.removeAllRanges();
-	}
 </script>
 
 <!-- svelte-ignore a11y_interactive_supports_focus -->
@@ -68,8 +54,7 @@
 			type="button"
 			role="menuitem"
 			onclick={() => {
-				clearNativeSelection();
-				action.run({ messageId, excerpt, close: onDismiss, isLatestEligibleScene, section, onRelive });
+				action.run({ messageId, excerpt, close: onDismiss, onRelive });
 			}}
 		>
 			<Icon name={action.icon} class="w-4 h-4" />

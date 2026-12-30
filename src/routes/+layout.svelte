@@ -40,6 +40,7 @@
 	import {
 		discardReliveSession,
 		getIsReliveActive,
+		getReliveActId,
 		getReliveActLineId,
 		getReliveStoryId,
 		leaveReliveMode,
@@ -241,12 +242,17 @@
 			await selectAct(act.id);
 		}
 		await selectActLine(id);
-		if (!isOnContextManagement()) {
+		const onContextManagement = isOnContextManagement();
+		if (!onContextManagement) {
 			await loadActLineMessages(id);
+		}
+		try {
 			await syncPausedReliveSession(id);
+		} catch (err) {
+			await log.error('relive', 'Failed to sync paused Relive session', err);
+		}
+		if (!onContextManagement) {
 			goto(resolve('/'));
-		} else {
-			await syncPausedReliveSession(id);
 		}
 	}
 
@@ -296,7 +302,8 @@
 		if (!reliveLineId) return false;
 		if (type === 'line') return reliveLineId === id;
 		if (type === 'act') {
-			if (getActiveActId() === id) return true;
+			const reliveActId = getReliveActId();
+			if (reliveActId) return reliveActId === id;
 			try {
 				const act = await getActByActLineId(reliveLineId);
 				return act?.id === id;
@@ -314,11 +321,11 @@
 		confirmDelete = null;
 		removeFromCloud = false;
 
-		if (await isDeletingActiveReliveTarget(type, id)) {
-			await discardReliveSession();
-		}
-
 		try {
+			if (await isDeletingActiveReliveTarget(type, id)) {
+				await discardReliveSession();
+			}
+
 			if (type === 'story') {
 				await deleteStory(id, removeFolder);
 				clearMessages();

@@ -6,8 +6,6 @@ export interface SelectionActionContext {
 	messageId: string;
 	excerpt: string;
 	close: () => void;
-	isLatestEligibleScene?: boolean;
-	section?: SelectionSection;
 	onRelive?: (excerpt: string) => void;
 }
 

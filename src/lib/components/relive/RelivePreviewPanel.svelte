@@ -10,7 +10,6 @@
 		compiledOutput: ReliveCompiledOutput;
 		characterNames?: string[];
 		isApplying?: boolean;
-		canContinueReliving: boolean;
 		error?: string | null;
 		onApply: () => void;
 		onRegenerateCompile: () => void;
@@ -23,7 +22,6 @@
 		compiledOutput,
 		characterNames = [],
 		isApplying = false,
-		canContinueReliving,
 		error = null,
 		onApply,
 		onRegenerateCompile,
@@ -59,7 +57,7 @@
 			>
 				<button
 					type="button"
-					class="btn btn-sm {viewMode === 'compiled' ? 'preset-filled-primary-500' : 'preset-ghost'}"
+					class="btn btn-sm {viewMode === 'compiled' ? 'preset-filled-primary-500' : 'text-surface-600-400 hover:bg-surface-200-800'}"
 					aria-pressed={viewMode === 'compiled'}
 					onclick={() => (viewMode = 'compiled')}
 				>
@@ -67,7 +65,7 @@
 				</button>
 				<button
 					type="button"
-					class="btn btn-sm {viewMode === 'original' ? 'preset-filled-primary-500' : 'preset-ghost'}"
+					class="btn btn-sm {viewMode === 'original' ? 'preset-filled-primary-500' : 'text-surface-600-400 hover:bg-surface-200-800'}"
 					aria-pressed={viewMode === 'original'}
 					onclick={() => (viewMode = 'original')}
 				>
@@ -82,7 +80,7 @@
 			{#if error}
 				<div class="rounded-(--radius-container) bg-error-100-900 p-4 flex items-start gap-2" role="alert">
 					<Icon name="triangle-alert" class="size-5 shrink-0 text-error-500 mt-0.5" aria-hidden="true" />
-					<p class="text-sm text-error-700-300 break-words">{error}</p>
+					<p class="text-sm text-error-700-300 wrap-break-word">{error}</p>
 				</div>
 			{/if}
 
@@ -95,7 +93,7 @@
 						<MarkdownContent content={activeBody} {characterNames} />
 					</div>
 				{:else}
-					<p class="text-sm text-surface-400-500">{t('chat.relive.preview.empty')}</p>
+					<p class="text-sm text-surface-600-400">{t('chat.relive.preview.empty')}</p>
 				{/if}
 				{#if activeCg}
 					<aside class="text-surface-600-400 text-sm border-t border-surface-200-800 pt-4 mt-5">
@@ -103,9 +101,9 @@
 							{viewMode === 'compiled' ? t('chat.relive.preview.updatedCg') : t('chat.relive.preview.originalCg')}
 						</div>
 						<p class="text-surface-700-300">
-							<strong class="text-primary-700-500">[{t('chat.relive.originalScene.cg')}:</strong>
+							<strong class="text-primary-700-300">[{t('chat.relive.originalScene.cg')}:</strong>
 							{activeCg}
-							<strong class="text-primary-700-500">]</strong>
+							<strong class="text-primary-700-300">]</strong>
 						</p>
 					</aside>
 				{/if}
@@ -126,14 +124,19 @@
 				<div class="flex flex-col sm:flex-row gap-2" role="group" aria-label={t('chat.relive.header.discard')}>
 					<button
 						type="button"
-						class="btn preset-filled-error-500 flex-1 min-h-11 gap-2"
+						class="btn preset-filled-error-500 flex-1 min-h-11 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
 						disabled={isApplying}
 						onclick={handleConfirmDiscard}
 					>
-						<Icon name="trash" class="w-4 h-4" />
+						<Icon name="trash" class="size-4" />
 						{t('chat.relive.header.confirmDiscard')}
 					</button>
-					<button type="button" class="btn preset-tonal min-h-11 px-4" disabled={isApplying} onclick={() => (confirmingDiscard = false)}>
+					<button
+						type="button"
+						class="btn preset-tonal min-h-11 px-4 disabled:opacity-50 disabled:cursor-not-allowed"
+						disabled={isApplying}
+						onclick={() => (confirmingDiscard = false)}
+					>
 						{t('chat.relive.header.cancel')}
 					</button>
 				</div>
@@ -149,7 +152,7 @@
 							<Spinner size="xs" />
 							{t('chat.relive.preview.applying')}
 						{:else}
-							<Icon name="check" class="w-4 h-4" />
+							<Icon name="check" class="size-4" />
 							{t('chat.relive.preview.apply')}
 						{/if}
 					</button>
@@ -159,29 +162,27 @@
 						disabled={isApplying}
 						onclick={onRegenerateCompile}
 					>
-						<Icon name="regenerate" class="w-4 h-4" />
+						<Icon name="regenerate" class="size-4" />
 						{t('chat.relive.preview.regenerateCompilation')}
 					</button>
 				</div>
 				<div class="flex flex-col sm:flex-row gap-2">
-					{#if canContinueReliving}
-						<button
-							type="button"
-							class="btn preset-tonal flex-1 min-h-11 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
-							disabled={isApplying}
-							onclick={onContinueReliving}
-						>
-							<Icon name="history" class="w-4 h-4" />
-							{t('chat.relive.preview.continueReliving')}
-						</button>
-					{/if}
+					<button
+						type="button"
+						class="btn preset-tonal flex-1 min-h-11 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+						disabled={isApplying}
+						onclick={onContinueReliving}
+					>
+						<Icon name="history" class="size-4" />
+						{t('chat.relive.preview.continueReliving')}
+					</button>
 					<button
 						type="button"
 						class="btn preset-tonal text-error-500 min-h-11 gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
 						disabled={isApplying}
 						onclick={() => (confirmingDiscard = true)}
 					>
-						<Icon name="trash" class="w-4 h-4" />
+						<Icon name="trash" class="size-4" />
 						{t('chat.relive.header.discard')}
 					</button>
 				</div>

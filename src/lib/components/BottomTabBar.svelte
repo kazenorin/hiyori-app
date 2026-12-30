@@ -52,7 +52,7 @@
 			if (mobileNav.activeTab !== 'chat') {
 				mobileNav.activeTab = 'chat';
 				mobileNav.inputSheetOpen = false;
-			} else {
+			} else if (!isReliveInactive) {
 				// Already on chat tab → toggle input sheet
 				mobileNav.inputSheetOpen = !mobileNav.inputSheetOpen;
 			}

@@ -719,6 +719,7 @@
 			}
 		},
 		"selection": {
+			"title": "Selection actions",
 			"adjust": "Adjust paragraph selection",
 			"previous": "Previous",
 			"next": "Next",

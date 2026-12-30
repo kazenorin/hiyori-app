@@ -58,7 +58,7 @@
 	<div class="flex flex-wrap items-center justify-end gap-1.5 ml-auto">
 		<button
 			type="button"
-			class="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition-colors cursor-pointer {showOriginalScene
+			class="inline-flex items-center gap-1.5 rounded-full border min-h-10 sm:min-h-9 px-2.5 py-1 text-xs transition-colors cursor-pointer {showOriginalScene
 				? 'border-primary-500/35 bg-primary-500/10 text-primary-600-400'
 				: 'border-transparent text-surface-500 hover:bg-surface-200-800 hover:text-surface-700-300'}"
 			aria-pressed={showOriginalScene}
@@ -121,7 +121,12 @@
 					<Icon name="trash" class="size-3.5" aria-hidden="true" />
 					{t('chat.relive.header.confirmDiscard')}
 				</button>
-				<button type="button" class="btn btn-sm preset-tonal min-h-10 sm:min-h-9 px-2.5" onclick={() => (confirmingDiscard = false)}>
+				<button
+					type="button"
+					class="btn btn-sm preset-tonal min-h-10 sm:min-h-9 px-2.5 disabled:opacity-50 disabled:cursor-not-allowed"
+					disabled={isApplying}
+					onclick={() => (confirmingDiscard = false)}
+				>
 					{t('chat.relive.header.cancel')}
 				</button>
 			</div>

@@ -25,7 +25,7 @@
 		{#if onClose}
 			<button
 				type="button"
-				class="inline-flex items-center justify-center size-8 shrink-0 rounded-(--radius-base) text-surface-500 hover:bg-surface-200-800 hover:text-primary-600-400 transition-colors cursor-pointer"
+				class="inline-flex items-center justify-center size-10 md:size-8 shrink-0 rounded-(--radius-base) text-surface-500 hover:bg-surface-200-800 hover:text-primary-600-400 transition-colors cursor-pointer"
 				aria-label={t('chat.relive.originalScene.close')}
 				title={t('chat.relive.originalScene.close')}
 				onclick={onClose}
@@ -47,7 +47,7 @@
 				>
 					“{quotedExcerpt}”
 				</blockquote>
-				<p class="text-xs text-surface-400-500">{t('chat.relive.originalScene.branchHint')}</p>
+				<p class="text-xs text-surface-600-400">{t('chat.relive.originalScene.branchHint')}</p>
 			</div>
 		{/if}
 
@@ -57,9 +57,9 @@
 			</h3>
 
 			{#if originalScene.background}
-				<div class="bg-primary-500/10 border-l-4 border-primary-700-500 pl-4 py-3 rounded-r-lg">
+				<div class="bg-primary-500/10 border-l-4 border-primary-700-300 pl-4 py-3 rounded-r-(--radius-base)">
 					<p class="text-sm text-surface-800-200">
-						<strong class="text-primary-700-500">{t('chat.relive.originalScene.background')}:</strong>
+						<strong class="text-primary-700-300">{t('chat.relive.originalScene.background')}:</strong>
 						{originalScene.background}
 					</p>
 				</div>
@@ -71,9 +71,9 @@
 
 			{#if originalScene.cg}
 				<aside class="text-surface-600-400 text-sm border-t border-surface-200-800 pt-4 mt-5">
-					<strong class="text-primary-700-500">[{t('chat.relive.originalScene.cg')}:</strong>
+					<strong class="text-primary-700-300">[{t('chat.relive.originalScene.cg')}:</strong>
 					{originalScene.cg}
-					<strong class="text-primary-700-500">]</strong>
+					<strong class="text-primary-700-300">]</strong>
 				</aside>
 			{/if}
 		</article>

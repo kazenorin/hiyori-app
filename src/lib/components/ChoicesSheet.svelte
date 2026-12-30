@@ -8,11 +8,11 @@
 
 	interface Props {
 		decisions: string[];
-		activePlotThreads: string[];
-		decisionContext: string | null;
-		decisionsUnavailable: boolean;
-		actEnded: boolean;
-		storyConcluded: boolean;
+		activePlotThreads?: string[];
+		decisionContext?: string | null;
+		decisionsUnavailable?: boolean;
+		actEnded?: boolean;
+		storyConcluded?: boolean;
 		isBusy: boolean;
 		onDecisionClick: (decision: string) => void;
 		onAppendDecision?: (decision: string) => void;
@@ -22,11 +22,11 @@
 
 	let {
 		decisions,
-		activePlotThreads,
-		decisionContext,
-		decisionsUnavailable,
-		actEnded,
-		storyConcluded,
+		activePlotThreads = [],
+		decisionContext = null,
+		decisionsUnavailable = false,
+		actEnded = false,
+		storyConcluded = false,
 		isBusy,
 		onDecisionClick,
 		onAppendDecision,

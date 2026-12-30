@@ -16,40 +16,32 @@
 
 <div class={touch ? 'mt-1 space-y-2' : 'space-y-1'}>
 	{#each decisions as decision, i (i)}
-		<button
-			class="btn preset-filled-primary-500 w-full text-left whitespace-normal line-clamp-2{touch ? ' h-11' : ''}"
-			type="button"
-			title={decision}
-			onclick={() => onDecisionClick(decision)}
-			disabled={isBusy}
-		>
-			<span class="flex items-center gap-2">
-				<span class="flex-1 min-w-0">{numbered ? `${i + 1}. ${decision}` : decision}</span>
-				{#if onAppendDecision}
-					<span
-						class="shrink-0 opacity-80 hover:opacity-100"
-						role="button"
-						tabindex={isBusy ? -1 : 0}
-						aria-label={t('components.chatControls.appendDecision')}
-						onclick={(e) => {
-							e.stopPropagation();
-							e.preventDefault();
-							if (isBusy) return;
-							onAppendDecision(decision);
-						}}
-						onkeydown={(e) => {
-							if (e.key === 'Enter' || e.key === ' ') {
-								e.preventDefault();
-								e.stopPropagation();
-								if (isBusy) return;
-								onAppendDecision(decision);
-							}
-						}}
-					>
-						<Icon name="message-square-plus" class="h-4 w-4" />
-					</span>
-				{/if}
-			</span>
-		</button>
+		<div class="flex items-stretch w-full">
+			<button
+				class="btn preset-filled-primary-500 flex-1 min-w-0 justify-start text-left whitespace-normal{onAppendDecision
+					? ' rounded-r-none'
+					: ''}{touch ? ' min-h-11' : ''}"
+				type="button"
+				title={decision}
+				onclick={() => onDecisionClick(decision)}
+				disabled={isBusy}
+			>
+				<span class="line-clamp-2">{numbered ? `${i + 1}. ${decision}` : decision}</span>
+			</button>
+			{#if onAppendDecision}
+				<button
+					type="button"
+					class="btn preset-filled-primary-500 rounded-l-none border-l border-primary-contrast-500/20 px-2.5 shrink-0{touch
+						? ' min-h-11'
+						: ''}"
+					title={t('components.chatControls.appendDecision')}
+					aria-label={t('components.chatControls.appendDecision')}
+					disabled={isBusy}
+					onclick={() => onAppendDecision(decision)}
+				>
+					<Icon name="message-square-plus" class="size-4" />
+				</button>
+			{/if}
+		</div>
 	{/each}
 </div>

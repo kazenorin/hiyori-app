@@ -60,6 +60,8 @@
 		void turns.at(-1)?.text;
 		void streamingText;
 		void streamingReasoning;
+		void error;
+		void status;
 		if (!feedEl || !isPinned) return;
 		scrollToBottom(feedEl);
 	});
@@ -93,6 +95,31 @@
 	}
 </script>
 
+{#snippet turnManageActions(variant: 'player' | 'narrator')}
+	<button
+		type="button"
+		class="flex items-center gap-1 text-xs {variant === 'player'
+			? 'text-primary-600-400 hover:text-primary-700-300'
+			: 'text-surface-600-400 hover:text-surface-700-300'} transition-colors py-1 px-1.5"
+		title={t('chat.relive.turnActions.regenerate')}
+		onclick={onRegenerateLastTurn}
+	>
+		<Icon name="regenerate" class="size-3.5" />
+		{t('chat.relive.turnActions.regenerate')}
+	</button>
+	<button
+		type="button"
+		class="flex items-center gap-1 text-xs {variant === 'player'
+			? 'text-error-500 hover:text-error-700-300'
+			: 'text-surface-600-400 hover:text-error-500'} transition-colors py-1 px-1.5"
+		title={t('chat.relive.turnActions.delete')}
+		onclick={onDeleteLastTurn}
+	>
+		<Icon name="trash" class="size-3.5" />
+		{t('chat.relive.turnActions.delete')}
+	</button>
+{/snippet}
+
 <div bind:this={feedEl} class="flex-1 overflow-y-auto p-3 md:p-4 lg:p-6 min-w-0" onscroll={handleScroll}>
 	<div class="px-2 md:px-4 lg:px-8 space-y-3 md:space-y-4">
 		{#if turns.length === 0 && !isStreaming && !error}
@@ -102,7 +129,7 @@
 				</div>
 				<div>
 					<h2 class="h2 font-display text-surface-700-300 mb-2">{t('chat.relive.empty.title')}</h2>
-					<p class="text-surface-400-500 max-w-md mx-auto">{t('chat.relive.empty.description')}</p>
+					<p class="text-surface-600-400 max-w-md mx-auto">{t('chat.relive.empty.description')}</p>
 				</div>
 				<button type="button" class="btn preset-filled-primary-500 min-h-11 gap-1.5" onclick={onRetry}>
 					<Icon name="regenerate" class="size-4" aria-hidden="true" />
@@ -118,26 +145,9 @@
 						<div class="leading-relaxed text-primary-900-100 min-w-0">
 							<MarkdownContent content={turn.text} />
 						</div>
-						{#if index === turns.length - 1 && canManageLastTurn && !isStreaming}
+						{#if isLastTurnActions(index)}
 							<div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-primary-200-800">
-								<button
-									type="button"
-									class="flex items-center gap-1 text-xs text-primary-400-500 hover:text-primary-700-300 transition-colors py-1 px-1.5"
-									title={t('chat.relive.turnActions.regenerate')}
-									onclick={onRegenerateLastTurn}
-								>
-									<Icon name="regenerate" class="w-3.5 h-3.5" />
-									{t('chat.relive.turnActions.regenerate')}
-								</button>
-								<button
-									type="button"
-									class="flex items-center gap-1 text-xs text-error-500 hover:text-error-700-300 transition-colors py-1 px-1.5"
-									title={t('chat.relive.turnActions.delete')}
-									onclick={onDeleteLastTurn}
-								>
-									<Icon name="trash" class="w-3.5 h-3.5" />
-									{t('chat.relive.turnActions.delete')}
-								</button>
+								{@render turnManageActions('player')}
 							</div>
 						{/if}
 					</div>
@@ -188,24 +198,7 @@
 								/>
 							{/if}
 							{#if isLastTurnActions(index)}
-								<button
-									type="button"
-									class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors py-1 px-1.5"
-									title={t('chat.relive.turnActions.regenerate')}
-									onclick={onRegenerateLastTurn}
-								>
-									<Icon name="regenerate" class="w-3.5 h-3.5" />
-									{t('chat.relive.turnActions.regenerate')}
-								</button>
-								<button
-									type="button"
-									class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-error-500 transition-colors py-1 px-1.5"
-									title={t('chat.relive.turnActions.delete')}
-									onclick={onDeleteLastTurn}
-								>
-									<Icon name="trash" class="w-3.5 h-3.5" />
-									{t('chat.relive.turnActions.delete')}
-								</button>
+								{@render turnManageActions('narrator')}
 							{/if}
 						</div>
 					{/if}
@@ -213,14 +206,25 @@
 			{/if}
 		{/each}
 
-		{#if status === 'compiling' && isStreaming}
-			<div class="rounded-(--radius-container) bg-surface-50-950 p-3 md:p-5 shadow-message border border-surface-200-800 space-y-3">
-				<div class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-surface-500" role="status" aria-live="polite">
-					<Icon name="loader-circle" class="size-4 animate-spin text-primary-500" aria-hidden="true" />
-					<span>{t('chat.relive.status.compilingCohesive')}</span>
-				</div>
+		{#if isStreaming && (status === 'compiling' || status === 'active')}
+			<div
+				class="rounded-(--radius-container) bg-surface-50-950 p-3 md:p-5 shadow-message border border-surface-200-800 {status ===
+				'compiling'
+					? 'space-y-3'
+					: ''}"
+			>
+				{#if status === 'compiling'}
+					<div
+						class="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-surface-500"
+						role="status"
+						aria-live="polite"
+					>
+						<Icon name="loader-circle" class="size-4 animate-spin text-primary-500" aria-hidden="true" />
+						<span>{t('chat.relive.status.compilingCohesive')}</span>
+					</div>
+				{/if}
 				{#if streamingReasoning}
-					<ReasoningAccordion label={t('chat.reasoning')} value="compiling-reasoning">
+					<ReasoningAccordion label={t('chat.reasoning')} value={status === 'compiling' ? 'compiling-reasoning' : 'streaming-reasoning'}>
 						{streamingReasoning}
 					</ReasoningAccordion>
 				{/if}
@@ -229,24 +233,10 @@
 						<MarkdownContent content={streamingText} {characterNames} />
 						<span data-streaming-cursor class="inline-block w-2 h-5 bg-primary-500 animate-pulse rounded-sm mt-2"></span>
 					</div>
-				{:else}
+				{:else if status === 'compiling'}
 					<div class="flex items-center gap-2 text-sm text-surface-500">
 						<Spinner size="xs" />
 						<span>{t('chat.relive.status.compiling')}</span>
-					</div>
-				{/if}
-			</div>
-		{:else if isStreaming && status === 'active'}
-			<div class="rounded-(--radius-container) bg-surface-50-950 p-3 md:p-5 shadow-message border border-surface-200-800">
-				{#if streamingReasoning}
-					<ReasoningAccordion label={t('chat.reasoning')} value="streaming-reasoning">
-						{streamingReasoning}
-					</ReasoningAccordion>
-				{/if}
-				{#if streamingText}
-					<div class="leading-relaxed text-surface-800-200">
-						<MarkdownContent content={streamingText} {characterNames} />
-						<span data-streaming-cursor class="inline-block w-2 h-5 bg-primary-500 animate-pulse rounded-sm mt-2"></span>
 					</div>
 				{:else}
 					<div class="flex items-center gap-2 text-sm text-surface-500 py-1" role="status" aria-live="polite">
@@ -262,7 +252,7 @@
 			<div class="rounded-(--radius-container) bg-error-100-900 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
 				<div class="flex items-start gap-2 flex-1 min-w-0">
 					<Icon name="triangle-alert" class="size-5 shrink-0 text-error-500 mt-0.5" aria-hidden="true" />
-					<p class="text-sm text-error-700-300 break-words">{error}</p>
+					<p class="text-sm text-error-700-300 wrap-break-word">{error}</p>
 				</div>
 				<div class="flex flex-col sm:flex-row gap-2 shrink-0">
 					{#if status === 'compiling' && !isStreaming && onReturnToRelive}
