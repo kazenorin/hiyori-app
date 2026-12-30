@@ -855,9 +855,9 @@ src:
               updatedAt: "2026-12-30T10:47:55.664Z"
             relive-role-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/relive/relive-role-prompt.md
-              hash: f8c95341b80962cd01c1d58e2c7ae229b69308d72517467299fc664d5fc5cc35
+              hash: b1f4aa5b5ae0dc6f59cb0bbb7f2f447bdd51ec2ecd5812ac82e86b196ed35da0
               oldHashes: []
-              updatedAt: "2026-12-30T10:47:55.664Z"
+              updatedAt: "2026-12-30T10:51:57.578Z"
         view-templates:
           story-message-template.md:
             configPath: zh-Hant-HK/view-templates/story-message-template.md
