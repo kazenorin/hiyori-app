@@ -69,81 +69,6 @@ export function getSelectionWithin(container: HTMLElement): SelectionCapture | n
 	return { text, rect: { x: r.x, y: r.y, width: r.width, height: r.height } };
 }
 
-export function splitSentences(text: string): string[] {
-	const out: string[] = [];
-	let start = 0;
-	const enders = /[.!?…]/g;
-	let m: RegExpExecArray | null;
-	while ((m = enders.exec(text)) !== null) {
-		let end = m.index + 1;
-		while (end < text.length && /[.!?…]/.test(text[end])) end++;
-		while (end < text.length && /["'”’)\]]/.test(text[end])) end++;
-		out.push(text.slice(start, end));
-		let next = end;
-		while (next < text.length && /\s/.test(text[next])) next++;
-		start = next;
-		enders.lastIndex = next;
-	}
-	if (start < text.length) out.push(text.slice(start));
-	return out.map((s) => s.trim()).filter((s) => s !== '');
-}
-
-export function sentenceBoundsAt(text: string, offset: number): { start: number; end: number } {
-	const enders = /[.!?…]/g;
-	let start = 0;
-	let m: RegExpExecArray | null;
-	while ((m = enders.exec(text)) !== null) {
-		let end = m.index + 1;
-		while (end < text.length && /[.!?…]/.test(text[end])) end++;
-		while (end < text.length && /["'”’)\]]/.test(text[end])) end++;
-		if (offset < end) return { start, end };
-		let next = end;
-		while (next < text.length && /\s/.test(text[next])) next++;
-		start = next;
-		enders.lastIndex = next;
-	}
-	return { start, end: text.length };
-}
-
-export interface CaretPosition {
-	node: Text;
-	offset: number;
-}
-
-export function caretPointToPosition(container: HTMLElement, x: number, y: number): CaretPosition | null {
-	const doc = container.ownerDocument;
-	const anyDoc = doc as Document & {
-		caretRangeFromPoint?: (x: number, y: number) => Range | null;
-		caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
-	};
-	if (typeof anyDoc.caretRangeFromPoint === 'function') {
-		const range = anyDoc.caretRangeFromPoint(x, y);
-		if (range && container.contains(range.startContainer) && range.startContainer.nodeType === Node.TEXT_NODE) {
-			return { node: range.startContainer as Text, offset: range.startOffset };
-		}
-		return null;
-	}
-	if (typeof anyDoc.caretPositionFromPoint === 'function') {
-		const pos = anyDoc.caretPositionFromPoint(x, y);
-		if (pos && container.contains(pos.offsetNode) && pos.offsetNode.nodeType === Node.TEXT_NODE) {
-			return { node: pos.offsetNode as Text, offset: pos.offset };
-		}
-	}
-	return null;
-}
-
-export function sentenceRangeAt(container: HTMLElement, x: number, y: number): { range: Range; text: string } | null {
-	const caret = caretPointToPosition(container, x, y);
-	if (!caret) return null;
-	const { start, end } = sentenceBoundsAt(caret.node.data, caret.offset);
-	const range = container.ownerDocument.createRange();
-	range.setStart(caret.node, start);
-	range.setEnd(caret.node, end);
-	const text = caret.node.data.slice(start, end).trim();
-	if (!text) return null;
-	return { range, text };
-}
-
 function elementAtNode(node: Node | null): Element | null {
 	if (!node) return null;
 	if (node.nodeType === Node.ELEMENT_NODE) return node as Element;
@@ -186,22 +111,7 @@ function findNarrativeBody(container: HTMLElement): HTMLElement | null {
 }
 
 export function findNarrativeBlocks(container: HTMLElement): HTMLElement[] {
-	const body = findNarrativeBody(container);
-	if (body) return collectChildBlocks(body);
-
-	const root = findMarkdownRoot(container);
-	const blocks: HTMLElement[] = [];
-	for (const child of Array.from(root.children)) {
-		if (!(child instanceof HTMLElement)) continue;
-		const tag = child.tagName;
-		if (tag === 'HEADER' || tag === 'ASIDE' || tag === 'DIV') continue;
-		if (LIST_TAGS.has(tag)) {
-			blocks.push(...collectListItems(child));
-			continue;
-		}
-		if (NARRATIVE_BLOCK_TAGS.has(tag) && hasText(child)) blocks.push(child);
-	}
-	return blocks;
+	return collectChildBlocks(findNarrativeBody(container) ?? findMarkdownRoot(container));
 }
 
 function findBackgroundContainer(container: HTMLElement, target: Element): HTMLElement | null {
@@ -247,7 +157,7 @@ function singleBlockSelection(section: SelectionSection, block: HTMLElement): Mo
 export function detectSelectionSection(container: HTMLElement, range: Range): SelectionSection {
 	const blocks = findNarrativeBlocks(container);
 	const startElement = resolveStartElement(range);
-	const endElement = resolveEndElement(range);
+	const endElement = resolveEndElement(range, container);
 	const startSection = classifyEndpoint(container, startElement, blocks);
 	const endSection = classifyEndpoint(container, endElement, blocks);
 
@@ -256,12 +166,17 @@ export function detectSelectionSection(container: HTMLElement, range: Range): Se
 	return 'background';
 }
 
-function findPreviousMeaningfulNode(node: Node): Node | null {
+function isIgnorableNode(node: Node): boolean {
+	if (node.nodeType === Node.COMMENT_NODE) return true;
+	return node.nodeType === Node.TEXT_NODE && (node.textContent ?? '').trim() === '';
+}
+
+function findPreviousMeaningfulNode(node: Node, boundary: Node): Node | null {
 	let current: Node | null = node;
-	while (current) {
+	while (current && current !== boundary) {
 		let sibling = current.previousSibling;
 		while (sibling) {
-			if (sibling.nodeType === Node.TEXT_NODE && (sibling.textContent ?? '').trim() === '') {
+			if (isIgnorableNode(sibling)) {
 				sibling = sibling.previousSibling;
 				continue;
 			}
@@ -278,33 +193,37 @@ function resolveStartElement(range: Range): Element | null {
 	if (container.nodeType === Node.TEXT_NODE) return container.parentElement;
 	if (container.nodeType !== Node.ELEMENT_NODE) return elementAtNode(container);
 	const element = container as Element;
-	if (element.childNodes.length === 0) return element;
-	const child = element.childNodes[Math.min(offset, element.childNodes.length - 1)];
-	return elementAtNode(child) ?? element;
+	const children = element.childNodes;
+	if (children.length === 0) return element;
+	for (let i = Math.min(offset, children.length - 1); i < children.length; i++) {
+		if (!isIgnorableNode(children[i])) return elementAtNode(children[i]) ?? element;
+	}
+	return element;
 }
 
-function resolveEndElement(range: Range): Element | null {
+function resolveEndElement(range: Range, boundary: HTMLElement): Element | null {
 	const container = range.endContainer;
 	const offset = range.endOffset;
 	if (container.nodeType === Node.TEXT_NODE) {
 		if (offset > 0) return container.parentElement;
-		const previous = findPreviousMeaningfulNode(container);
+		const previous = findPreviousMeaningfulNode(container, boundary);
 		return elementAtNode(previous) ?? container.parentElement;
 	}
 	if (container.nodeType !== Node.ELEMENT_NODE) return elementAtNode(container);
 	const element = container as Element;
 	const children = element.childNodes;
 	if (offset > 0 && children.length > 0) {
-		const child = children[Math.min(offset - 1, children.length - 1)];
-		return elementAtNode(child) ?? element;
+		for (let i = Math.min(offset - 1, children.length - 1); i >= 0; i--) {
+			if (!isIgnorableNode(children[i])) return elementAtNode(children[i]) ?? element;
+		}
 	}
 	if (children.length > 0) {
 		// Triple-click ranges can end at (nextSiblingElement, 0), pointing before that
 		// element rather than inside it; resolve to the content the selection actually ends in.
-		const previous = findPreviousMeaningfulNode(children[0]);
+		const previous = findPreviousMeaningfulNode(children[0], boundary);
 		if (previous) return elementAtNode(previous) ?? element;
 	}
-	const previousElement = findPreviousMeaningfulNode(element);
+	const previousElement = findPreviousMeaningfulNode(element, boundary);
 	if (previousElement) return elementAtNode(previousElement) ?? element;
 	return element;
 }
@@ -315,22 +234,19 @@ function classifyEndpoint(container: HTMLElement, element: Element | null, block
 	if (aside && container.contains(aside)) return 'cg';
 	const body = element.closest('.narrative-body');
 	if (body && container.contains(body)) return 'narrative';
-	if (blocks.some((block) => block === element || block.contains(element) || element.contains(block))) return 'narrative';
-	const header = element.closest('header');
-	if (header && container.contains(header)) return 'background';
-	if (findBackgroundContainer(container, element)) return 'background';
+	if (blocks.some((block) => block === element || block.contains(element))) return 'narrative';
 	return 'background';
 }
 
 export function mobileBlockSelectionAt(container: HTMLElement, target: EventTarget | null): MobileBlockSelection | null {
-	const targetElement = elementAtNode(target as Node | null);
+	const targetElement = elementAtNode(target instanceof Node ? target : null);
 	if (!targetElement || (targetElement !== container && !container.contains(targetElement))) return null;
 
 	const header = targetElement.closest('header');
 	if (header && container.contains(header)) return null;
 
 	const aside = targetElement.closest('aside');
-	if (aside instanceof HTMLElement && container.contains(aside)) {
+	if (aside instanceof HTMLElement && container.contains(aside) && hasText(aside)) {
 		return singleBlockSelection('cg', aside);
 	}
 
@@ -349,7 +265,7 @@ export function mobileBlockSelectionAt(container: HTMLElement, target: EventTarg
 	}
 
 	const background = findBackgroundContainer(container, targetElement);
-	if (background) return singleBlockSelection('background', background);
+	if (background && hasText(background)) return singleBlockSelection('background', background);
 
 	return null;
 }
@@ -364,6 +280,8 @@ export function adjustParagraphSelection(selection: MobileBlockSelection, edge: 
 	} else {
 		endIndex = Math.max(selection.pivotIndex, Math.min(selection.blocks.length - 1, selection.endIndex + delta));
 	}
+
+	if (startIndex === selection.startIndex && endIndex === selection.endIndex) return selection;
 
 	return {
 		...selection,

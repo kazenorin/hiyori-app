@@ -7,45 +7,7 @@ import {
 	expandOffsetsToWordEdges,
 	findNarrativeBlocks,
 	mobileBlockSelectionAt,
-	sentenceBoundsAt,
-	splitSentences,
 } from '#lib/features/ask-about-this/selection.ts';
-
-describe('splitSentences', () => {
-	it('splits on terminal punctuation', () => {
-		expect(splitSentences('She paused. The door opened! Really?')).toEqual(['She paused.', 'The door opened!', 'Really?']);
-	});
-	it('keeps closing quotes attached to the sentence', () => {
-		expect(splitSentences('He said "go." Then he left.')).toEqual(['He said "go."', 'Then he left.']);
-	});
-	it('does not split on abbreviations without terminal punctuation', () => {
-		expect(splitSentences('One two three')).toEqual(['One two three']);
-	});
-	it('treats consecutive terminal punctuation as one boundary', () => {
-		expect(splitSentences('Wait... what is that?')).toEqual(['Wait...', 'what is that?']);
-		expect(splitSentences('Really?! Yes.')).toEqual(['Really?!', 'Yes.']);
-	});
-});
-
-describe('sentenceBoundsAt', () => {
-	const text = 'She paused. The door opened! Really?';
-	it('returns the sentence containing the offset', () => {
-		expect(sentenceBoundsAt(text, 15)).toEqual({ start: 12, end: 28 });
-	});
-	it('returns the first sentence for offset 0', () => {
-		expect(sentenceBoundsAt(text, 0)).toEqual({ start: 0, end: 11 });
-	});
-	it('returns the trailing fragment when no terminal punctuation follows', () => {
-		expect(sentenceBoundsAt('No end here', 3)).toEqual({ start: 0, end: 11 });
-	});
-	it('includes closing quotes after terminal punctuation', () => {
-		const quoted = 'He said "go." Then he left.';
-		expect(sentenceBoundsAt(quoted, 11)).toEqual({ start: 0, end: 13 });
-	});
-	it('keeps offsets inside a multi-dot ellipsis in the same sentence', () => {
-		expect(sentenceBoundsAt('Wait... what is that?', 6)).toEqual({ start: 0, end: 7 });
-	});
-});
 
 describe('expandOffsetsToWordEdges', () => {
 	const sentence = 'You should have kept it.';
@@ -259,6 +221,20 @@ describe('mobileBlockSelectionAt', () => {
 		expect(mobileBlockSelectionAt(container, container.querySelector('header h2'))).toBeNull();
 		expect(mobileBlockSelectionAt(container, container.querySelector('.markdown-content'))).toBeNull();
 	});
+
+	it('returns null when tapping an empty aside, empty background div, or non-Node target', () => {
+		const container = document.createElement('div');
+		container.innerHTML = `
+			<div class="markdown-content">
+				<div id="empty-bg">   </div>
+				<div class="narrative-body"><p>Some prose.</p></div>
+				<aside id="empty-cg">   </aside>
+			</div>`;
+
+		expect(mobileBlockSelectionAt(container, container.querySelector('#empty-bg'))).toBeNull();
+		expect(mobileBlockSelectionAt(container, container.querySelector('#empty-cg'))).toBeNull();
+		expect(mobileBlockSelectionAt(container, new EventTarget())).toBeNull();
+	});
 });
 
 describe('adjustParagraphSelection', () => {
@@ -313,6 +289,18 @@ describe('adjustParagraphSelection', () => {
 		expect(adjustParagraphSelection(selection, 'start', -1)).toBe(selection);
 		expect(adjustParagraphSelection(selection, 'end', 1)).toBe(selection);
 	});
+
+	it('returns the exact same reference when clamping produces no index change', () => {
+		const { container } = mountTemplate();
+		const blocks = findNarrativeBlocks(container);
+		const first = mobileBlockSelectionAt(container, blocks[0])!;
+		const last = mobileBlockSelectionAt(container, blocks[blocks.length - 1])!;
+
+		expect(adjustParagraphSelection(first, 'start', -1)).toBe(first);
+		expect(adjustParagraphSelection(first, 'start', 1)).toBe(first);
+		expect(adjustParagraphSelection(last, 'end', 1)).toBe(last);
+		expect(adjustParagraphSelection(last, 'end', -1)).toBe(last);
+	});
 });
 
 describe('detectSelectionSection', () => {
@@ -364,5 +352,43 @@ describe('detectSelectionSection', () => {
 
 		expect(detectSelectionSection(container, elementEndRange)).toBe('narrative');
 		expect(detectSelectionSection(container, textEndRange)).toBe('narrative');
+	});
+
+	it('skips Svelte comment anchors and whitespace text nodes at range boundaries without escaping container', () => {
+		const outer = document.createElement('div');
+		const priorOutside = document.createElement('aside');
+		priorOutside.textContent = 'Outside CG';
+		const container = document.createElement('div');
+		container.innerHTML = `<div class="markdown-content"><div class="narrative-body"><!--anchor-->   <p>Prose</p>   <!--end--></div><!--between-->   <aside><strong>CG</strong></aside></div>`;
+		outer.append(priorOutside, container);
+
+		const markdownRoot = container.querySelector('.markdown-content')!;
+		const narrativeBody = container.querySelector('.narrative-body')!;
+		const aside = container.querySelector('aside')!;
+
+		const startEndOnBody = document.createRange();
+		startEndOnBody.setStart(narrativeBody, 0);
+		startEndOnBody.setEnd(narrativeBody, narrativeBody.childNodes.length);
+		expect(detectSelectionSection(container, startEndOnBody)).toBe('narrative');
+
+		const tripleClickAcrossComment = document.createRange();
+		tripleClickAcrossComment.setStart(narrativeBody.querySelector('p')!.firstChild!, 0);
+		tripleClickAcrossComment.setEnd(aside, 0);
+		expect(detectSelectionSection(container, tripleClickAcrossComment)).toBe('narrative');
+
+		const rangeAtStartOfContainer = document.createRange();
+		rangeAtStartOfContainer.setStart(markdownRoot, 0);
+		rangeAtStartOfContainer.setEnd(container, 0);
+		expect(detectSelectionSection(container, rangeAtStartOfContainer)).not.toBe('cg');
+	});
+
+	it('does not misclassify an ancestor container spanning background and narrative as narrative', () => {
+		const { container } = mountFallbackTemplate();
+		const markdownRoot = container.querySelector('.markdown-content')!;
+		const wholeRootRange = document.createRange();
+		wholeRootRange.setStart(markdownRoot, 0);
+		wholeRootRange.setEnd(markdownRoot, markdownRoot.childNodes.length);
+
+		expect(detectSelectionSection(container, wholeRootRange)).not.toBe('narrative');
 	});
 });

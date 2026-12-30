@@ -60,6 +60,7 @@ export async function saveEditMainChatMessage(
 	data: { content?: string; variables?: { sceneTitle?: string; background?: string; narrativeBody?: string; cg?: string } }
 ): Promise<void> {
 	if (!editingMessageId) return;
+	const actLineId = getDisplayedActLineId();
 	try {
 		if (data.variables) {
 			const updatedVariables: NarrativeVariables = {
@@ -75,7 +76,7 @@ export async function saveEditMainChatMessage(
 			await updateMessageFields(message.id, { content: data.content ?? '' });
 			updateMessageInState(message.id, { content: data.content ?? '' });
 		}
-		await invalidateReliveSession(getDisplayedActLineId());
+		await invalidateReliveSession(actLineId);
 		cancelEdit();
 	} catch (err) {
 		await log.error('edit-message', 'Failed to save message edit', err);

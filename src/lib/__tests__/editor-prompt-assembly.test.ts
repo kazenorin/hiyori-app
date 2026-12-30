@@ -142,7 +142,6 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent'): PipelineR
 		currentScene: '8',
 		completedScenes: 7,
 		directorNotes: '',
-		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {

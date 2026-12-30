@@ -605,6 +605,7 @@ export async function restoreState(): Promise<void> {
 		const restoredLineId =
 			state.activeActLineId && actLines.some((line) => line.id === state.activeActLineId) ? state.activeActLineId : null;
 		activeActLineId = restoredLineId;
+		activeDirectorNotes = restoredLineId ? await dbDirectorNotes.getDirectorNotes(restoredLineId) : [];
 		if (state.activeActLineId && restoredLineId === null) {
 			await dbAppState.setActiveActLine(null);
 		}

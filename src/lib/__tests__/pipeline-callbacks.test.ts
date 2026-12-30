@@ -20,7 +20,7 @@ import { createPipelineCallbacks } from '#lib/ai/chat/pipeline-callbacks.ts';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
 import type { PipelineCallbacks } from '#lib/ai/pipeline/types.ts';
 
-function makeHarness() {
+function makeHarness(overrides: { reviewerEnabled?: boolean } = {}) {
 	let message: UIMessage = { id: 'msg-1', role: 'assistant', content: '', reasoning: '', phases: [], sceneNumber: 1 };
 	const callbacks: PipelineCallbacks = createPipelineCallbacks({
 		getCurrentMessage: () => message,
@@ -28,6 +28,7 @@ function makeHarness() {
 			message = m;
 		},
 		onError: vi.fn(),
+		...overrides,
 	});
 	return {
 		callbacks,
@@ -90,6 +91,17 @@ describe('createPipelineCallbacks with the reviewer enabled', () => {
 
 		expect(h.message.content).toBe('');
 		expect(h.phase('WRITER')).toEqual({ phaseName: 'WRITER', content: 'rough draft', reasoning: 'writer thoughts' });
+	});
+
+	it('hides WRITER and feeds WRITER stream updates into the body when reviewerEnabled is overridden to false', () => {
+		const h = makeHarness({ reviewerEnabled: false });
+		h.callbacks.onPhaseStart('WRITER');
+		h.callbacks.onPhaseStream('WRITER', { content: 'locked scene prose', reasoning: 'writer thoughts', variables: null });
+		h.callbacks.onPhaseComplete('WRITER', { editorOutput: 'locked scene prose', editorReasoning: 'writer thoughts' });
+
+		expect(h.message.phases).toEqual([]);
+		expect(h.message.content).toBe('locked scene prose');
+		expect(h.message.reasoning).toBe('writer thoughts');
 	});
 });
 

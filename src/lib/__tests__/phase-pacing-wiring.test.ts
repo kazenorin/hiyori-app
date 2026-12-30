@@ -165,7 +165,6 @@ function makeCtx(
 		currentScene: '21',
 		completedScenes: 20,
 		directorNotes: '',
-		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {

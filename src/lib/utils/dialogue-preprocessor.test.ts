@@ -370,5 +370,17 @@ describe('preprocessDialogue', () => {
 				expect(protectedRegion.querySelectorAll('span.dialogue, span.character-name, span.highlighted-phrase').length).toBe(0);
 			}
 		});
+
+		it('does not treat data-class="narrative-body" as a transparent narrative wrapper', () => {
+			expect(preprocessDialogue('<div data-class="narrative-body">Sera said "hidden"</div>', ['Sera'])).toBe(
+				'<div data-class="narrative-body">Sera said "hidden"</div>'
+			);
+		});
+
+		it('recognizes unquoted self-closing class=narrative-body/ without swallowing the trailing slash', () => {
+			expect(preprocessDialogue('<div class=narrative-body/>Sera said "hello"</div>', ['Sera'])).toBe(
+				'<div class=narrative-body/><span class="character-name">Sera</span> said <span class="dialogue">"hello"</span></div>'
+			);
+		});
 	});
 });

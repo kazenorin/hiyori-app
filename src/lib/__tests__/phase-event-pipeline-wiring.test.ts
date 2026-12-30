@@ -166,7 +166,6 @@ function makeCtx(): PipelineRunContext {
 		currentScene: '5',
 		completedScenes: 4,
 		directorNotes: '',
-		skipReviewerEditor: false,
 		previousScenePlot: PLAN,
 		tools: undefined,
 		story: {

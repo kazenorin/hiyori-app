@@ -44,7 +44,6 @@ import { getReliveEligibility } from '#lib/features/relive/relive-eligibility.ts
 
 // Re-exported for `+page.svelte` only
 export type { UIMessage };
-export { getIsActLineEligibleForRelive } from '#lib/features/relive/relive-eligibility.ts';
 
 export interface ChatMutationOptions {
 	reliveReconciliation?: ReliveReconciliationPayload;
@@ -81,11 +80,6 @@ export async function invalidateReliveSession(actLineId: string | null): Promise
 	} catch (err) {
 		await log.error('relive-session', 'Failed to delete relive session', err);
 	}
-}
-
-async function cleanupActLineForChatMutation(actLineId: string): Promise<void> {
-	await runManager.cleanupActLine(actLineId, { preserveReliveSession: true });
-	await invalidateReliveSession(actLineId);
 }
 
 /**
@@ -420,7 +414,7 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 
 	// If the assistant message is the first message, regenerate as initial narration
 	if (lastAssistantMsgIdx === 0) {
-		await cleanupActLineForChatMutation(actLineId);
+		await runManager.cleanupActLine(actLineId);
 		const removed = await removeMessagesById(actLineId, [messageId]);
 		if (!removed) {
 			await loadActLineMessages(actLineId);
@@ -433,7 +427,7 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 
 	// If this is an epilogue, remove and re-run the epilogue flow
 	if (await dbActLines.isEpilogueWritten(actLineId)) {
-		await cleanupActLineForChatMutation(actLineId);
+		await runManager.cleanupActLine(actLineId);
 		const removed = await removeMessagesById(actLineId, [messageId]);
 		if (!removed) {
 			await loadActLineMessages(actLineId);
@@ -454,7 +448,7 @@ export async function regenerateLastResponse(actLineId: string, messageId: strin
 
 	const userMessageContent = currentMessages[exchangeStartIdx].content;
 
-	await cleanupActLineForChatMutation(actLineId);
+	await runManager.cleanupActLine(actLineId);
 	const { remaining } = await removeMessagesFromIndex(actLineId, messages, exchangeStartIdx);
 	setMessages(remaining);
 
@@ -497,8 +491,10 @@ export async function applyReliveToLatestScene(
 
 	const currentMessages = await loadActLineMessagesFromDB(actLineId);
 	const targetMessageIdx = eligibility.targetIndex;
+	if (currentMessages[targetMessageIdx]?.id !== targetMessageId) {
+		throw new Error('Cannot apply relive: message state changed before reconciliation could start.');
+	}
 
-	// Scene 1 (opening narration): remove the assistant message and regenerate as initial narration.
 	if (targetMessageIdx === 0) {
 		await runManager.cleanupActLine(actLineId, { preserveReliveSession: true });
 		const removed = await removeMessagesById(actLineId, [targetMessageId]);
@@ -509,13 +505,15 @@ export async function applyReliveToLatestScene(
 		return;
 	}
 
-	// Normal scene: rewind from the player message that led into the target assistant message.
 	const exchangeStartIdx = targetMessageIdx - 1;
 	const userMessage = currentMessages[exchangeStartIdx];
 	if (!userMessage || userMessage.role !== 'user') {
 		throw new Error('Cannot apply relive: no player message found before the target scene.');
 	}
 	const userMessageContent = userMessage.content;
+	if (userMessageContent.trim().length === 0) {
+		throw new Error('Cannot apply relive: the preceding player message is empty.');
+	}
 
 	await runManager.cleanupActLine(actLineId, { preserveReliveSession: true });
 	const { success, remaining } = await removeMessagesFromIndex(actLineId, currentMessages, exchangeStartIdx);
@@ -541,7 +539,7 @@ export async function deleteLastExchange(actLineId: string): Promise<boolean> {
 		fromIdx--;
 	}
 
-	await cleanupActLineForChatMutation(actLineId);
+	await runManager.cleanupActLine(actLineId);
 	const { success, remaining } = await removeMessagesFromIndex(actLineId, messages, fromIdx);
 	if (success) setMessages(remaining);
 	return success;
@@ -561,7 +559,7 @@ export async function deleteOrphanedUserMessages(actLineId: string): Promise<voi
 		lastUserMsgIdx--;
 	}
 
-	await cleanupActLineForChatMutation(actLineId);
+	await runManager.cleanupActLine(actLineId);
 	const { success, remaining } = await removeMessagesFromIndex(actLineId, messages, lastUserMsgIdx);
 	if (success) setMessages(remaining);
 }

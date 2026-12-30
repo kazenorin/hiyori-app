@@ -316,4 +316,33 @@ describe('applyReliveToLatestScene — rejections', () => {
 		expect(runManagerMocks.cleanupActLine).not.toHaveBeenCalled();
 		expect(runManagerMocks.startMainRun).not.toHaveBeenCalled();
 	});
+
+	it('rejects when the target message changes between eligibility check and reload before mutating', async () => {
+		await seedLine([
+			{ id: 'm1', role: 'assistant', content: 'She opened the door.', sceneNumber: 1 },
+			{ id: 'm2', role: 'user', content: 'I step inside.', sceneNumber: 1 },
+			{ id: 'm3', role: 'assistant', content: 'The library waits.', sceneNumber: 2 },
+		]);
+		runManagerMocks.validateCanStartMainRun.mockImplementationOnce(async () => {
+			await dbActLines.removeMessagesFromActLine(LINE, ['m3']);
+		});
+
+		await expect(applyReliveToLatestScene(LINE, 'm3', PAYLOAD)).rejects.toThrow(/message state changed/i);
+		expect(runManagerMocks.cleanupActLine).not.toHaveBeenCalled();
+		expect(runManagerMocks.startMainRun).not.toHaveBeenCalled();
+		expect(await lineMessageIds()).toEqual(['m1', 'm2']);
+	});
+
+	it('rejects when the preceding player message is blank before mutating the exchange', async () => {
+		await seedLine([
+			{ id: 'm1', role: 'assistant', content: 'She opened the door.', sceneNumber: 1 },
+			{ id: 'm2', role: 'user', content: '   \n\t  ', sceneNumber: 1 },
+			{ id: 'm3', role: 'assistant', content: 'The library waits.', sceneNumber: 2 },
+		]);
+
+		await expect(applyReliveToLatestScene(LINE, 'm3', PAYLOAD)).rejects.toThrow(/empty/i);
+		expect(runManagerMocks.cleanupActLine).not.toHaveBeenCalled();
+		expect(runManagerMocks.startMainRun).not.toHaveBeenCalled();
+		expect(await lineMessageIds()).toEqual(['m1', 'm2', 'm3']);
+	});
 });

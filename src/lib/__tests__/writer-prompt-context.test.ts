@@ -101,7 +101,6 @@ function makeCtx(summarizationPoint: number, opts: MakeCtxOptions = {}): Pipelin
 		currentScene,
 		completedScenes,
 		directorNotes: '',
-		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {

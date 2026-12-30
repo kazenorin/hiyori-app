@@ -369,7 +369,11 @@ export async function cleanupActLine(actLineId: string, options?: { preserveReli
 	}
 	await discardCachedRun(actLineId);
 	if (!options?.preserveReliveSession) {
-		await dbReliveSessions.deleteReliveSessionForActLine(actLineId);
+		try {
+			await dbReliveSessions.deleteReliveSessionForActLine(actLineId);
+		} catch (err) {
+			await log.error(LOG_TAG, `Failed to delete relive session for act line ${actLineId}`, err);
+		}
 	}
 }
 
@@ -385,7 +389,11 @@ export async function cleanupStory(storyId: string): Promise<void> {
 		await purgeRunSideEffects(record.actLineId, record.messageId);
 	}
 	await dbPipelineRuns.deletePipelineRunsForStory(storyId);
-	await dbReliveSessions.deleteReliveSessionsForStory(storyId);
+	try {
+		await dbReliveSessions.deleteReliveSessionsForStory(storyId);
+	} catch (err) {
+		await log.error(LOG_TAG, `Failed to delete relive sessions for story ${storyId}`, err);
+	}
 }
 
 /** Discard runs for every act line belonging to an act. */
@@ -400,7 +408,11 @@ export async function cleanupAct(actId: string): Promise<void> {
 		await discardCachedRun(line.id);
 	}
 	await dbPipelineRuns.deletePipelineRunsForAct(actId);
-	await dbReliveSessions.deleteReliveSessionsForAct(actId);
+	try {
+		await dbReliveSessions.deleteReliveSessionsForAct(actId);
+	} catch (err) {
+		await log.error(LOG_TAG, `Failed to delete relive sessions for act ${actId}`, err);
+	}
 }
 
 /** Delete the cached run row for a line, purging side effects of its (never-persisted) message. */
@@ -447,15 +459,28 @@ function requireMainConfig(): ProviderConfig {
 	return config;
 }
 
-/** Fail-fast checks that `startMainRun` performs before any state or database mutation. */
-export async function validateCanStartMainRun(actLineId: string): Promise<void> {
-	requireMainConfig();
+async function validateRunPreconditions(
+	actLineId: string,
+	resumeMessageId?: string
+): Promise<{ mainConfig: ProviderConfig; story: Story; actLine: ActLineMeta }> {
+	const mainConfig = requireMainConfig();
 	if (sessions.has(actLineId)) throw new Error('A scene is already generating for this act line.');
-	await dbActLines.getStoryForActLine(actLineId);
+
+	const story = await dbActLines.getStoryForActLine(actLineId);
 	const actLine = await dbActLines.getActLine(actLineId);
 	if (!actLine) throw new Error('Selected act line no longer exists');
+
 	const existingRow = await dbPipelineRuns.getPipelineRunForActLine(actLineId);
-	if (existingRow) throw new Error('An unfinished scene exists for this act line. Continue or discard it first.');
+	if (existingRow && existingRow.messageId !== resumeMessageId) {
+		throw new Error('An unfinished scene exists for this act line. Continue or discard it first.');
+	}
+
+	return { mainConfig, story, actLine };
+}
+
+/** Fail-fast checks that `startMainRun` performs before any state or database mutation. */
+export async function validateCanStartMainRun(actLineId: string): Promise<void> {
+	await validateRunPreconditions(actLineId);
 }
 
 function newAssistantMessage(id: string, sceneNumber: number, sequence: number): UIMessage {
@@ -473,18 +498,7 @@ interface PrepareRunParams {
 
 async function prepareRun(params: PrepareRunParams): Promise<{ session: InternalSession; plan: RunPlan }> {
 	const { actLineId, kind, resumeRecord } = params;
-	const mainConfig = requireMainConfig();
-
-	if (sessions.has(actLineId)) throw new Error('A scene is already generating for this act line.');
-
-	const story = await dbActLines.getStoryForActLine(actLineId);
-	const actLine = await dbActLines.getActLine(actLineId);
-	if (!actLine) throw new Error('Selected act line no longer exists');
-
-	const existingRow = await dbPipelineRuns.getPipelineRunForActLine(actLineId);
-	if (existingRow && existingRow.messageId !== resumeRecord?.messageId) {
-		throw new Error('An unfinished scene exists for this act line. Continue or discard it first.');
-	}
+	const { mainConfig, story, actLine } = await validateRunPreconditions(actLineId, resumeRecord?.messageId);
 
 	await awaitPendingBackgroundPhases(actLineId);
 	await loadLocaleStrings(story.locale, story.id, story.name);
@@ -683,6 +697,7 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 			onError: (errorMessage) => {
 				session.error = errorMessage;
 			},
+			reviewerEnabled: isReviewerEnabled() && !snapshot.reliveReconciliation,
 		}),
 		() => emitUpdate(session)
 	);

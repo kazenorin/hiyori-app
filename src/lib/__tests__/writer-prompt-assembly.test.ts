@@ -217,7 +217,6 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 		currentScene,
 		completedScenes,
 		directorNotes: opts.directorNotes ?? '',
-		skipReviewerEditor: false,
 		previousTurnOfEvents: opts.previousTurnOfEvents,
 		previousScenePlot: 'previous plot',
 		tools: opts.tools,

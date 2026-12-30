@@ -101,21 +101,7 @@ export async function executeStreamingPhase(
 	params: StreamingPhaseParams,
 	state: PipelineState
 ): Promise<{ state: PipelineState; streamState: StreamState; metadata: StreamResultMetadata }> {
-	const {
-		phaseName,
-		systemPrompt,
-		messages,
-		providerConfig,
-		abortSignal,
-		tools,
-		callbacks,
-		retryConfig,
-		descriptors,
-		buildStateUpdate,
-		onAttemptStart,
-		validateState,
-		allowEmptyText,
-	} = params;
+	const { phaseName, abortSignal, callbacks, retryConfig, buildStateUpdate, validateState } = params;
 	let remainingRetries = retryConfig.retryCount;
 	let lastError: Error | undefined;
 
@@ -124,19 +110,10 @@ export async function executeStreamingPhase(
 		callbacks.onPhaseStart(phaseName);
 		let streamResult: Awaited<ReturnType<typeof runStreamingPhase>> | undefined;
 		try {
-			streamResult = await runStreamingPhase(
-				phaseName,
-				systemPrompt,
-				messages,
-				providerConfig,
-				abortSignal,
-				tools,
-				callbacks,
-				{ retryCount: remainingRetries, backoffIntervalSeconds: retryConfig.backoffIntervalSeconds },
-				descriptors,
-				onAttemptStart,
-				allowEmptyText
-			);
+			streamResult = await runStreamingPhase(params, {
+				retryCount: remainingRetries,
+				backoffIntervalSeconds: retryConfig.backoffIntervalSeconds,
+			});
 			const candidateState = updateState(state, buildStateUpdate(streamResult.state));
 			validateState?.(candidateState);
 			state = candidateState;
@@ -162,18 +139,11 @@ export async function executeStreamingPhase(
 }
 
 async function runStreamingPhase(
-	phaseName: PhaseName,
-	systemPrompt: string,
-	messages: MessageBase[],
-	providerConfig: ProviderConfig | undefined,
-	abortSignal: AbortSignal,
-	tools: ToolSet | undefined,
-	callbacks: PipelineCallbacks,
-	retryConfig: RetryConfig,
-	descriptors: OutputDescriptor[],
-	onAttemptStart?: () => void,
-	allowEmptyText?: boolean
+	params: StreamingPhaseParams,
+	retryConfig: RetryConfig
 ): Promise<{ state: StreamState; metadata: StreamResultMetadata; retriesConsumed: number }> {
+	const { phaseName, systemPrompt, messages, providerConfig, abortSignal, tools, callbacks, descriptors, onAttemptStart, allowEmptyText } =
+		params;
 	if (!providerConfig) {
 		throw new Error(ERR_NO_PROVIDER_FOR_PHASE(phaseName));
 	}

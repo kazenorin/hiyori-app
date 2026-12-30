@@ -334,10 +334,6 @@ function buildWriterStateUpdate(
 ): (ss: StreamState) => Partial<PipelineState> {
 	return (ss: StreamState): Partial<PipelineState> => {
 		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
-		const writerVariables = reliveReconciliation
-			? lockReconciliationVariables(effectiveSs.variables, reliveReconciliation)
-			: effectiveSs.variables;
-		const writerOutput = reliveReconciliation && writerVariables ? variablesToMarkdown(writerVariables) : fullOutput(effectiveSs);
 		const turnTransitions = phaseEventTracker?.getTransitions() ?? [];
 		const transitionsPatch = turnTransitions.length > 0 ? { phaseEventTransitions: turnTransitions } : {};
 		const advancedToPhase = phaseAdvanceTracker?.getAdvancedToPhase();
@@ -345,7 +341,21 @@ function buildWriterStateUpdate(
 			...transitionsPatch,
 			...(advancedToPhase ? { advancedToPhase } : {}),
 		};
-		if (isReviewerEnabled() && !reliveReconciliation) {
+		if (reliveReconciliation) {
+			const writerVariables = lockReconciliationVariables(effectiveSs.variables, reliveReconciliation);
+			const writerOutput = variablesToMarkdown(writerVariables);
+			return {
+				writerOutput,
+				writerVariables,
+				editorOutput: writerOutput,
+				editorVariables: writerVariables,
+				editorReasoning: effectiveSs.reasoning,
+				...turnPatch,
+			};
+		}
+		const writerVariables = effectiveSs.variables;
+		const writerOutput = fullOutput(effectiveSs);
+		if (isReviewerEnabled()) {
 			return { writerOutput, writerVariables, ...turnPatch };
 		}
 		return {
@@ -359,11 +369,14 @@ function buildWriterStateUpdate(
 	};
 }
 
+function normalizeOptionalField(value: string): string | null {
+	return value.trim().length > 0 ? value : null;
+}
+
 function lockReconciliationVariables(
 	variables: NarrativeVariables | null,
 	reliveReconciliation: ReliveReconciliationPayload
 ): NarrativeVariables {
-	const normalizeOptionalField = (value: string): string | null => (value.trim().length > 0 ? value : null);
 	return {
 		sceneTitle: normalizeOptionalField(reliveReconciliation.sceneTitle),
 		background: normalizeOptionalField(reliveReconciliation.background),
@@ -385,6 +398,7 @@ function substituteReconciliationSceneFields(template: string, reliveReconciliat
 }
 
 function withReconciliationStreamLock(callbacks: PipelineCallbacks, reliveReconciliation: ReliveReconciliationPayload): PipelineCallbacks {
+	const lockedMarkdown = variablesToMarkdown(lockReconciliationVariables(null, reliveReconciliation));
 	return {
 		...callbacks,
 		onPhaseStream: (phase, streamState) => {
@@ -395,7 +409,7 @@ function withReconciliationStreamLock(callbacks: PipelineCallbacks, reliveReconc
 			const variables = lockReconciliationVariables(streamState.variables, reliveReconciliation);
 			callbacks.onPhaseStream(phase, {
 				...streamState,
-				content: variablesToMarkdown(variables),
+				content: lockedMarkdown,
 				variables,
 			});
 		},
@@ -472,7 +486,6 @@ export interface PipelineRunContext {
 	completedScenes: number;
 	directorNotes: string;
 	reliveReconciliation?: ReliveReconciliationPayload;
-	skipReviewerEditor: boolean;
 	previousScenePlot?: string;
 	previousTurnOfEvents?: string;
 	tools?: ToolSet;
@@ -695,7 +708,7 @@ export async function runReviewerEditorPhases(
 	state: PipelineState,
 	trackPhase: TrackPhase
 ): Promise<PipelineState> {
-	if (!isReviewerEnabled() || ctx.skipReviewerEditor) {
+	if (!isReviewerEnabled() || Boolean(ctx.reliveReconciliation)) {
 		state = seedEditorFromWriter(state);
 		ctx.sharedParams.callbacks.onPhaseStart('EDITOR');
 		ctx.sharedParams.callbacks.onPhaseComplete('EDITOR', state);
@@ -791,7 +804,7 @@ export async function runEditorTemplateFitter(
 	state: PipelineState,
 	trackPhase: TrackPhase
 ): Promise<PipelineState> {
-	if (ctx.skipReviewerEditor || editorHasTemplateMetadata(state.editorVariables) || !state.editorOutput) return state;
+	if (Boolean(ctx.reliveReconciliation) || editorHasTemplateMetadata(state.editorVariables) || !state.editorOutput) return state;
 
 	const result = await executeStreamingPhase(
 		{

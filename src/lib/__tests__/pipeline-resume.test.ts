@@ -154,7 +154,6 @@ function makeCtx(actLineOverrides: Partial<ActLineContext> = {}, completedScenes
 		currentScene: String(completedScenes + 1),
 		completedScenes,
 		directorNotes: '',
-		skipReviewerEditor: false,
 		// runGamePhases carry-forward reads previousScenePlot; other gates ignore content.
 		previousScenePlot: 'previous plot',
 		tools: undefined,

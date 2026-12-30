@@ -22,7 +22,7 @@ const PLACEHOLDER_PREFIX = '\x00DIALOGUE_MASK_';
 const PLACEHOLDER_SUFFIX = '\x00';
 
 function hasClass(tag: string, className: string): boolean {
-	const match = tag.match(/\bclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i);
+	const match = tag.match(/\sclass\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>/]+))/i);
 	if (!match) return false;
 	return (match[1] ?? match[2] ?? match[3] ?? '').split(/\s+/).includes(className);
 }

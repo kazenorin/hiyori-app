@@ -6,6 +6,7 @@ import * as dbStories from '#lib/db/stories.ts';
 import * as dbActs from '#lib/db/acts.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbAppState from '#lib/db/app-state.ts';
+import * as dbDirectorNotes from '#lib/db/director-notes.ts';
 import { log } from '#lib/logging/logger.ts';
 
 let testDb: ReturnType<typeof createTestDatabase>;
@@ -92,19 +93,21 @@ describe('story selection world loading', () => {
 		);
 	});
 
-	it('restores the persisted active act line when it belongs to the active act', async () => {
+	it('restores the persisted active act line and its director notes when it belongs to the active act', async () => {
 		const story = await dbStories.createStory('story-5', 'Restored Line Story', 'en');
 		const act = await dbActs.createAct('act-5', story.id, 'Act 1', 1);
 		const line = await dbActLines.createActLine('line-5', act.id, 'Main Line', true);
+		await dbDirectorNotes.createDirectorNote('note-5', line.id, 'Keep the pace brisk');
 		await dbAppState.setActiveStory(story.id);
 		await dbAppState.setActiveAct(act.id);
 		await dbAppState.setActiveActLine(line.id);
-		const { restoreState, getActiveActId, getActiveActLineId } = await import('#lib/stores/stories.svelte.ts');
+		const { restoreState, getActiveActId, getActiveActLineId, getActiveDirectorNotes } = await import('#lib/stores/stories.svelte.ts');
 
 		await restoreState();
 
 		expect(getActiveActId()).toBe(act.id);
 		expect(getActiveActLineId()).toBe(line.id);
+		expect(getActiveDirectorNotes().map((note) => note.text)).toEqual(['Keep the pace brisk']);
 	});
 
 	it('clears activeActLineId when the persisted line no longer exists', async () => {

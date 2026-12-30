@@ -46,6 +46,7 @@ vi.mock('#lib/db/act-lines.ts', () => ({
 	recordPlotGeneration: vi.fn(async () => {}),
 	recordActPhaseTransition: vi.fn(async () => {}),
 	recordEpilogueWritten: vi.fn(async () => {}),
+	getActLinesForAct: vi.fn(async () => []),
 	getEndingType: vi.fn(async () => null),
 	hasEventForMessage: vi.fn(async () => false),
 }));
@@ -96,6 +97,9 @@ vi.mock('#lib/ai/chat/persistence.ts', () => ({
 
 import {
 	abortRun,
+	cleanupAct,
+	cleanupActLine,
+	cleanupStory,
 	draftMessageFromRecord,
 	getActiveSession,
 	resumeInterruptedRun,
@@ -108,7 +112,7 @@ import {
 } from '#lib/ai/chat/run-manager.ts';
 import { runEpiloguePipeline, runPipeline } from '#lib/ai/pipeline/index.ts';
 import { loadActLineMessagesFromDB, persistMessage, updatePersistentMessageMetadata } from '#lib/ai/chat/persistence.ts';
-import { fileLog } from '#lib/logging/logger.ts';
+import { fileLog, log } from '#lib/logging/logger.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
@@ -1067,6 +1071,47 @@ describe('run-manager relive reconciliation input', () => {
 		expect(resumed!.phases?.map((phase) => phase.phaseName)).toEqual(['EDITOR']);
 		expect(resumed!.variables?.sceneTitle).toBe('The Brass Key');
 		expect(resumed!.variables?.narrativeBody).toBe(reliveReconciliation.narrativeBody);
+	});
+
+	it('hides WRITER and routes WRITER stream updates to the message body during reconciliation even when reviewer is enabled', async () => {
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: '',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: '',
+		};
+		const observedUpdates: UIMessage[] = [];
+		const off = subscribeRuns((event) => {
+			if (event.type === 'update') observedUpdates.push(event.session.message);
+		});
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			const cb = input.execution.callbacks;
+			cb.onPhaseStart('WRITER');
+			cb.onPhaseStream('WRITER', { content: 'locked scene', reasoning: null, variables: null });
+			cb.onPhaseComplete('WRITER', { editorOutput: 'locked scene' });
+			return { state: { editorOutput: 'locked scene' }, phases: [] };
+		});
+
+		try {
+			await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go', reliveReconciliation }));
+		} finally {
+			off();
+		}
+
+		expect(observedUpdates.some((m) => m.content === 'locked scene' && (m.phases?.length ?? 0) === 0)).toBe(true);
+	});
+
+	it('logs and swallows relive session deletion failures in cleanupActLine, cleanupStory, and cleanupAct', async () => {
+		vi.mocked(log.error).mockClear();
+		vi.mocked(dbReliveSessions.deleteReliveSessionForActLine).mockRejectedValueOnce(new Error('line cleanup fail'));
+		vi.mocked(dbReliveSessions.deleteReliveSessionsForStory).mockRejectedValueOnce(new Error('story cleanup fail'));
+		vi.mocked(dbReliveSessions.deleteReliveSessionsForAct).mockRejectedValueOnce(new Error('act cleanup fail'));
+
+		await expect(cleanupActLine('line-1')).resolves.toBeUndefined();
+		await expect(cleanupStory('story-1')).resolves.toBeUndefined();
+		await expect(cleanupAct('act-1')).resolves.toBeUndefined();
+
+		expect(log.error).toHaveBeenCalledTimes(3);
 	});
 });
 

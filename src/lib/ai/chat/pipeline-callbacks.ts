@@ -51,6 +51,7 @@ export interface CallbackDeps {
 	getCurrentMessage: () => UIMessage;
 	setCurrentMessage: (msg: UIMessage) => void;
 	onError: (errorMessage: string) => void;
+	reviewerEnabled?: boolean;
 }
 
 export function createOptionalCallbacks({
@@ -75,11 +76,12 @@ export function createOptionalCallbacks({
 
 export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 	const { getCurrentMessage, setCurrentMessage, onError } = deps;
+	const reviewerEnabled = deps.reviewerEnabled ?? isReviewerEnabled();
 
 	/** Phases whose stream feeds the message body (content/reasoning/variables). */
-	const bodyPhases: PhaseName[] = isReviewerEnabled() ? ['EDITOR'] : ['EDITOR', 'WRITER'];
+	const bodyPhases: PhaseName[] = reviewerEnabled ? ['EDITOR'] : ['EDITOR', 'WRITER'];
 	/** Phases excluded from the `phases` array (no chip, no dialog pane). */
-	const hiddenPhases: PhaseName[] = isReviewerEnabled() ? [] : ['WRITER'];
+	const hiddenPhases: PhaseName[] = reviewerEnabled ? [] : ['WRITER'];
 	/** Phases with an in-flight entry, so a retry reuses it instead of adding another chip. */
 	const activePhases = new Set<PhaseName>();
 

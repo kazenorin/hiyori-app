@@ -109,7 +109,6 @@ async function buildPipelineContext(
 		completedScenes,
 		directorNotes,
 		reliveReconciliation: input.reliveReconciliation,
-		skipReviewerEditor: Boolean(input.reliveReconciliation),
 		previousScenePlot,
 		previousTurnOfEvents: previousNarrativeVariables?.turnOfEvents ?? undefined,
 		tools,

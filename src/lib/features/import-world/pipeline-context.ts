@@ -84,7 +84,6 @@ export function buildImportRunContext(
 		currentScene: overrides.currentScene ?? '1',
 		completedScenes: overrides.completedScenes ?? 0,
 		directorNotes: overrides.directorNotes ?? '',
-		skipReviewerEditor: false,
 		previousScenePlot: overrides.previousScenePlot,
 		previousTurnOfEvents: overrides.previousTurnOfEvents,
 		tools: undefined,

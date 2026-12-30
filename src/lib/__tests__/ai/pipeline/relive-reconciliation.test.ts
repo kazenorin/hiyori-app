@@ -12,7 +12,7 @@ const flags = vi.hoisted(() => ({
 
 const extractImportantPhrasesMock = vi.hoisted(() => vi.fn(async (_text: string) => ['phrase']));
 
-let testDb: ReturnType<typeof createTestDatabase>;
+let testDb: ReturnType<typeof createTestDatabase> | undefined;
 
 vi.mock('#lib/db/database.ts', () => ({
 	initDatabase: vi.fn(async () => testDb),
@@ -183,7 +183,6 @@ function makePrompts(locale: Locale): PipelineRunContext['prompts'] {
 interface MakeCtxOptions {
 	locale?: Locale;
 	reliveReconciliation?: ReliveReconciliationPayload | null;
-	skipReviewerEditor?: boolean;
 }
 
 function makeCtx(opts: MakeCtxOptions = {}): PipelineRunContext {
@@ -212,7 +211,6 @@ function makeCtx(opts: MakeCtxOptions = {}): PipelineRunContext {
 		completedScenes,
 		directorNotes: '',
 		reliveReconciliation,
-		skipReviewerEditor: opts.skipReviewerEditor ?? Boolean(reliveReconciliation),
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {
@@ -328,7 +326,7 @@ beforeEach(() => {
 afterEach(() => {
 	if (testDb) {
 		testDb.close();
-		testDb = undefined as unknown as ReturnType<typeof createTestDatabase>;
+		testDb = undefined;
 	}
 });
 
@@ -483,7 +481,7 @@ describe('relive reconciliation — Writer phase', () => {
 	});
 
 	it('normal Writer behavior is unchanged when reliveReconciliation is absent', async () => {
-		const ctx = makeCtx({ reliveReconciliation: null, skipReviewerEditor: false });
+		const ctx = makeCtx({ reliveReconciliation: null });
 		const { trackPhase } = makeTrackPhase();
 		const raw = rawWriterOutput(true);
 		mockStreamingPhase(() => ({ content: raw, reasoning: null, variables: parseWriterVariables(raw) }));
@@ -501,7 +499,6 @@ describe('relive reconciliation — skip Reviewer/Editor and downstream phases',
 	it('skips Reviewer and Editor even when isReviewerEnabled() is true, seeding Editor from Writer', async () => {
 		flags.reviewerEnabled = true;
 		const ctx = makeCtx();
-		expect(ctx.skipReviewerEditor).toBe(true);
 		const { trackPhase, tracked } = makeTrackPhase();
 		const vars = lockedVariables();
 		const writerOutput = variablesToMarkdown(vars);

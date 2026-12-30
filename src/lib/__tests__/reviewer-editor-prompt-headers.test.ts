@@ -98,7 +98,6 @@ function makeCtx(locale: Locale): PipelineRunContext {
 		currentScene: '8',
 		completedScenes: 7,
 		directorNotes: '',
-		skipReviewerEditor: false,
 		previousScenePlot: 'previous plot',
 		tools: undefined,
 		story: {
