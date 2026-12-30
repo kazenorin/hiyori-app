@@ -447,6 +447,7 @@ describe('runReliveTurn', () => {
 			{ type: 'tool-input-delta', id: 'risk-1', delta: '{"riskLevel":6}' },
 			{ type: 'tool-call', toolCallId: 'risk-1', toolName: 'evaluate-risk', input: { riskLevel: 6 } },
 			{ type: 'tool-result', toolCallId: 'risk-1', toolName: 'evaluate-risk', input: { riskLevel: 6 }, output: riskOutput },
+			{ type: 'start-step' },
 			...chunkedToolParts('call-risk', 'present_turn', input),
 		];
 		hoisted.streamText.mockReturnValueOnce(makeStreamResult(parts));

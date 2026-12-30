@@ -1526,7 +1526,7 @@ describe('relive store — shared-prefix architecture', () => {
 			content: 'Scene two body.',
 			variables: { ...SCENE_VARS, narrativeBody: 'Scene two body.' } as UIMessage['variables'],
 		};
-		hoisted.loadActLineMessagesFromDB.mockResolvedValue([priorUser, sceneTwoMessage]);
+		hoisted.loadActLineMessagesFromDB.mockResolvedValue([targetMessage('m1'), priorUser, sceneTwoMessage]);
 
 		await store.startReliveSession({
 			actLineId: LINE,

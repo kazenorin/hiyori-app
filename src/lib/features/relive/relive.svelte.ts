@@ -18,6 +18,7 @@ import { loadActLineMessagesFromDB } from '#lib/ai/chat/persistence.ts';
 import { resolveSummariesSnapshot } from '#lib/ai/pipeline/summarization-point.ts';
 import { buildScenesSections } from '#lib/ai/pipeline/scenes-builder.ts';
 import { formatCharacterProfilesSection } from '#lib/definitions/pipeline-sections.ts';
+import { playerResponseHeader } from '#lib/definitions/common-headers.ts';
 import { reliveCompilePromptLoader } from '#lib/fs/prompts.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { setActiveLocale } from '#lib/fs/prompt-loader.ts';
@@ -739,13 +740,14 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 
 		const targetIdx = lineMessages.findIndex((m) => m.id === params.message.id);
 		const priorMessages = targetIdx >= 0 ? lineMessages.slice(0, targetIdx) : [];
-		const hasPriorPlayerAction = priorMessages.at(-1)?.role === 'user';
 		const { summarizationPoint, actSummaryAtSP, scenesFromScene } = resolveSummariesSnapshot(
 			priorMessages,
 			sceneNumber,
 			settings.summarizationPointInterval
 		);
 		const scenesSections = buildScenesSections(priorMessages, scenesFromScene);
+		const hasPriorPlayerAction =
+			priorMessages.at(-1)?.role === 'user' && (scenesSections.at(-1)?.includes(`### ${playerResponseHeader()}`) ?? false);
 		const characterProfiles = formatCharacterProfilesSection(
 			profiles,
 			settings.characterProfileImportanceThreshold,
