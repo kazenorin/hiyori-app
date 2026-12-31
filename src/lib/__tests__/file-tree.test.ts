@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { InMemoryFileSystem } from '#lib/fs/file-system-in-memory.ts';
 import { setFileSystem } from '#lib/fs/file-system.ts';
 import * as dbStoryFolders from '#lib/db/story-folders.ts';
+import { getBundledContent } from '#lib/fs/config-manifest.ts';
+import '#lib/fs/prompts.ts';
 import {
 	readDirectoryNodes,
 	classifyManagedConfig,
@@ -10,6 +12,7 @@ import {
 	copyStoryOverrideToStory,
 	isCriticalSystemFile,
 	CRITICAL_SYSTEM_FILENAMES,
+	restoreConfigDefault,
 	renameFile,
 	deriveRenamedPath,
 	saveFileContent,
@@ -373,6 +376,33 @@ describe('saveFileContent', () => {
 
 		expect(writeSpy).toHaveBeenCalledWith(path, 'custom role');
 		expect(await fs.readTextFile(path)).toBe('custom role');
+	});
+});
+
+describe('restoreConfigDefault', () => {
+	let fs: InMemoryFileSystem;
+
+	beforeEach(() => {
+		fs = new InMemoryFileSystem();
+		fs.clear();
+		setFileSystem(fs);
+		vi.restoreAllMocks();
+	});
+
+	it('writes the bundled default and ensures parent directories exist', async () => {
+		const path = 'config/en/prompt-templates/world/world-builder-system-prompt.md';
+		const bundled = getBundledContent('en/prompt-templates/world/world-builder-system-prompt.md');
+		expect(bundled).toBeDefined();
+		const writeSpy = vi.spyOn(fs, 'writeTextFileEnsuringDir');
+
+		await restoreConfigDefault(path);
+
+		expect(writeSpy).toHaveBeenCalledWith(path, bundled);
+		expect(await fs.readTextFile(path)).toBe(bundled);
+	});
+
+	it('throws when no bundled content exists for the path', async () => {
+		await expect(restoreConfigDefault('config/en/prompt-templates/missing.md')).rejects.toThrow();
 	});
 });
 

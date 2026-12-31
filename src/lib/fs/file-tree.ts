@@ -309,7 +309,7 @@ export async function restoreConfigDefault(configFilePath: string): Promise<void
 	const configPath = configFilePath.slice('config/'.length);
 	const content = getBundledContent(configPath);
 	if (content === undefined) throw new Error('No bundled content for: ' + configPath);
-	await fs.writeTextFile(configFilePath, content);
+	await fs.writeTextFileEnsuringDir(configFilePath, content);
 }
 
 export async function deleteFile(filePath: string): Promise<void> {
