@@ -95,6 +95,8 @@ export const askContextTemplateLoader = createLoader('ask/ask-context-template.m
 // === Scene relive ===
 
 export const reliveRolePromptLoader = createLoader('relive/relive-role-prompt.md');
+export const reliveFullSceneTaskPromptLoader = createLoader('relive/relive-full-scene-task-prompt.md');
+export const reliveQuotedPassageTaskPromptLoader = createLoader('relive/relive-quoted-passage-task-prompt.md');
 export const reliveCompilePromptLoader = createLoader('relive/relive-compile-prompt.md');
 
 // === Act plot ===

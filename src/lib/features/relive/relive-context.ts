@@ -19,6 +19,8 @@ import {
 	characterNamingRulesLoader,
 	generalInstructionsLoader,
 	mainChatSystemPromptLoader,
+	reliveFullSceneTaskPromptLoader,
+	reliveQuotedPassageTaskPromptLoader,
 	reliveRolePromptLoader,
 	type PromptLoader,
 } from '#lib/fs/prompts.ts';
@@ -62,7 +64,8 @@ function buildSection(header: string, body: string): string {
 export function resolveRelivePromptHeaders(text: string): string {
 	return resolveCommonHeaderPlaceholders(text)
 		.replaceAll('{{cgHeader}}', () => cgHeader())
-		.replaceAll('{{originalSceneHeader}}', () => ls('relive.headers.originalScene'));
+		.replaceAll('{{originalSceneHeader}}', () => ls('relive.headers.originalScene'))
+		.replaceAll('{{quotedPassageHeader}}', () => ls('relive.headers.quotedPassage'));
 }
 
 export function buildOriginalSceneSection(message: UIMessage): string {
@@ -89,30 +92,34 @@ export function buildOriginalSceneSection(message: UIMessage): string {
 	return `## ${ls('relive.headers.originalScene')}\n\n${sections.join('\n\n')}`;
 }
 
-function buildQuotedPassageBlock(quotedPassage: string | null | undefined): string {
+function formatQuotedPassageBlockquote(quotedPassage: string | null | undefined): string {
 	const text = quotedPassage?.trim() ?? '';
 	if (!text) return '';
-	const blockquote = text
+	return text
 		.split('\n')
 		.map((line) => `> ${line}`)
 		.join('\n');
-	return `\n\n### ${ls('relive.headers.quotedPassage')}\n\n${blockquote}\n\n${ls('relive.descriptions.quotedPassage')}`;
 }
 
-export function fillReliveRolePrompt(
-	template: string,
-	quotedPassage?: string | null,
-	hasPriorPlayerAction = false,
-	characterNamingRules = ''
-): string {
+export interface ComposeRelivePromptOptions {
+	quotedPassage?: string | null;
+	hasPriorPlayerAction?: boolean;
+	characterNamingRules?: string;
+}
+
+export function composeRelivePrompt(roleTemplate: string, taskTemplate: string, options: ComposeRelivePromptOptions = {}): string {
+	const isQuotedMode = Boolean(options.quotedPassage?.trim());
 	const openingActionRule =
-		hasPriorPlayerAction && !quotedPassage?.trim() ? resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')) : '';
+		!isQuotedMode && options.hasPriorPlayerAction ? resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')) : '';
+	const characterNamingRules = options.characterNamingRules ?? '';
 
 	// Character naming rules may contain header placeholders, so substitute them before header resolution.
-	// Function replacements: a `$` sequence in the quoted passage is prose, not a replace substitution pattern.
-	return resolveRelivePromptHeaders(template.replaceAll('{{characterNamingRules}}', () => characterNamingRules.trim()))
+	// Function replacements: a `$` sequence in prose is not a replace substitution pattern.
+	return resolveRelivePromptHeaders(
+		`${roleTemplate.trimEnd()}\n\n${taskTemplate.trimStart()}`.replaceAll('{{characterNamingRules}}', () => characterNamingRules.trim())
+	)
 		.replaceAll('{{openingActionRule}}', () => openingActionRule)
-		.replaceAll('{{quotedPassage}}', () => buildQuotedPassageBlock(quotedPassage))
+		.replaceAll('{{quotedPassage}}', () => formatQuotedPassageBlockquote(options.quotedPassage))
 		.replace(/(?:\r?\n){3,}/g, '\n\n');
 }
 
@@ -127,7 +134,8 @@ async function loadPrompt(loader: PromptLoader, storyId?: string, storyName?: st
 }
 
 export async function buildReliveInitialMessages(params: BuildReliveInitialMessagesParams): Promise<ReliveInitialMessages> {
-	const [mainChatSystemPrompt, generalInstructions, roleTemplate, characterNamingRules] = await Promise.all([
+	const taskPromptLoader = params.quotedPassage?.trim() ? reliveQuotedPassageTaskPromptLoader : reliveFullSceneTaskPromptLoader;
+	const [mainChatSystemPrompt, generalInstructions, roleTemplate, taskTemplate, characterNamingRules] = await Promise.all([
 		params.mainChatSystemPrompt !== undefined
 			? Promise.resolve(params.mainChatSystemPrompt ?? '')
 			: loadPrompt(mainChatSystemPromptLoader, params.storyId, params.storyName),
@@ -135,6 +143,7 @@ export async function buildReliveInitialMessages(params: BuildReliveInitialMessa
 			? Promise.resolve(params.generalInstructions ?? '')
 			: loadPrompt(generalInstructionsLoader, params.storyId, params.storyName),
 		loadPrompt(reliveRolePromptLoader, params.storyId, params.storyName),
+		loadPrompt(taskPromptLoader, params.storyId, params.storyName),
 		params.characterNamingRules !== undefined
 			? Promise.resolve(params.characterNamingRules ?? '')
 			: loadPrompt(characterNamingRulesLoader, params.storyId, params.storyName),
@@ -146,7 +155,11 @@ export async function buildReliveInitialMessages(params: BuildReliveInitialMessa
 	});
 
 	const originalScene = buildOriginalSceneSection(params.message);
-	const rolePrompt = fillReliveRolePrompt(roleTemplate, params.quotedPassage, params.hasPriorPlayerAction, characterNamingRules);
+	const rolePrompt = composeRelivePrompt(roleTemplate, taskTemplate, {
+		quotedPassage: params.quotedPassage,
+		hasPriorPlayerAction: params.hasPriorPlayerAction,
+		characterNamingRules,
+	});
 	const pipelineContext: PipelineContext = {
 		worldContent: params.worldContent,
 		actPlot: params.actPlot ?? '',

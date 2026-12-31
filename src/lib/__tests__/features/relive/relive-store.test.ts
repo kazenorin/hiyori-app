@@ -1481,6 +1481,32 @@ describe('relive store — shared-prefix architecture', () => {
 		expect(sceneTwoParams.hasPriorPlayerAction).toBe(true);
 	});
 
+	it('passes hasPriorPlayerAction false when quotedExcerpt is provided even after a user message', async () => {
+		queueTurns([{ kind: 'present', toolCallId: 'call-1', narrativeSegment: 'Opening.', choices: ['A', 'B', 'C', 'D'] }]);
+		const priorUser: UIMessage = { id: 'm-user', role: 'user', content: 'I chose earlier.', sceneNumber: 1 };
+		const sceneTwoMessage: UIMessage = {
+			...targetMessage('m2'),
+			sceneNumber: 2,
+			content: 'Scene two body.',
+			variables: { ...SCENE_VARS, narrativeBody: 'Scene two body.' } as UIMessage['variables'],
+		};
+		hoisted.loadActLineMessagesFromDB.mockResolvedValue([targetMessage('m1'), priorUser, sceneTwoMessage]);
+
+		await store.startReliveSession({
+			actLineId: LINE,
+			storyId: STORY_ID,
+			message: sceneTwoMessage,
+			quotedExcerpt: 'Scene two body.',
+		});
+
+		const params = hoisted.buildReliveInitialMessages.mock.calls[0]![0] as {
+			hasPriorPlayerAction?: boolean;
+			quotedPassage?: string | null;
+		};
+		expect(params.hasPriorPlayerAction).toBe(false);
+		expect(params.quotedPassage).toBe('Scene two body.');
+	});
+
 	it('preserves multi-message shared prefixes across deleteLastReliveTurn, regenerateLastReliveTurn, and resolveCompileBoundary', async () => {
 		hoisted.buildReliveInitialMessages.mockResolvedValueOnce({
 			systemPrompt: 'SYSTEM PROMPT',

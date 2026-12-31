@@ -4,15 +4,27 @@ const promptMocks = vi.hoisted(() => {
 	const MAIN = 'MAIN SYSTEM\n\n{{generalInstructions}}';
 	const GENERAL = 'LOADED GENERAL';
 	const NAMING = 'NAMING RULES';
-	const ROLE = 'ROLE PROMPT\n\n{{originalSceneHeader}}\n\n{{characterNamingRules}}\n\n{{quotedPassage}}';
+	const ROLE = 'ROLE PROMPT\n\n{{originalSceneHeader}}\n\n{{characterNamingRules}}';
+	const FULL_TASK = 'FULL TASK\n\n{{openingActionRule}}\n\n{{narrativeBodyHeader}}';
+	const QUOTED_TASK = 'QUOTED TASK\n\n### {{quotedPassageHeader}}\n\n{{quotedPassage}}\n\n{{openingActionRule}}';
 	return {
 		MAIN,
 		GENERAL,
 		NAMING,
 		ROLE,
+		FULL_TASK,
+		QUOTED_TASK,
 		role: {
 			loadByStory: vi.fn(async () => ROLE),
 			loadDefault: vi.fn(async () => ROLE),
+		},
+		fullTask: {
+			loadByStory: vi.fn(async () => FULL_TASK),
+			loadDefault: vi.fn(async () => FULL_TASK),
+		},
+		quotedTask: {
+			loadByStory: vi.fn(async () => QUOTED_TASK),
+			loadDefault: vi.fn(async () => QUOTED_TASK),
 		},
 		mainChat: {
 			loadByStory: vi.fn(async () => MAIN),
@@ -31,6 +43,8 @@ const promptMocks = vi.hoisted(() => {
 
 vi.mock('#lib/fs/prompts.ts', () => ({
 	reliveRolePromptLoader: promptMocks.role,
+	reliveFullSceneTaskPromptLoader: promptMocks.fullTask,
+	reliveQuotedPassageTaskPromptLoader: promptMocks.quotedTask,
 	mainChatSystemPromptLoader: promptMocks.mainChat,
 	generalInstructionsLoader: promptMocks.general,
 	characterNamingRulesLoader: promptMocks.naming,
@@ -45,7 +59,7 @@ import {
 	buildOriginalSceneSection,
 	buildReliveInitialMessages,
 	buildReliveTurnDirectorNoteMessage,
-	fillReliveRolePrompt,
+	composeRelivePrompt,
 	resolveRelivePromptHeaders,
 } from '#lib/features/relive/relive-context.ts';
 import { resolveSharedSystemPrompt } from '#lib/definitions/pipeline-prompts.ts';
@@ -53,6 +67,10 @@ import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
 import enRolePrompt from '../../../fs/en/prompts/relive/relive-role-prompt.md?raw';
 import zhRolePrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-role-prompt.md?raw';
+import enFullSceneTaskPrompt from '../../../fs/en/prompts/relive/relive-full-scene-task-prompt.md?raw';
+import zhFullSceneTaskPrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-full-scene-task-prompt.md?raw';
+import enQuotedPassageTaskPrompt from '../../../fs/en/prompts/relive/relive-quoted-passage-task-prompt.md?raw';
+import zhQuotedPassageTaskPrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-quoted-passage-task-prompt.md?raw';
 import enCompilePrompt from '../../../fs/en/prompts/relive/relive-compile-prompt.md?raw';
 import zhCompilePrompt from '../../../fs/zh-Hant-HK/prompts/relive/relive-compile-prompt.md?raw';
 import enNamingRules from '../../../fs/en/prompts/character/character-naming-rules.md?raw';
@@ -104,6 +122,7 @@ describe('resolveRelivePromptHeaders', () => {
 			'{{backgroundHeader}}',
 			'{{narrativeBodyHeader}}',
 			'{{cgHeader}}',
+			'{{quotedPassageHeader}}',
 		].join('\n');
 
 		const out = resolveRelivePromptHeaders(template);
@@ -120,6 +139,7 @@ describe('resolveRelivePromptHeaders', () => {
 		expect(out).toContain(ls('common.headers.background'));
 		expect(out).toContain(ls('common.headers.narrativeBody'));
 		expect(out).toContain(ls('common.headers.cg'));
+		expect(out).toContain(ls('relive.headers.quotedPassage'));
 	});
 
 	it('preserves dollar sequences in prose', () => {
@@ -169,33 +189,43 @@ describe('buildOriginalSceneSection', () => {
 	});
 });
 
-describe('fillReliveRolePrompt', () => {
-	const TEMPLATE = '{{originalSceneHeader}} {{quotedPassage}}\n\nBEGIN RELIVE.';
+describe('composeRelivePrompt', () => {
+	const ROLE = 'ROLE\n\n{{originalSceneHeader}}\n\n{{characterNamingRules}}\n\n';
+	const TASK = '\n#### {{quotedPassageHeader}}\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBEGIN RELIVE.';
 
-	it('resolves headers and formats the quoted passage directive', () => {
-		const out = fillReliveRolePrompt(TEMPLATE, 'Sera did not draw her blade.\nEven so, the room went quiet.');
+	it('combines trimmed role and task templates and resolves headers plus formatted quoted passage', () => {
+		const out = composeRelivePrompt(ROLE, TASK, {
+			quotedPassage: 'Sera did not draw her blade.\nEven so, the room went quiet.',
+		});
 		expect(out).toContain(ls('relive.headers.originalScene'));
-		expect(out).toContain(ls('relive.headers.quotedPassage'));
+		expect(out).toContain(`#### ${ls('relive.headers.quotedPassage')}`);
 		expect(out).toContain('> Sera did not draw her blade.\n> Even so, the room went quiet.');
-		expect(out).toContain(ls('relive.descriptions.quotedPassage'));
 		expect(out).not.toMatch(/\{\{[^}]*\}\}/);
+		expect(out).not.toMatch(/(?:\r?\n){3,}/);
 	});
 
 	it('treats a whitespace-only quoted passage as absent', () => {
-		const out = fillReliveRolePrompt(TEMPLATE, '  \n ');
-		expect(out).not.toContain(ls('relive.headers.quotedPassage'));
-		expect(out).not.toContain(ls('relive.descriptions.quotedPassage'));
+		const out = composeRelivePrompt('ROLE', '# Task\n\n{{openingActionRule}}\n\n{{quotedPassage}}', {
+			quotedPassage: '  \n ',
+			hasPriorPlayerAction: true,
+		});
+		expect(out).not.toContain('> ');
+		expect(out).toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+		expect(out).not.toContain('{{');
 	});
 
 	it('collapses three or more consecutive newlines', () => {
-		const out = fillReliveRolePrompt('A\n\n\n\nB\n\n\n\n\nC', 'Passage.');
+		const out = composeRelivePrompt('A\n\n\n\nB', '\n\n\nC\n\n\n\nD', { quotedPassage: 'Passage.' });
 		expect(out).not.toMatch(/(?:\r?\n){3,}/);
-		expect(out).toContain('A\n\nB\n\nC');
+		expect(out).toContain('A\n\nB');
+		expect(out).toContain('C\n\nD');
 	});
 
 	it('preserves dollar replacement patterns in prose and quoted passages', () => {
 		const passage = "Costs $$5, $&, $`, $' here";
-		const out = fillReliveRolePrompt('Intro $& $1 $$.\n\n{{originalSceneHeader}}\n\n{{quotedPassage}}', passage);
+		const out = composeRelivePrompt('Intro $& $1 $$.\n\n{{originalSceneHeader}}\n\n{{quotedPassage}}', '', {
+			quotedPassage: passage,
+		});
 		expect(out).toContain('Intro $& $1 $$.');
 		expect(out).toContain(`> ${passage}`);
 		expect(out).not.toContain('{{originalSceneHeader}}');
@@ -207,8 +237,10 @@ describe('fillReliveRolePrompt', () => {
 		async (locale) => {
 			await loadLocaleStrings(locale);
 			try {
-				const template = '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.';
-				const out = fillReliveRolePrompt(template, null, true);
+				const out = composeRelivePrompt('# Role', '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.', {
+					quotedPassage: null,
+					hasPriorPlayerAction: true,
+				});
 
 				expect(out).not.toMatch(/\{\{[^}]*\}\}/);
 				expect(out).not.toContain('{{openingActionRule}}');
@@ -227,41 +259,49 @@ describe('fillReliveRolePrompt', () => {
 	);
 
 	it('omits the opening action rule for Scene 1 without blank-line gaps or leftovers', () => {
-		const template = '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.';
-		const out = fillReliveRolePrompt(template, null, false);
+		const out = composeRelivePrompt('ROLE', '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.', {
+			quotedPassage: null,
+			hasPriorPlayerAction: false,
+		});
 
-		expect(out).toBe('# Task\n\nBegin.');
+		expect(out).toBe('ROLE\n\n# Task\n\nBegin.');
 		expect(out).not.toContain('{{openingActionRule}}');
 		expect(out).not.toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
 		expect(out).not.toMatch(/(?:\r?\n){3,}/);
 	});
 
-	it('omits the opening action rule when a quoted passage is provided', () => {
-		const template = '# Task\n\n{{quotedPassage}}\n\n{{openingActionRule}}\n\nBegin.';
-		const out = fillReliveRolePrompt(template, 'Quoted line.', true);
+	it('never injects the opening action rule when a quoted passage is provided, even with a prior player action', () => {
+		const out = composeRelivePrompt('ROLE', '# Task\n\n{{openingActionRule}}\n\n{{quotedPassage}}', {
+			quotedPassage: 'Quoted line.',
+			hasPriorPlayerAction: true,
+		});
 
 		expect(out).not.toContain('{{openingActionRule}}');
 		expect(out).not.toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+		expect(out).not.toContain(`### ${ls('common.headers.playerResponse')}`);
 		expect(out).toContain('> Quoted line.');
 		expect(out).not.toMatch(/(?:\r?\n){3,}/);
 	});
 
 	it('does not resolve placeholders or dollar patterns inside the quoted passage', () => {
 		const passage = 'Literal {{scenesHeader}} and $& $1 $$.';
-		const out = fillReliveRolePrompt('{{openingActionRule}}\n\n{{quotedPassage}}', passage, false);
+		const out = composeRelivePrompt('ROLE', '# Task\n\n{{openingActionRule}}\n\n{{quotedPassage}}', {
+			quotedPassage: passage,
+			hasPriorPlayerAction: false,
+		});
 
 		expect(out).toContain(`> ${passage}`);
 		expect(out).toContain('Literal {{scenesHeader}} and $& $1 $$.');
 		expect(out).not.toContain('{{openingActionRule}}');
+		expect(out).not.toContain('{{quotedPassage}}');
 	});
 
 	it('substitutes character naming rules before resolving headers', () => {
-		const out = fillReliveRolePrompt(
-			'### Character Naming\n\n{{characterNamingRules}}\n\n{{cgHeader}}',
-			null,
-			false,
-			'Use `## {{characterProfilesHeader}}` or `# {{actSummaryHeader}}`.'
-		);
+		const out = composeRelivePrompt('### Character Naming\n\n{{characterNamingRules}}\n\n{{cgHeader}}', '# Task', {
+			quotedPassage: null,
+			hasPriorPlayerAction: false,
+			characterNamingRules: 'Use `## {{characterProfilesHeader}}` or `# {{actSummaryHeader}}`.',
+		});
 
 		expect(out).not.toMatch(/\{\{[^}]*\}\}/);
 		expect(out).toContain(`## ${ls('common.headers.characterProfiles')}`);
@@ -270,8 +310,12 @@ describe('fillReliveRolePrompt', () => {
 	});
 
 	it('preserves literal dollar sequences in character naming rules', () => {
-		const out = fillReliveRolePrompt('{{characterNamingRules}}', null, false, 'Costs $& $1 $$ here.');
-		expect(out).toBe('Costs $& $1 $$ here.');
+		const out = composeRelivePrompt('{{characterNamingRules}}', '# Task', {
+			quotedPassage: null,
+			hasPriorPlayerAction: false,
+			characterNamingRules: 'Costs $& $1 $$ here.',
+		});
+		expect(out).toBe('Costs $& $1 $$ here.\n\n# Task');
 	});
 });
 
@@ -287,11 +331,17 @@ describe('buildReliveInitialMessages', () => {
 		});
 
 		expect(promptMocks.role.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.quotedTask.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.fullTask.loadByStory).not.toHaveBeenCalled();
 		expect(promptMocks.mainChat.loadByStory).toHaveBeenCalledWith('s1', 'Story');
 		expect(promptMocks.general.loadByStory).toHaveBeenCalledWith('s1', 'Story');
 		expect(promptMocks.naming.loadByStory).toHaveBeenCalledWith('s1', 'Story');
 		const roleMessage = result.messages.at(-1)?.content;
 		expect(roleMessage).toContain(promptMocks.NAMING);
+		expect(roleMessage).toContain('QUOTED TASK');
+		expect(roleMessage).toContain(`### ${ls('relive.headers.quotedPassage')}`);
+		expect(roleMessage).toContain('> Quoted line.');
+		expect(roleMessage).not.toContain('{{');
 		expect(result.systemPrompt).toBe(
 			resolveSharedSystemPrompt({
 				mainChatSystemPrompt: promptMocks.MAIN,
@@ -313,6 +363,8 @@ describe('buildReliveInitialMessages', () => {
 		});
 
 		expect(promptMocks.role.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.fullTask.loadByStory).toHaveBeenCalledWith('s1', 'Story');
+		expect(promptMocks.quotedTask.loadByStory).not.toHaveBeenCalled();
 		expect(promptMocks.mainChat.loadByStory).not.toHaveBeenCalled();
 		expect(promptMocks.general.loadByStory).not.toHaveBeenCalled();
 		expect(promptMocks.naming.loadByStory).toHaveBeenCalledWith('s1', 'Story');
@@ -333,6 +385,8 @@ describe('buildReliveInitialMessages', () => {
 		});
 
 		expect(promptMocks.role.loadDefault).toHaveBeenCalled();
+		expect(promptMocks.fullTask.loadDefault).toHaveBeenCalled();
+		expect(promptMocks.quotedTask.loadDefault).not.toHaveBeenCalled();
 		expect(promptMocks.mainChat.loadDefault).toHaveBeenCalled();
 		expect(promptMocks.general.loadDefault).toHaveBeenCalled();
 		expect(promptMocks.naming.loadDefault).toHaveBeenCalled();
@@ -490,8 +544,8 @@ describe('buildReliveInitialMessages', () => {
 		expect(joined).not.toContain(`# ${ls('common.headers.upcomingScenePlot')}`);
 	});
 
-	it('forwards hasPriorPlayerAction to the role prompt', async () => {
-		promptMocks.role.loadDefault.mockResolvedValueOnce('ROLE PROMPT\n\n{{openingActionRule}}');
+	it('forwards hasPriorPlayerAction to the full-scene task prompt', async () => {
+		promptMocks.fullTask.loadDefault.mockResolvedValueOnce('FULL TASK\n\n{{openingActionRule}}');
 		const result = await buildReliveInitialMessages({
 			message: makeMessage(),
 			worldContent: WORLD,
@@ -502,45 +556,146 @@ describe('buildReliveInitialMessages', () => {
 		const roleMessage = result.messages.at(-1)?.content;
 		expect(typeof roleMessage).toBe('string');
 		expect(roleMessage as string).toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+		expect(roleMessage as string).toContain(`### ${ls('common.headers.playerResponse')}`);
+		expect(roleMessage as string).not.toContain('{{openingActionRule}}');
+	});
+
+	it.each([undefined, null, '', '   \n '])('uses the full-scene task prompt when quotedPassage is %s', async (quotedPassage) => {
+		const result = await buildReliveInitialMessages({
+			message: makeMessage(),
+			quotedPassage,
+			worldContent: WORLD,
+			previousActSummaries: [],
+		});
+
+		expect(promptMocks.fullTask.loadDefault).toHaveBeenCalledTimes(1);
+		expect(promptMocks.quotedTask.loadDefault).not.toHaveBeenCalled();
+		expect(promptMocks.quotedTask.loadByStory).not.toHaveBeenCalled();
+		const roleMessage = result.messages.at(-1)?.content as string;
+		expect(roleMessage).toContain('FULL TASK');
+		expect(roleMessage).not.toContain('QUOTED TASK');
+		expect(roleMessage).not.toContain('{{');
+	});
+
+	it('uses the quoted-passage task prompt, preserves quoted text verbatim, and never injects the opening action rule', async () => {
+		const passage = 'Quoted $& $1 $$ {{scenesHeader}} prose.';
+		const result = await buildReliveInitialMessages({
+			message: makeMessage(),
+			quotedPassage: passage,
+			worldContent: WORLD,
+			previousActSummaries: [],
+			hasPriorPlayerAction: true,
+		});
+
+		expect(promptMocks.quotedTask.loadDefault).toHaveBeenCalledTimes(1);
+		expect(promptMocks.fullTask.loadDefault).not.toHaveBeenCalled();
+		expect(promptMocks.fullTask.loadByStory).not.toHaveBeenCalled();
+		const roleMessage = result.messages.at(-1)?.content as string;
+		expect(roleMessage).toContain('QUOTED TASK');
+		expect(roleMessage).not.toContain('FULL TASK');
+		expect(roleMessage).toContain(`### ${ls('relive.headers.quotedPassage')}`);
+		expect(roleMessage).toContain(`> ${passage}`);
+		expect(roleMessage).not.toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+		expect(roleMessage).not.toContain(`### ${ls('common.headers.playerResponse')}`);
+		expect(roleMessage).not.toContain('{{quotedPassage}}');
+		expect(roleMessage).not.toContain('{{quotedPassageHeader}}');
+		expect(roleMessage).not.toContain('{{openingActionRule}}');
+		expect(roleMessage).not.toContain('{{characterNamingRules}}');
+		expect(roleMessage).not.toContain('{{originalSceneHeader}}');
+		expect(roleMessage).not.toMatch(/(?:\r?\n){3,}/);
 	});
 });
 
 describe('shipped relive prompts resolve cleanly across locales', () => {
-	const shippedRolePrompts = [
-		{ locale: 'en', template: enRolePrompt, namingRules: enNamingRules },
-		{ locale: 'zh-Hant-HK', template: zhRolePrompt, namingRules: zhNamingRules },
+	const shippedPrompts = [
+		{
+			locale: 'en',
+			roleTemplate: enRolePrompt,
+			fullTaskTemplate: enFullSceneTaskPrompt,
+			quotedTaskTemplate: enQuotedPassageTaskPrompt,
+			namingRules: enNamingRules,
+		},
+		{
+			locale: 'zh-Hant-HK',
+			roleTemplate: zhRolePrompt,
+			fullTaskTemplate: zhFullSceneTaskPrompt,
+			quotedTaskTemplate: zhQuotedPassageTaskPrompt,
+			namingRules: zhNamingRules,
+		},
 	];
 	const shippedCompilePrompts = [
 		{ locale: 'en', template: enCompilePrompt },
 		{ locale: 'zh-Hant-HK', template: zhCompilePrompt },
 	];
 
-	it.each(shippedRolePrompts)(
-		'$locale relive-role-prompt.md resolves every placeholder and preserves $ prose',
-		async ({ locale, template, namingRules }) => {
+	it.each(shippedPrompts)('$locale relive-role-prompt.md is a shared role preamble with no task content', ({ roleTemplate }) => {
+		const lines = roleTemplate.split('\n');
+		expect(lines).not.toContain('# Task');
+		expect(lines).not.toContain('# 任務');
+		expect(roleTemplate).not.toContain('{{openingActionRule}}');
+		expect(roleTemplate).not.toContain('{{quotedPassage}}');
+		expect(roleTemplate).not.toContain('{{playerResponseHeader}}');
+	});
+
+	it.each(shippedPrompts)(
+		'$locale relive-full-scene-task-prompt.md resolves cleanly with and without a prior player action',
+		async ({ locale, roleTemplate, fullTaskTemplate, namingRules }) => {
+			await loadLocaleStrings(locale);
+			const openingAction = resolveRelivePromptHeaders(ls('relive.descriptions.openingAction'));
+			for (const hasPriorPlayerAction of [false, true]) {
+				const out = composeRelivePrompt(roleTemplate, fullTaskTemplate, {
+					quotedPassage: null,
+					hasPriorPlayerAction,
+					characterNamingRules: namingRules,
+				});
+
+				expect(out).not.toMatch(/\{\{[^}]*\}\}/);
+				expect(out).not.toContain('{{');
+				expect(out).toContain(ls('relive.headers.originalScene'));
+				expect(out).toContain(ls('common.headers.directorNotes'));
+				expect(out).toContain(ls('common.headers.narrativeBody'));
+				expect(out).toContain(ls('common.headers.cg'));
+				expect(out).not.toContain('common.headers.');
+				expect(out).not.toMatch(/(?:\r?\n){3,}/);
+				expect(out).toContain(locale === 'en' ? 'proactive or aggressive' : '主動或強硬');
+				expect(out).toContain('evaluate-risk');
+				expect(out).toContain('suggest-character-name');
+				expect(out).not.toContain('introduce-character');
+				expect(out).not.toMatch(/light novel|trope|shuffle|random/i);
+				expect(out).not.toContain(ls('relive.headers.quotedPassage'));
+				expect(out).not.toContain(locale === 'en' ? 'quoted passage' : '引用段落');
+				if (hasPriorPlayerAction) {
+					expect(out).toContain(openingAction);
+					expect(out).toContain(`### ${ls('common.headers.playerResponse')}`);
+				} else {
+					expect(out).not.toContain(openingAction);
+				}
+			}
+		}
+	);
+
+	it.each(shippedPrompts)(
+		'$locale relive-quoted-passage-task-prompt.md resolves cleanly anchored to the nearest protagonist decision point',
+		async ({ locale, roleTemplate, quotedTaskTemplate, namingRules }) => {
 			await loadLocaleStrings(locale);
 			const passage = 'Quoted $& $1 $$ prose.';
-			const out = fillReliveRolePrompt(template, passage, false, namingRules);
+			const out = composeRelivePrompt(roleTemplate, quotedTaskTemplate, {
+				quotedPassage: passage,
+				hasPriorPlayerAction: true,
+				characterNamingRules: namingRules,
+			});
 
 			expect(out).not.toMatch(/\{\{[^}]*\}\}/);
 			expect(out).not.toContain('{{');
+			expect(out).toContain(`### ${ls('relive.headers.quotedPassage')}`);
 			expect(out).toContain(`> ${passage}`);
 			expect(out).toContain(ls('relive.headers.originalScene'));
-			expect(out).toContain(ls('common.headers.directorNotes'));
-			expect(out).toContain(ls('common.headers.narrativeBody'));
-			expect(out).toContain(ls('common.headers.cg'));
+			expect(out).not.toContain(`### ${ls('common.headers.playerResponse')}`);
+			expect(out).not.toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
+			expect(out).toContain(locale === 'en' ? 'nearest protagonist decision point' : '最近的主角決定點');
+			expect(out).toContain(locale === 'en' ? 'Preserve Earlier Text' : '保留先前原文');
 			expect(out).not.toContain('common.headers.');
 			expect(out).not.toMatch(/(?:\r?\n){3,}/);
-			expect(out).toContain(locale === 'en' ? 'proactive or aggressive' : '主動或強硬');
-			expect(out).toContain('evaluate-risk');
-			expect(out).toContain('suggest-character-name');
-			expect(out).not.toContain('introduce-character');
-			expect(out).not.toMatch(/light novel|trope|shuffle|random/i);
-
-			const openingOut = fillReliveRolePrompt(template, null, true, namingRules);
-			expect(openingOut).not.toMatch(/\{\{[^}]*\}\}/);
-			expect(openingOut).not.toContain('{{');
-			expect(openingOut).toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
 		}
 	);
 

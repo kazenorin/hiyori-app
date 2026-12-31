@@ -1089,10 +1089,6 @@ relive:
     originalScene: Original Scene to Relive
     quotedPassage: Relived passage
   descriptions:
-    quotedPassage: >-
-      Relive starting directly from the quoted passage above with no synthetic lead-in. Preserve all
-      preceding text verbatim without replaying it interactively, and pause at the first natural
-      protagonist decision point afterward.
     openingAction: >-
       This scene opens by enacting the player's committed decision from `### {{playerResponseHeader}}`
       at the end of `# {{scenesHeader}}`. Replay that opening action and its immediate result
@@ -1110,13 +1106,13 @@ relive:
   compile:
     instructions:
       finishEarly: >-
-        The player ended the relive session early. Compile what has played out so far (preserving any
-        pre-passage text verbatim) and call `submit_compiled_scene` with `narrativeBody` and updated
-        `cg`.
+        The player ended the relive session early. Compile what has played out so far—preserving all
+        original text prior to where Turn 1 began verbatim without duplication—and call
+        `submit_compiled_scene` with `narrativeBody` and updated `cg`.
       afterEnding: >-
-        The relive session has reached its ending. Compile the full scene (preserving any pre-passage
-        text verbatim) and call `submit_compiled_scene` with `narrativeBody` and updated single-line
-        `cg`.
+        The relive session has reached its ending. Compile the full scene—preserving all original
+        text prior to where Turn 1 began verbatim without duplication—and call
+        `submit_compiled_scene` with `narrativeBody` and updated single-line `cg`.
     toolResults:
       finishEarly: 'The player chose to finish the relive session early.'
       afterEnding: 'The relive session has reached its ending.'
@@ -1167,9 +1163,9 @@ relive:
       parameters:
         narrativeBody: >-
           Complete, uninterrupted narrative in the original POV, tense, and voice. Keep untouched
-          beats verbatim or near-verbatim (pre-passage text verbatim), weave every played turn and
-          player decision smoothly, close cleanly if ended early, and omit choices, tool names, or
-          meta text.
+          beats verbatim or near-verbatim (preserve all original text prior to where Turn 1 began
+          verbatim without duplication), weave every played turn and player decision smoothly, close
+          cleanly if ended early, and omit choices, tool names, or meta text.
         cg: >-
           Single-line Visual Novel CG description in the original CG's style matching the compiled
           scene's final visual state (or closely retaining the original if unchanged).

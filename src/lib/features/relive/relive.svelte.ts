@@ -750,7 +750,9 @@ export async function startReliveSession(params: StartReliveSessionParams): Prom
 		);
 		const scenesSections = buildScenesSections(priorMessages, scenesFromScene);
 		const hasPriorPlayerAction =
-			priorMessages.at(-1)?.role === 'user' && (scenesSections.at(-1)?.includes(`### ${playerResponseHeader()}`) ?? false);
+			!params.quotedExcerpt?.trim() &&
+			priorMessages.at(-1)?.role === 'user' &&
+			(scenesSections.at(-1)?.includes(`### ${playerResponseHeader()}`) ?? false);
 		const characterProfiles = formatCharacterProfilesSection(
 			profiles,
 			settings.characterProfileImportanceThreshold,
