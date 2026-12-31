@@ -4,6 +4,7 @@ export type SectionId =
 	| 'providers'
 	| 'roles'
 	| 'narrative'
+	| 'prompts'
 	| 'characterNames'
 	| 'tts'
 	| 'cloudSync'
