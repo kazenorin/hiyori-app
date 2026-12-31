@@ -1,9 +1,11 @@
 <script lang="ts">
 	import { Dialog } from '@skeletonlabs/skeleton-svelte';
-	import { ArrowLeft, X } from '@lucide/svelte';
+	import { ArrowLeft, BookOpen, ChevronRight, X } from '@lucide/svelte';
 	import { t } from '#lib/i18n/index.ts';
+	import { getActiveStoryId, getStories } from '#lib/stores/stories.svelte.ts';
 	import {
 		cancelPendingLeave,
+		closeSettingsDialog,
 		confirmPendingLeave,
 		getActiveSection,
 		getHasUnsavedChanges,
@@ -11,14 +13,20 @@
 		isSettingsDialogOpen,
 		requestActiveSection,
 		requestCloseSettingsDialog,
+		requestDiscardChanges,
 		type SectionId,
 	} from './settings-dialog-state.svelte';
+	import {
+		DEFAULT_STORY_SETTINGS_SECTION,
+		openStorySettingsDialog,
+	} from '#lib/features/story-settings/story-settings-dialog-state.svelte.ts';
 	import { getVisibleSections } from './settings-sections';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Modal from '#lib/components/ui/Modal.svelte';
 
 	const sections = $derived(getVisibleSections());
 	const active = $derived(sections.find((s) => s.id === getActiveSection()) ?? sections[0]);
+	const activeStory = $derived(getStories().find((s) => s.id === getActiveStoryId()) ?? null);
 	const hasUnsaved = $derived(getHasUnsavedChanges());
 	const confirmDiscardOpen = $derived(getPendingLeaveAction() !== null);
 
@@ -30,16 +38,28 @@
 		requestActiveSection(id);
 	}
 
+	function openActiveStorySettings(): void {
+		if (!activeStory) return;
+		const targetStoryId = activeStory.id;
+		requestDiscardChanges(() => {
+			closeSettingsDialog();
+			openStorySettingsDialog(targetStoryId, DEFAULT_STORY_SETTINGS_SECTION, { returnToSettings: true });
+		});
+	}
+
 	function handleEscapeKeyDown(event: KeyboardEvent): void {
 		if (document.querySelector('[data-modal-overlay]')) event.preventDefault();
 	}
 </script>
 
+<!-- Prevent Zag's layer stack from cascade-dismissing this root dialog when StorySettingsDialog unmounts. -->
 <Dialog
 	open={isSettingsDialogOpen()}
 	onOpenChange={handleOpenChange}
 	closeOnInteractOutside={!hasUnsaved}
+	onFocusOutside={(event) => event.preventDefault()}
 	onEscapeKeyDown={handleEscapeKeyDown}
+	onRequestDismiss={(event) => event.preventDefault()}
 >
 	<Dialog.Backdrop class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
 	<Dialog.Positioner class="fixed inset-0 z-50 flex items-center justify-center p-2 md:p-4">
@@ -70,6 +90,18 @@
 							{t(section.labelKey)}
 						</button>
 					{/each}
+					{#if activeStory}
+						<div class="h-4 w-px bg-surface-200-800 shrink-0 mx-0.5"></div>
+						<button
+							class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm shrink-0 transition-colors text-surface-500 hover:bg-surface-200-800"
+							type="button"
+							onclick={openActiveStorySettings}
+						>
+							<BookOpen size={16} class="shrink-0" />
+							<span class="max-w-36 truncate">{activeStory.name}</span>
+							<ChevronRight size={14} class="shrink-0" />
+						</button>
+					{/if}
 				</div>
 			</div>
 
@@ -90,6 +122,23 @@
 							{t(section.labelKey)}
 						</button>
 					{/each}
+					{#if activeStory}
+						<div class="border-t border-surface-200-800 mt-2 pt-2">
+							<p class="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-surface-500">
+								{t('storySettings.activeStorySection')}
+							</p>
+							<button
+								class="flex items-center gap-2 px-3 py-2 rounded-(--radius-base) text-sm text-left transition-colors text-surface-700-300 hover:bg-surface-200-800"
+								type="button"
+								title={activeStory.name}
+								onclick={openActiveStorySettings}
+							>
+								<BookOpen size={16} class="shrink-0" />
+								<span class="truncate flex-1">{activeStory.name}</span>
+								<ChevronRight size={14} class="shrink-0 text-surface-400" />
+							</button>
+						</div>
+					{/if}
 					<p class="mt-auto px-3 pt-3 text-xs text-surface-500">{t('settings.settingsAutoSaved')}</p>
 				</nav>
 

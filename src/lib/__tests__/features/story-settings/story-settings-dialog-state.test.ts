@@ -4,6 +4,7 @@ import {
 	closeStorySettingsDialog,
 	isStorySettingsDialogOpen,
 	getStorySettingsStoryId,
+	getStorySettingsReturnToSettings,
 	getActiveStorySettingsSection,
 	setActiveStorySettingsSection,
 	getStorySettingsHasUnsavedChanges,
@@ -42,6 +43,35 @@ describe('story-settings-dialog-state', () => {
 		expect(isStorySettingsDialogOpen()).toBe(true);
 		expect(getStorySettingsStoryId()).toBe('story-2');
 		expect(getActiveStorySettingsSection()).toBe('prompts');
+	});
+
+	it('getStorySettingsReturnToSettings defaults to false', () => {
+		expect(getStorySettingsReturnToSettings()).toBe(false);
+	});
+
+	it('openStorySettingsDialog sets returnToSettings when requested', () => {
+		openStorySettingsDialog('story-1', 'prompts', { returnToSettings: true });
+		expect(getStorySettingsReturnToSettings()).toBe(true);
+	});
+
+	it('re-opening without options resets returnToSettings to false', () => {
+		openStorySettingsDialog('story-1', 'prompts', { returnToSettings: true });
+		openStorySettingsDialog('story-2');
+		expect(getStorySettingsReturnToSettings()).toBe(false);
+	});
+
+	it('closeStorySettingsDialog resets returnToSettings to false', () => {
+		openStorySettingsDialog('story-1', 'prompts', { returnToSettings: true });
+		closeStorySettingsDialog();
+		expect(getStorySettingsReturnToSettings()).toBe(false);
+	});
+
+	it('confirmStorySettingsPendingLeave resets returnToSettings to false on confirmed close', () => {
+		openStorySettingsDialog('story-1', 'prompts', { returnToSettings: true });
+		setStorySettingsHasUnsavedChanges(true);
+		requestCloseStorySettingsDialog();
+		confirmStorySettingsPendingLeave();
+		expect(getStorySettingsReturnToSettings()).toBe(false);
 	});
 
 	it('openStorySettingsDialog resets stale dirty and pending state', () => {

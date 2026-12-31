@@ -5,15 +5,25 @@ export const DEFAULT_STORY_SETTINGS_SECTION: StorySettingsSectionId = 'prompts';
 export type StorySettingsPendingLeaveAction =
 	{ type: 'close' } | { type: 'section'; section: StorySettingsSectionId } | { type: 'custom'; onConfirm: () => void };
 
+export interface OpenStorySettingsOptions {
+	returnToSettings?: boolean;
+}
+
 let isOpen = $state(false);
 let storyId = $state<string | null>(null);
+let returnToSettings = $state(false);
 let activeSection = $state<StorySettingsSectionId>(DEFAULT_STORY_SETTINGS_SECTION);
 let hasUnsavedChanges = $state(false);
 let pendingLeaveAction = $state<StorySettingsPendingLeaveAction | null>(null);
 
-export function openStorySettingsDialog(targetStoryId: string, section: StorySettingsSectionId = DEFAULT_STORY_SETTINGS_SECTION): void {
+export function openStorySettingsDialog(
+	targetStoryId: string,
+	section: StorySettingsSectionId = DEFAULT_STORY_SETTINGS_SECTION,
+	options?: OpenStorySettingsOptions
+): void {
 	isOpen = true;
 	storyId = targetStoryId;
+	returnToSettings = options?.returnToSettings ?? false;
 	activeSection = section;
 	hasUnsavedChanges = false;
 	pendingLeaveAction = null;
@@ -22,6 +32,7 @@ export function openStorySettingsDialog(targetStoryId: string, section: StorySet
 export function closeStorySettingsDialog(): void {
 	isOpen = false;
 	storyId = null;
+	returnToSettings = false;
 	hasUnsavedChanges = false;
 	pendingLeaveAction = null;
 }
@@ -32,6 +43,10 @@ export function isStorySettingsDialogOpen(): boolean {
 
 export function getStorySettingsStoryId(): string | null {
 	return storyId;
+}
+
+export function getStorySettingsReturnToSettings(): boolean {
+	return returnToSettings;
 }
 
 export function getActiveStorySettingsSection(): StorySettingsSectionId {
@@ -88,6 +103,7 @@ export function confirmStorySettingsPendingLeave(): void {
 		case 'close':
 			isOpen = false;
 			storyId = null;
+			returnToSettings = false;
 			break;
 		case 'section':
 			activeSection = action.section;

@@ -3,6 +3,7 @@
 	import { ArrowLeft, X } from '@lucide/svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import { getStories } from '#lib/stores/stories.svelte.ts';
+	import { openSettingsDialog } from '#lib/features/settings/settings-dialog-state.svelte.ts';
 	import {
 		cancelStorySettingsPendingLeave,
 		closeStorySettingsDialog,
@@ -10,10 +11,12 @@
 		getActiveStorySettingsSection,
 		getStorySettingsHasUnsavedChanges,
 		getStorySettingsPendingLeaveAction,
+		getStorySettingsReturnToSettings,
 		getStorySettingsStoryId,
 		isStorySettingsDialogOpen,
 		requestActiveStorySettingsSection,
 		requestCloseStorySettingsDialog,
+		requestStorySettingsDiscardChanges,
 		type StorySettingsSectionId,
 	} from './story-settings-dialog-state.svelte';
 	import { getVisibleStorySettingsSections } from './story-settings-sections';
@@ -26,6 +29,7 @@
 	const active = $derived(visibleSections.find((s) => s.id === getActiveStorySettingsSection()) ?? visibleSections[0]);
 	const hasUnsaved = $derived(getStorySettingsHasUnsavedChanges());
 	const confirmDiscardOpen = $derived(getStorySettingsPendingLeaveAction() !== null);
+	const showBackToSettings = $derived(getStorySettingsReturnToSettings());
 
 	$effect(() => {
 		if (isStorySettingsDialogOpen() && !story) {
@@ -39,6 +43,13 @@
 
 	function select(id: StorySettingsSectionId): void {
 		requestActiveStorySettingsSection(id);
+	}
+
+	function handleBackToSettings(): void {
+		requestStorySettingsDiscardChanges(() => {
+			closeStorySettingsDialog();
+			openSettingsDialog();
+		});
 	}
 
 	function handleEscapeKeyDown(event: KeyboardEvent): void {
@@ -65,8 +76,8 @@
 				<button
 					class="btn btn-sm preset-tonal shrink-0 min-h-11 px-2"
 					type="button"
-					aria-label={t('settings.back')}
-					onclick={requestCloseStorySettingsDialog}
+					aria-label={showBackToSettings ? t('storySettings.backToSettings') : t('settings.back')}
+					onclick={showBackToSettings ? handleBackToSettings : requestCloseStorySettingsDialog}
 				>
 					<ArrowLeft size={18} />
 				</button>
@@ -86,11 +97,31 @@
 					{/each}
 				</div>
 				<span class="text-xs text-surface-500 truncate ml-auto min-w-0">{story?.name ?? ''}</span>
+				{#if showBackToSettings}
+					<button
+						class="btn btn-sm preset-tonal shrink-0 min-h-11 px-2"
+						type="button"
+						aria-label={t('settings.close')}
+						onclick={requestCloseStorySettingsDialog}
+					>
+						<X size={16} />
+					</button>
+				{/if}
 			</div>
 
 			<div class="flex flex-1 min-h-0">
 				<!-- Desktop left navigation -->
 				<nav class="hidden md:flex flex-col w-56 shrink-0 border-r border-surface-200-800 p-3 gap-1 overflow-y-auto">
+					{#if showBackToSettings}
+						<button
+							class="flex items-center gap-1.5 px-3 py-1.5 mb-1 rounded-(--radius-base) text-xs font-medium text-surface-600-400 hover:text-surface-900-100 hover:bg-surface-200-800 transition-colors text-left"
+							type="button"
+							onclick={handleBackToSettings}
+						>
+							<ArrowLeft size={14} class="shrink-0" />
+							<span>{t('storySettings.backToSettings')}</span>
+						</button>
+					{/if}
 					<div class="px-3 py-2 mb-1 border-b border-surface-200-800">
 						<p class="text-[11px] font-semibold uppercase tracking-wide text-surface-500">
 							{t('storySettings.title')}
