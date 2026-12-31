@@ -750,6 +750,7 @@
 		"settings": "Settings",
 		"memoryManager": "Memory Manager",
 		"fileManager": "File Manager",
+		"storySettings": "Story Settings",
 		"contextManagement": "Context Management",
 		"groupByActLine": "Group by Act Line",
 		"moreActions": "More actions",
@@ -798,6 +799,78 @@
 		"loadStory": "Load Save",
 		"zoomIn": "Increase font size",
 		"zoomOut": "Decrease font size"
+	},
+	"storySettings": {
+		"title": "Story Settings",
+		"section": {
+			"prompts": "Prompts"
+		},
+		"prompts": {
+			"description": "Customize key prompt files for this story. Files are only created when saved with changes.",
+			"primaryHeading": "Core Prompts",
+			"primaryDescription": "Foundational prompts that shape tone, rules, and narration across every scene.",
+			"modeBasedHeading": "Mode-Based Prompts",
+			"modeBasedDescription": "Prompts with two variants depending on the active plot or review mode.",
+			"items": {
+				"systemPrompt": {
+					"title": "System Prompt",
+					"description": "Top-level system identity and pipeline instructions sent at the start of every turn."
+				},
+				"generalInstructions": {
+					"title": "General Instructions",
+					"description": "Writing style guidelines, continuity rules, and immersion constraints."
+				},
+				"writerRole": {
+					"title": "Writer Role",
+					"description": "Scene prose crafting instructions, character fidelity, pacing, and ending rules."
+				}
+			},
+			"groups": {
+				"plotPlanner": {
+					"title": "Plot Planner",
+					"description": "Guides upcoming scene direction and narrative progression."
+				},
+				"gameMaster": {
+					"title": "Game Master",
+					"description": "Extracts active plot threads, decision context, and player choices."
+				},
+				"reviewer": {
+					"title": "Reviewer",
+					"description": "Checks drafted scenes for rule violations and continuity issues."
+				}
+			},
+			"modes": {
+				"guidance": "Guidance Mode",
+				"phaseEvent": "Phase Event Mode",
+				"quickReview": "Quick Review",
+				"standardReview": "Standard Review"
+			},
+			"status": {
+				"customized": "Customized",
+				"default": "Default"
+			},
+			"actions": {
+				"back": "All Prompts",
+				"open": "Open",
+				"copyToStory": "Copy to Story",
+				"copyFromStory": "Copy from Story",
+				"revertToDefault": "Revert to Default",
+				"reverting": "Reverting...",
+				"revertConfirm": "Confirm Revert",
+				"revertWarning": "This story's custom prompt file will be removed and replaced with the default version.",
+				"selectSourceStory": "Select a story to copy from...",
+				"noOtherStories": "No other stories with the same language are available.",
+				"noSourceOverrides": "No other stories have a customized version of this prompt.",
+				"copyToHint": "Customize this prompt before copying it to another story."
+			},
+			"toast": {
+				"saved": "Prompt override saved",
+				"revertedToDefault": "Prompt reverted to default",
+				"unchangedDefault": "Content matches default; no override file created",
+				"copiedToStory": "Prompt copied to {{story}}",
+				"copiedFromStory": "Prompt copied from {{story}}"
+			}
+		}
 	},
 	"bottomNav": {
 		"chat": "Chat",

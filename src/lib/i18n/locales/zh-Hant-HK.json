@@ -750,6 +750,7 @@
 		"settings": "設定",
 		"memoryManager": "記憶管理員",
 		"fileManager": "檔案管理員",
+		"storySettings": "故事設定",
 		"contextManagement": "背景管理",
 		"groupByActLine": "按故事線分組",
 		"moreActions": "更多操作",
@@ -798,6 +799,78 @@
 		"loadStory": "載入存檔",
 		"zoomIn": "放大字體",
 		"zoomOut": "縮小字體"
+	},
+	"storySettings": {
+		"title": "故事設定",
+		"section": {
+			"prompts": "提示詞"
+		},
+		"prompts": {
+			"description": "自訂此故事的關鍵提示詞檔案。只有在儲存變更時才會建立檔案。",
+			"primaryHeading": "核心提示詞",
+			"primaryDescription": "塑造每個場景的語氣、規則和敘述的基礎提示詞。",
+			"modeBasedHeading": "模式專屬提示詞",
+			"modeBasedDescription": "視目前啟用的劇情或審閱模式提供兩種變體的提示詞。",
+			"items": {
+				"systemPrompt": {
+					"title": "系統提示詞",
+					"description": "在每回合開始時傳送的頂層系統身分與流程指示。"
+				},
+				"generalInstructions": {
+					"title": "一般指示",
+					"description": "寫作風格指引、連貫性規則和沉浸感限制。"
+				},
+				"writerRole": {
+					"title": "寫手角色",
+					"description": "場景散文撰寫指示、角色忠實度、節奏和結尾規則。"
+				}
+			},
+			"groups": {
+				"plotPlanner": {
+					"title": "編劇",
+					"description": "引導接下來場景的方向和敘事推進。"
+				},
+				"gameMaster": {
+					"title": "GM",
+					"description": "擷取目前劇情線索、決策背景和玩家選項。"
+				},
+				"reviewer": {
+					"title": "審閱者",
+					"description": "檢查草稿場景是否有規則違規和連貫性問題。"
+				}
+			},
+			"modes": {
+				"guidance": "引導式",
+				"phaseEvent": "事件式",
+				"quickReview": "快速審閱",
+				"standardReview": "標準審閱"
+			},
+			"status": {
+				"customized": "已自訂",
+				"default": "預設"
+			},
+			"actions": {
+				"back": "所有提示詞",
+				"open": "開啟",
+				"copyToStory": "複製到故事",
+				"copyFromStory": "從故事複製",
+				"revertToDefault": "還原為預設值",
+				"reverting": "還原中...",
+				"revertConfirm": "確認還原",
+				"revertWarning": "此故事的自訂提示詞檔案將被移除，並以預設版本取代。",
+				"selectSourceStory": "選擇要複製來源的故事...",
+				"noOtherStories": "沒有其他使用相同語言的故事可供選擇。",
+				"noSourceOverrides": "沒有其他故事自訂了此提示詞。",
+				"copyToHint": "請先自訂此提示詞，再複製到其他故事。"
+			},
+			"toast": {
+				"saved": "提示詞覆寫已儲存",
+				"revertedToDefault": "提示詞已還原為預設值",
+				"unchangedDefault": "內容與預設相同；未建立覆寫檔案",
+				"copiedToStory": "提示詞已複製到 {{story}}",
+				"copiedFromStory": "已從 {{story}} 複製提示詞"
+			}
+		}
 	},
 	"bottomNav": {
 		"chat": "聊天",
