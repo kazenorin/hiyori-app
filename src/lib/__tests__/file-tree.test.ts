@@ -12,6 +12,7 @@ import {
 	CRITICAL_SYSTEM_FILENAMES,
 	renameFile,
 	deriveRenamedPath,
+	saveFileContent,
 } from '#lib/fs/file-tree.ts';
 
 describe('readDirectoryNodes — managedConfig classification', () => {
@@ -351,6 +352,27 @@ describe('deriveRenamedPath', () => {
 
 	it('throws when the new name contains a path separator', () => {
 		expect(() => deriveRenamedPath('a/b.md', 'sub/c.md')).toThrow();
+	});
+});
+
+describe('saveFileContent', () => {
+	let fs: InMemoryFileSystem;
+
+	beforeEach(() => {
+		fs = new InMemoryFileSystem();
+		fs.clear();
+		setFileSystem(fs);
+		vi.restoreAllMocks();
+	});
+
+	it('ensures parent directories when saving file content', async () => {
+		const writeSpy = vi.spyOn(fs, 'writeTextFileEnsuringDir');
+		const path = 'my-story/en/prompt-templates/writer/writer-role.md';
+
+		await saveFileContent(path, 'custom role');
+
+		expect(writeSpy).toHaveBeenCalledWith(path, 'custom role');
+		expect(await fs.readTextFile(path)).toBe('custom role');
 	});
 });
 

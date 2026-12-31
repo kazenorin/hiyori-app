@@ -185,7 +185,7 @@ export async function downloadFile(path: string): Promise<void> {
 }
 
 export async function saveFileContent(path: string, content: string): Promise<void> {
-	await fs.writeTextFile(path, content);
+	await fs.writeTextFileEnsuringDir(path, content);
 }
 
 export async function collectFilesInDir(dirPath: string): Promise<string[]> {
