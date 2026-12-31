@@ -2,7 +2,7 @@
 	import { Dialog } from '@skeletonlabs/skeleton-svelte';
 	import { ArrowLeft, BookOpen, ChevronRight, X } from '@lucide/svelte';
 	import { t } from '#lib/i18n/index.ts';
-	import { getActiveStoryId, getStories } from '#lib/stores/stories.svelte.ts';
+	import { getActiveStory } from '#lib/stores/stories.svelte.ts';
 	import {
 		cancelPendingLeave,
 		closeSettingsDialog,
@@ -26,7 +26,7 @@
 
 	const sections = $derived(getVisibleSections());
 	const active = $derived(sections.find((s) => s.id === getActiveSection()) ?? sections[0]);
-	const activeStory = $derived(getStories().find((s) => s.id === getActiveStoryId()) ?? null);
+	const activeStory = $derived(getActiveStory());
 	const hasUnsaved = $derived(getHasUnsavedChanges());
 	const confirmDiscardOpen = $derived(getPendingLeaveAction() !== null);
 
@@ -128,7 +128,7 @@
 								{t('storySettings.activeStorySection')}
 							</p>
 							<button
-								class="flex items-center gap-2 px-3 py-2 rounded-(--radius-base) text-sm text-left transition-colors text-surface-700-300 hover:bg-surface-200-800"
+								class="w-full flex items-center gap-2 px-3 py-2 rounded-(--radius-base) text-sm text-left transition-colors text-surface-700-300 hover:bg-surface-200-800"
 								type="button"
 								title={activeStory.name}
 								onclick={openActiveStorySettings}

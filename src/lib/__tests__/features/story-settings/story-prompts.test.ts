@@ -764,6 +764,8 @@ describe('prompt file extensions', () => {
 		expect(isAllowedPromptFileName('prompt.docx')).toBe(false);
 		expect(isAllowedPromptFileName('md')).toBe(false);
 		expect(isAllowedPromptFileName('txt')).toBe(false);
+		expect(isAllowedPromptFileName('.md')).toBe(false);
+		expect(isAllowedPromptFileName('.txt')).toBe(false);
 		expect(isAllowedPromptFileName('')).toBe(false);
 		expect(isAllowedPromptFileName('   ')).toBe(false);
 	});

@@ -60,7 +60,7 @@ export const ALLOWED_PROMPT_FILE_EXTENSIONS = ['.txt', '.md'] as const;
 
 export function isAllowedPromptFileName(fileName: string): boolean {
 	const trimmed = fileName.trim().toLowerCase();
-	return ALLOWED_PROMPT_FILE_EXTENSIONS.some((extension) => trimmed.endsWith(extension));
+	return ALLOWED_PROMPT_FILE_EXTENSIONS.some((extension) => trimmed.length > extension.length && trimmed.endsWith(extension));
 }
 
 export interface PromptPlaceholderDiff {

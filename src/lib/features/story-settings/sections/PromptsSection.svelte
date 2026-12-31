@@ -25,6 +25,7 @@
 		copyPromptToStory,
 		diffPromptPlaceholders,
 		getStoryPromptOverrideStatuses,
+		isAllowedPromptFileName,
 		listCopySourceStories,
 		listCopyTargetStories,
 		loadStoryPrompt,
@@ -555,6 +556,7 @@
 					saveError={savePromptError}
 					editorHeightClass="h-[46dvh] md:h-[52dvh]"
 					allowedFileExtensions={ALLOWED_PROMPT_FILE_EXTENSIONS}
+					validateFileName={isAllowedPromptFileName}
 					loadFileLabel={t('storySettings.prompts.actions.loadFromFile')}
 					invalidFileTypeMessage={t('storySettings.prompts.errors.invalidFileType')}
 					readFileErrorMessage={t('storySettings.prompts.errors.readFileFailed')}

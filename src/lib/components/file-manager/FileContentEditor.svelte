@@ -14,6 +14,7 @@
 		saveError?: string | null;
 		editorHeightClass?: string;
 		allowedFileExtensions?: readonly string[];
+		validateFileName?: (fileName: string) => boolean;
 		loadFileLabel?: string;
 		invalidFileTypeMessage?: string;
 		readFileErrorMessage?: string;
@@ -35,6 +36,7 @@
 		saveError = null,
 		editorHeightClass = 'h-[70dvh]',
 		allowedFileExtensions,
+		validateFileName,
 		loadFileLabel = 'Load from File',
 		invalidFileTypeMessage = 'Unsupported file type',
 		readFileErrorMessage = 'Failed to read file',
@@ -56,6 +58,7 @@
 	let fileInput = $state<HTMLInputElement | null>(null);
 	let fileLoadError = $state<string | null>(null);
 	let wasEditing = false;
+	let destroyed = false;
 
 	const isDirty = $derived(isEditing && editContent !== normalizedContent);
 
@@ -76,10 +79,18 @@
 		onDraftChange?.(isEditing ? editContent : normalizedContent);
 	});
 
+	$effect(() => () => {
+		destroyed = true;
+	});
+
 	function isAllowedFile(fileName: string): boolean {
+		if (validateFileName) return validateFileName(fileName);
 		if (!allowedFileExtensions || allowedFileExtensions.length === 0) return false;
 		const trimmed = fileName.trim().toLowerCase();
-		return allowedFileExtensions.some((extension) => trimmed.endsWith(extension.trim().toLowerCase()));
+		return allowedFileExtensions.some((extension) => {
+			const normalizedExt = extension.trim().toLowerCase();
+			return normalizedExt.length > 0 && trimmed.length > normalizedExt.length && trimmed.endsWith(normalizedExt);
+		});
 	}
 
 	async function handleFileInputChange(event: Event) {
@@ -94,6 +105,7 @@
 		}
 		try {
 			const text = await file.text();
+			if (destroyed) return;
 			editContent = normalize(text);
 			wasEditing = true;
 			isEditing = true;
@@ -101,6 +113,7 @@
 			fileLoadError = null;
 			onFileLoaded?.(file.name);
 		} catch {
+			if (destroyed) return;
 			fileLoadError = readFileErrorMessage;
 			onFileLoadError?.(readFileErrorMessage);
 		}
