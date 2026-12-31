@@ -71,7 +71,6 @@
 		<Dialog.Content
 			class="bg-surface-50-950 border border-surface-200-800 rounded-xl shadow-2xl w-[95vw] max-w-4xl h-[90dvh] md:h-[85dvh] flex flex-col overflow-hidden outline-none"
 		>
-			<!-- Mobile top bar: back button + horizontally scrollable pill tabs -->
 			<div class="md:hidden flex items-center gap-2 p-2 border-b border-surface-200-800 shrink-0">
 				<button
 					class="btn btn-sm preset-tonal shrink-0 min-h-11 px-2"
@@ -85,7 +84,7 @@
 					{#each visibleSections as section (section.id)}
 						<button
 							class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm shrink-0 transition-colors {section.id === active?.id
-								? 'bg-primary-500 text-white'
+								? 'preset-filled-primary-500'
 								: 'text-surface-500 hover:bg-surface-200-800'}"
 							type="button"
 							aria-current={section.id === active?.id ? 'true' : undefined}
@@ -110,7 +109,6 @@
 			</div>
 
 			<div class="flex flex-1 min-h-0">
-				<!-- Desktop left navigation -->
 				<nav class="hidden md:flex flex-col w-56 shrink-0 border-r border-surface-200-800 p-3 gap-1 overflow-y-auto">
 					{#if showBackToSettings}
 						<button
@@ -151,7 +149,6 @@
 					{/each}
 				</nav>
 
-				<!-- Right content pane -->
 				<div class="flex-1 flex flex-col min-w-0">
 					<header class="flex items-start justify-between gap-4 p-4 border-b border-surface-200-800 shrink-0">
 						<div>

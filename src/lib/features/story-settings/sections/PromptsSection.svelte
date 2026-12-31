@@ -1,16 +1,14 @@
 <script lang="ts">
-	import { tick } from 'svelte';
 	import type { Story } from '#lib/db/stories.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
-	import FileContentEditor from '#lib/components/file-manager/FileContentEditor.svelte';
-	import FileCopyPanel from '#lib/components/file-manager/FileCopyPanel.svelte';
-	import PromptPlaceholderWarning from '#lib/components/file-manager/PromptPlaceholderWarning.svelte';
+	import PromptEditorView from '#lib/components/prompts/PromptEditorView.svelte';
+	import PromptModeRow from '#lib/components/prompts/PromptModeRow.svelte';
+	import PromptStatusBadge from '#lib/components/prompts/PromptStatusBadge.svelte';
 	import { createFileActionState, type FileActionState } from '#lib/features/file-actions.ts';
 	import { getActiveActLine, getActiveStoryId, getStories } from '#lib/stores/stories.svelte.ts';
 	import { settings } from '#lib/stores/settings.svelte.ts';
 	import { toaster } from '#lib/stores/toaster.svelte.ts';
-	import { getLanguageFromPath } from '#lib/fs/file-tree.ts';
 	import {
 		MODE_PROMPT_GROUPS,
 		PRIMARY_PROMPTS,
@@ -21,12 +19,10 @@
 		type PromptEntryId,
 	} from '../story-prompt-catalog.ts';
 	import {
-		ALLOWED_PROMPT_FILE_EXTENSIONS,
 		copyPromptFromStory,
 		copyPromptToStory,
 		diffPromptPlaceholders,
 		getStoryPromptOverrideStatuses,
-		isAllowedPromptFileName,
 		listCopySourceStories,
 		listCopyTargetStories,
 		loadStoryPrompt,
@@ -59,7 +55,6 @@
 
 	let actions = $state<FileActionState>(createFileActionState());
 	let showRevertConfirm = $state(false);
-	let revertCancelBtn = $state<HTMLButtonElement | null>(null);
 	let copyPanelMode = $state<'from' | 'to' | null>(null);
 	let copySourceOptions = $state<CopySourceStoryOption[]>([]);
 	let copyTargetOptions = $state<CopyTargetStoryOption[]>([]);
@@ -92,6 +87,8 @@
 	const selectedTarget = $derived(
 		copyPanelMode === 'to' ? (copyTargetOptions.find((option) => option.story.id === selectedCopyValue) ?? null) : null
 	);
+	const copyFromOptions = $derived(copySourceOptions.map((option) => ({ value: option.overridePath, label: option.story.name })));
+	const copyToOptions = $derived(copyTargetOptions.map((option) => ({ value: option.story.id, label: option.story.name })));
 	const isBusy = $derived(actions.isExporting || actions.isDeleting || actions.isCopying || actions.isRestoring || actions.isRenaming);
 
 	function initialGroupModes(): Record<ModePromptGroupId, ModePromptVariantMode> {
@@ -126,14 +123,6 @@
 	});
 
 	$effect(() => {
-		if (showRevertConfirm) {
-			void tick().then(() => {
-				revertCancelBtn?.focus();
-			});
-		}
-	});
-
-	$effect(() => {
 		return () => {
 			setStorySettingsHasUnsavedChanges(false);
 		};
@@ -158,17 +147,22 @@
 		actions.actionError = null;
 	}
 
-	async function loadPromptFor(storyId: string, locale: string, relativePath: string): Promise<void> {
-		const requestId = ++loadRequestId;
-		isLoadingPrompt = true;
-		loadPromptError = null;
-		loadedPrompt = null;
+	function resetEditorState(loading: boolean): void {
 		isEditing = false;
-		savePromptError = null;
-		editorDraft = '';
 		showRevertConfirm = false;
 		closeCopyPanel();
+		savePromptError = null;
+		loadPromptError = null;
+		editorDraft = '';
+		loadedPrompt = null;
+		isLoadingPrompt = loading;
 		actions.actionError = null;
+		setStorySettingsHasUnsavedChanges(false);
+	}
+
+	async function loadPromptFor(storyId: string, locale: string, relativePath: string): Promise<void> {
+		const requestId = ++loadRequestId;
+		resetEditorState(true);
 		try {
 			const result = await loadStoryPrompt(storyId, locale, relativePath);
 			if (requestId !== loadRequestId) return;
@@ -183,39 +177,20 @@
 
 	function openEntry(id: PromptEntryId): void {
 		selectedEntry = id;
-		isEditing = false;
-		showRevertConfirm = false;
-		closeCopyPanel();
-		savePromptError = null;
-		loadPromptError = null;
-		editorDraft = '';
-		loadedPrompt = null;
-		isLoadingPrompt = true;
+		resetEditorState(true);
 	}
 
 	function goBack(): void {
 		selectedEntry = null;
-		isEditing = false;
-		showRevertConfirm = false;
-		closeCopyPanel();
-		savePromptError = null;
-		loadPromptError = null;
-		editorDraft = '';
-		loadedPrompt = null;
-		isLoadingPrompt = false;
 		loadRequestId++;
-		actions.actionError = null;
-		setStorySettingsHasUnsavedChanges(false);
+		resetEditorState(false);
 	}
 
 	function setGroupMode(group: ModePromptGroup, mode: ModePromptVariantMode, inHeader: boolean): void {
 		if (groupModes[group.id] === mode) return;
 		const apply = () => {
 			if (inHeader) {
-				showRevertConfirm = false;
-				closeCopyPanel();
-				actions.actionError = null;
-				savePromptError = null;
+				resetEditorState(true);
 			}
 			groupModes[group.id] = mode;
 		};
@@ -309,9 +284,11 @@
 	function handleCopyToConfirm(value: string): void {
 		const currentOverridePath = loadedPrompt?.overridePath;
 		const target = copyTargetOptions.find((option) => option.story.id === value);
+		const targetPath = activeRelativePath;
+		const requestId = loadRequestId;
 		if (!currentOverridePath || !target) return;
 		void copyPromptToStory(actions, currentOverridePath, target.story, async () => {
-			closeCopyPanel();
+			if (activeRelativePath === targetPath && loadRequestId === requestId) closeCopyPanel();
 			toaster.success({ title: t('storySettings.prompts.toast.copiedToStory', { story: target.story.name }) });
 		});
 	}
@@ -385,19 +362,13 @@
 					<button
 						type="button"
 						class="bg-surface-100-900 border border-primary-500/30 hover:border-primary-500/60 hover:bg-surface-200-800 rounded-xl p-4 text-left flex flex-col gap-2.5 transition-colors"
-						onclick={() => requestStorySettingsDiscardChanges(() => openEntry(prompt.id))}
+						onclick={() => openEntry(prompt.id)}
 					>
 						<span class="flex items-start justify-between gap-2">
 							<span class="size-9 rounded-lg bg-primary-500/15 text-primary-600-400 flex items-center justify-center">
 								<Icon name={prompt.icon} class="size-4.5" />
 							</span>
-							<span
-								class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium {customized
-									? 'bg-primary-500/15 text-primary-600-400'
-									: 'bg-surface-200-800 text-surface-500'}"
-							>
-								{customized ? t('storySettings.prompts.status.customized') : t('storySettings.prompts.status.default')}
-							</span>
+							<PromptStatusBadge {customized} />
 						</span>
 						<span class="block flex-1 space-y-1">
 							<span class="block font-semibold text-sm text-surface-900-100">{t(prompt.titleKey)}</span>
@@ -420,212 +391,64 @@
 			</div>
 			<div class="space-y-2">
 				{#each MODE_PROMPT_GROUPS as group (group.id)}
-					{const activeVariant = $derived(activeVariantFor(group))}
-					{const customized = $derived(Boolean(overrideStatuses[activeVariant.relativePath]))}
-					<div
-						class="bg-surface-100-900/70 border border-surface-200-800 rounded-lg p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-					>
-						<button
-							type="button"
-							class="flex min-w-0 flex-1 items-start gap-3 text-left"
-							onclick={() => requestStorySettingsDiscardChanges(() => openEntry(group.id))}
-						>
-							<span class="size-9 rounded-lg bg-surface-200-800 text-surface-600-400 flex items-center justify-center shrink-0">
-								<Icon name={group.icon} class="size-4.5" />
-							</span>
-							<span class="block min-w-0 flex-1">
-								<span class="flex flex-wrap items-center gap-2">
-									<span class="font-semibold text-sm text-surface-900-100">{t(group.titleKey)}</span>
-									<span
-										class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium {customized
-											? 'bg-primary-500/15 text-primary-600-400'
-											: 'bg-surface-200-800 text-surface-500'}"
-									>
-										{customized ? t('storySettings.prompts.status.customized') : t('storySettings.prompts.status.default')}
-									</span>
-								</span>
-								<span class="block text-xs text-surface-600-400 mt-0.5">{t(group.descriptionKey)}</span>
-								<span class="block font-mono text-[11px] text-surface-500 truncate mt-1">
-									{activeVariant.relativePath}
-								</span>
-							</span>
-						</button>
-						<div class="flex flex-wrap items-center gap-2 shrink-0">
-							{@render modeToggle(group, false)}
-							<button
-								class="btn preset-tonal text-xs gap-1"
-								type="button"
-								onclick={() => requestStorySettingsDiscardChanges(() => openEntry(group.id))}
-							>
-								{t('storySettings.prompts.actions.open')}
-							</button>
-						</div>
-					</div>
+					<PromptModeRow
+						{group}
+						activeMode={groupModes[group.id]}
+						customizedStatuses={overrideStatuses}
+						onOpen={() => openEntry(group.id)}
+						onSelectMode={(mode) => setGroupMode(group, mode, false)}
+					/>
 				{/each}
 			</div>
 		</section>
 	</div>
 {:else}
-	<div>
-		<div class="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-surface-200-800">
-			<div class="flex items-start gap-3 min-w-0">
-				<button class="btn preset-tonal text-xs gap-1 shrink-0" type="button" onclick={() => requestStorySettingsDiscardChanges(goBack)}>
-					<Icon name="chevron-left" class="size-4" />
-					{t('storySettings.prompts.actions.back')}
-				</button>
-				<div class="min-w-0">
-					<div class="flex flex-wrap items-center gap-2">
-						<h3 class="text-sm font-semibold text-surface-900-100">{t(activeTitleKey)}</h3>
-						<span
-							class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium {activeIsCustomized
-								? 'bg-primary-500/15 text-primary-600-400'
-								: 'bg-surface-200-800 text-surface-500'}"
-						>
-							{activeIsCustomized ? t('storySettings.prompts.status.customized') : t('storySettings.prompts.status.default')}
-						</span>
-					</div>
-					<p class="font-mono text-[11px] text-surface-500 truncate">{activeRelativePath}</p>
-				</div>
-			</div>
-			{#if activeGroup}
-				{@render modeToggle(activeGroup, true)}
-			{/if}
-		</div>
-
-		{#if isLoadingPrompt}
-			<div class="flex items-center justify-center gap-2 py-10 text-xs text-surface-500">
-				<Icon name="loader-circle" class="size-4 animate-spin" />
-				<span>{t('fileManager.loadingFiles')}</span>
-			</div>
-		{:else if loadPromptError}
-			<p class="text-sm text-error-500">{loadPromptError}</p>
-		{:else if loadedPrompt && activeRelativePath}
-			{#key activeRelativePath}
-				{#if placeholderDiff}
-					<PromptPlaceholderWarning diff={placeholderDiff} />
-				{/if}
-				<FileContentEditor
-					content={loadedPrompt.content}
-					lang={getLanguageFromPath(activeRelativePath)}
-					editable={true}
-					bind:isEditing
-					isSaving={isSavingPrompt}
-					saveError={savePromptError}
-					editorHeightClass="h-[46dvh] md:h-[52dvh]"
-					allowedFileExtensions={ALLOWED_PROMPT_FILE_EXTENSIONS}
-					validateFileName={isAllowedPromptFileName}
-					loadFileLabel={t('storySettings.prompts.actions.loadFromFile')}
-					invalidFileTypeMessage={t('storySettings.prompts.errors.invalidFileType')}
-					readFileErrorMessage={t('storySettings.prompts.errors.readFileFailed')}
-					onDirtyChange={(dirty) => setStorySettingsHasUnsavedChanges(dirty)}
-					onRequestDiscard={(confirm) => requestStorySettingsDiscardChanges(confirm)}
-					onDraftChange={(draft) => (editorDraft = draft)}
-					onFileLoaded={() => toaster.info({ title: t('storySettings.prompts.toast.loadedFromFile') })}
-					onSave={handleSavePrompt}
-					actionBar={promptActionBar}
-				/>
-			{/key}
-		{/if}
-	</div>
+	<PromptEditorView
+		onBack={() => requestStorySettingsDiscardChanges(goBack)}
+		titleKey={activeTitleKey}
+		isCustomized={activeIsCustomized}
+		relativePath={activeRelativePath}
+		{activeGroup}
+		activeMode={activeGroup ? groupModes[activeGroup.id] : null}
+		customizedStatuses={overrideStatuses}
+		onSelectMode={(mode) => {
+			if (activeGroup) setGroupMode(activeGroup, mode, true);
+		}}
+		isLoading={isLoadingPrompt}
+		loadError={loadPromptError}
+		editorKey={activeRelativePath ?? ''}
+		{placeholderDiff}
+		content={loadedPrompt?.content ?? null}
+		bind:isEditing
+		isSaving={isSavingPrompt}
+		saveError={savePromptError}
+		onSave={handleSavePrompt}
+		onDirtyChange={setStorySettingsHasUnsavedChanges}
+		onRequestDiscard={requestStorySettingsDiscardChanges}
+		onDraftChange={(draft) => (editorDraft = draft)}
+		{isBusy}
+		copyToHint={t('storySettings.prompts.actions.copyToHint')}
+		resetLabel={t('storySettings.prompts.actions.revertToDefault')}
+		resetWarning={t('storySettings.prompts.actions.revertWarning')}
+		resetConfirmLabel={t('storySettings.prompts.actions.revertConfirm')}
+		resetBusyLabel={t('storySettings.prompts.actions.reverting')}
+		bind:showResetConfirm={showRevertConfirm}
+		onStartReset={startRevertConfirm}
+		onConfirmReset={handleRevertConfirm}
+		{copyPanelMode}
+		{copyListLoading}
+		{copyFromOptions}
+		{copyToOptions}
+		bind:selectedCopyValue
+		copyFromEmptyMessage={t('storySettings.prompts.actions.noSourceOverrides')}
+		copyFromWarningMessage={loadedPrompt?.hasOverride && selectedCopyValue ? t('fileManager.overrideExists') : null}
+		copyToEmptyMessage={t('storySettings.prompts.actions.noOtherStories')}
+		copyToWarningMessage={selectedTarget?.hasExistingOverride ? t('fileManager.overrideExists') : null}
+		onToggleCopyFrom={toggleCopyFrom}
+		onToggleCopyTo={toggleCopyTo}
+		onCloseCopyPanel={closeCopyPanel}
+		onCopyFromConfirm={handleCopyFromConfirm}
+		onCopyToConfirm={handleCopyToConfirm}
+		actionError={actions.actionError}
+	/>
 {/if}
-
-{#snippet modeToggle(group: ModePromptGroup, inHeader: boolean)}
-	<div class="inline-flex rounded-lg bg-surface-200-800 p-0.5" role="group" aria-label={t(group.titleKey)}>
-		{#each group.variants as variant (variant.mode)}
-			{const isActive = $derived(groupModes[group.id] === variant.mode)}
-			<button
-				type="button"
-				class="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[11px] transition-colors {isActive
-					? 'bg-surface-50-950 text-primary-600-400 font-medium shadow-xs'
-					: 'text-surface-600-400 hover:text-surface-900-100'}"
-				aria-pressed={isActive}
-				onclick={(e) => {
-					e.stopPropagation();
-					setGroupMode(group, variant.mode, inHeader);
-				}}
-			>
-				{#if overrideStatuses[variant.relativePath]}
-					<span class="size-1.5 rounded-full bg-primary-500 shrink-0" aria-hidden="true"></span>
-				{/if}
-				{t(variant.labelKey)}
-			</button>
-		{/each}
-	</div>
-{/snippet}
-
-{#snippet promptActionBar()}
-	<div class="flex flex-wrap items-center gap-2 mb-2">
-		<button class="btn preset-tonal text-xs gap-1" type="button" onclick={toggleCopyFrom}>
-			<Icon name="copy-duplicate" class="size-3.5" />
-			{t('storySettings.prompts.actions.copyFromStory')}
-		</button>
-		<button
-			class="btn preset-tonal text-xs gap-1"
-			type="button"
-			onclick={toggleCopyTo}
-			disabled={!loadedPrompt?.hasOverride}
-			title={!loadedPrompt?.hasOverride ? t('storySettings.prompts.actions.copyToHint') : undefined}
-		>
-			<Icon name="copy-duplicate" class="size-3.5" />
-			{t('storySettings.prompts.actions.copyToStory')}
-		</button>
-		{#if loadedPrompt?.hasOverride && !showRevertConfirm}
-			<button class="btn preset-tonal text-xs gap-1" type="button" onclick={startRevertConfirm}>
-				<Icon name="refresh-arrows" class="size-3.5" />
-				{t('storySettings.prompts.actions.revertToDefault')}
-			</button>
-		{/if}
-	</div>
-
-	{#if showRevertConfirm && loadedPrompt?.hasOverride}
-		<div class="border border-error-500/30 bg-error-500/5 rounded-lg p-3 mb-2 space-y-2">
-			<p class="text-xs text-surface-700-300">{t('storySettings.prompts.actions.revertWarning')}</p>
-			<div class="flex flex-wrap items-center gap-2">
-				<button class="btn preset-filled-error text-xs gap-1" type="button" onclick={handleRevertConfirm} disabled={isBusy}>
-					<Icon name="refresh-arrows" class="size-3.5" />
-					{isBusy ? t('storySettings.prompts.actions.reverting') : t('storySettings.prompts.actions.revertConfirm')}
-				</button>
-				<button bind:this={revertCancelBtn} class="btn preset-tonal text-xs" type="button" onclick={() => (showRevertConfirm = false)}>
-					{t('fileManager.cancel')}
-				</button>
-			</div>
-		</div>
-	{/if}
-
-	{#if copyPanelMode}
-		{#if copyListLoading}
-			<div class="border border-surface-200-800 rounded-lg p-3 mb-2 flex items-center gap-2 text-xs text-surface-500">
-				<Icon name="loader-circle" class="size-4 animate-spin" />
-				<span>{t('fileManager.loadingFiles')}</span>
-			</div>
-		{:else if copyPanelMode === 'from'}
-			<FileCopyPanel
-				options={copySourceOptions.map((option) => ({ value: option.overridePath, label: option.story.name }))}
-				bind:selectedValue={selectedCopyValue}
-				placeholder={t('storySettings.prompts.actions.selectSourceStory')}
-				confirmLabel={t('storySettings.prompts.actions.copyFromStory')}
-				emptyMessage={t('storySettings.prompts.actions.noSourceOverrides')}
-				warningMessage={loadedPrompt?.hasOverride && selectedCopyValue ? t('fileManager.overrideExists') : null}
-				{isBusy}
-				onConfirm={handleCopyFromConfirm}
-				onCancel={closeCopyPanel}
-			/>
-		{:else}
-			<FileCopyPanel
-				options={copyTargetOptions.map((option) => ({ value: option.story.id, label: option.story.name }))}
-				bind:selectedValue={selectedCopyValue}
-				placeholder={t('fileManager.selectStory')}
-				confirmLabel={t('storySettings.prompts.actions.copyToStory')}
-				emptyMessage={t('storySettings.prompts.actions.noOtherStories')}
-				warningMessage={selectedTarget?.hasExistingOverride ? t('fileManager.overrideExists') : null}
-				{isBusy}
-				onConfirm={handleCopyToConfirm}
-				onCancel={closeCopyPanel}
-			/>
-		{/if}
-	{/if}
-
-	{#if actions.actionError}
-		<p class="text-xs text-error-500 mb-2">{actions.actionError}</p>
-	{/if}
-{/snippet}

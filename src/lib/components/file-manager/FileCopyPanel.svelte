@@ -14,7 +14,6 @@
 		selectedValue?: string;
 		placeholder?: string;
 		confirmLabel?: string;
-		busyLabel?: string;
 		isBusy?: boolean;
 		emptyMessage?: string;
 		warningMessage?: string | null;
@@ -27,7 +26,6 @@
 		selectedValue = $bindable(''),
 		placeholder,
 		confirmLabel,
-		busyLabel,
 		isBusy = false,
 		emptyMessage,
 		warningMessage = null,
@@ -40,13 +38,14 @@
 	{#if options.length === 0 && emptyMessage}
 		<p class="text-xs text-surface-500">{emptyMessage}</p>
 		<div class="flex items-center gap-2">
-			<button class="btn preset-tonal text-xs" type="button" onclick={onCancel}>
+			<button class="btn preset-tonal text-xs" type="button" onclick={onCancel} disabled={isBusy}>
 				{t('fileManager.cancel')}
 			</button>
 		</div>
 	{:else}
 		<select
 			class="w-full rounded border border-surface-200-800 bg-surface-50-950 px-3 py-1.5 text-xs text-surface-900-100"
+			aria-label={placeholder}
 			bind:value={selectedValue}
 		>
 			<option value="">{placeholder ?? t('fileManager.selectStory')}</option>
@@ -65,9 +64,9 @@
 				disabled={isBusy || !selectedValue}
 			>
 				<Icon name="copy-duplicate" class="size-3.5" />
-				{isBusy ? (busyLabel ?? t('fileManager.copying')) : (confirmLabel ?? t('fileManager.copy'))}
+				{isBusy ? t('fileManager.copying') : (confirmLabel ?? t('fileManager.copy'))}
 			</button>
-			<button class="btn preset-tonal text-xs" type="button" onclick={onCancel}>
+			<button class="btn preset-tonal text-xs" type="button" onclick={onCancel} disabled={isBusy}>
 				{t('fileManager.cancel')}
 			</button>
 		</div>

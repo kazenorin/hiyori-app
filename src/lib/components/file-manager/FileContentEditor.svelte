@@ -23,7 +23,7 @@
 		onRequestDiscard?: (confirm: () => void) => void;
 		onDraftChange?: (draft: string) => void;
 		onFileLoaded?: (fileName: string) => void;
-		onFileLoadError?: (message: string) => void;
+		stickyBarBleedClass?: string;
 		actionBar?: Snippet;
 	}
 
@@ -45,7 +45,7 @@
 		onRequestDiscard,
 		onDraftChange,
 		onFileLoaded,
-		onFileLoadError,
+		stickyBarBleedClass = '-mx-3 md:-mx-4 px-3 md:px-4',
 		actionBar,
 	}: Props = $props();
 
@@ -100,7 +100,6 @@
 		if (!file) return;
 		if (!isAllowedFile(file.name)) {
 			fileLoadError = invalidFileTypeMessage;
-			onFileLoadError?.(invalidFileTypeMessage);
 			return;
 		}
 		try {
@@ -115,7 +114,6 @@
 		} catch {
 			if (destroyed) return;
 			fileLoadError = readFileErrorMessage;
-			onFileLoadError?.(readFileErrorMessage);
 		}
 	}
 
@@ -140,9 +138,7 @@
 
 	function cancelEditing() {
 		if (!isDirty) {
-			isEditing = false;
-			editContent = '';
-			fileLoadError = null;
+			finishCancel();
 			return;
 		}
 		if (onRequestDiscard) {
@@ -150,10 +146,6 @@
 			return;
 		}
 		confirmDiscard = true;
-	}
-
-	function confirmDiscardEdits() {
-		finishCancel();
 	}
 
 	async function saveEditing() {
@@ -205,6 +197,7 @@
 	<div class="space-y-2">
 		<textarea
 			class="w-full {editorHeightClass} rounded border border-surface-200-800 bg-surface-50-950 p-4 font-mono text-xs leading-relaxed text-surface-900-100 resize-y"
+			aria-label={t('fileManager.edit')}
 			bind:value={editContent}></textarea>
 		{#if saveError}
 			<p class="text-error-500 text-xs">{saveError}</p>
@@ -212,7 +205,7 @@
 		{#if fileLoadError}
 			<p class="text-error-500 text-xs">{fileLoadError}</p>
 		{/if}
-		<div class="sticky bottom-0 -mx-3 md:-mx-4 px-3 md:px-4 py-2 bg-surface-50-950 border-t border-surface-200-800">
+		<div class="sticky bottom-0 {stickyBarBleedClass} py-2 bg-surface-50-950 border-t border-surface-200-800">
 			<div class="flex items-center gap-2">
 				<button class="btn preset-filled text-xs gap-1" type="button" onclick={saveEditing} disabled={isSaving || !isDirty}>
 					<Icon name="check" class="size-3.5" />
@@ -249,7 +242,7 @@
 			>
 				{t('fileManager.cancel')}
 			</button>
-			<button class="btn preset-filled-error" type="button" onclick={confirmDiscardEdits}>
+			<button class="btn preset-filled-error-500" type="button" onclick={finishCancel}>
 				{t('fileManager.discard')}
 			</button>
 		</div>

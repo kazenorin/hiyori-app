@@ -135,7 +135,7 @@
 							>
 								<BookOpen size={16} class="shrink-0" />
 								<span class="truncate flex-1">{activeStory.name}</span>
-								<ChevronRight size={14} class="shrink-0 text-surface-400" />
+								<ChevronRight size={14} class="shrink-0 text-surface-500" />
 							</button>
 						</div>
 					{/if}
