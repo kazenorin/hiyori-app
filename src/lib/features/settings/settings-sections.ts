@@ -1,5 +1,5 @@
 import type { Component } from 'svelte';
-import { Palette, Plug, Users, BookOpen, Sparkles, AudioLines, CloudUpload, Brain, Database, Bug } from '@lucide/svelte';
+import { Palette, Plug, Users, BookOpen, Sparkles, AudioLines, CloudUpload, Brain, Database, Bug, FileText } from '@lucide/svelte';
 import type { SectionId } from './settings-dialog-state.svelte';
 import { isMemoryCapable } from '#lib/stores/settings.svelte.ts';
 import GeneralSection from './sections/GeneralSection.svelte';
@@ -7,6 +7,7 @@ import CatalogProvidersSection from './sections/CatalogProvidersSection.svelte';
 import CustomModelsSection from './sections/CustomModelsSection.svelte';
 import RolesSection from './sections/RolesSection.svelte';
 import NarrativeSection from './sections/NarrativeSection.svelte';
+import PromptsSection from './sections/PromptsSection.svelte';
 import CharacterNamesSection from './sections/CharacterNamesSection.svelte';
 import TtsSection from './sections/TtsSection.svelte';
 import CloudSyncSection from './sections/CloudSyncSection.svelte';
@@ -47,6 +48,13 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
 		component: RolesSection,
 	},
 	{ id: 'narrative', labelKey: 'settings.narrative', icon: BookOpen, component: NarrativeSection },
+	{
+		id: 'prompts',
+		labelKey: 'settings.section.prompts',
+		descriptionKey: 'settings.prompts.description',
+		icon: FileText,
+		component: PromptsSection,
+	},
 	{
 		id: 'characterNames',
 		labelKey: 'settings.section.characterNames',
