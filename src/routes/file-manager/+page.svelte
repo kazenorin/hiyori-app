@@ -34,7 +34,9 @@
 	import { resolve } from '$app/paths';
 	import { log } from '#lib/logging/logger.ts';
 	import { mobileFeatures } from '#lib/stores/mobile-nav.svelte.ts';
-	import CodeBlock from '#lib/components/CodeBlock.svelte';
+	import { fs } from '#lib/fs/file-system.ts';
+	import FileContentEditor from '#lib/components/file-manager/FileContentEditor.svelte';
+	import FileCopyPanel from '#lib/components/file-manager/FileCopyPanel.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Modal from '#lib/components/ui/Modal.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
@@ -67,15 +69,12 @@
 	let loadRequestId = 0;
 
 	let isEditing = $state(false);
-	let editContent = $state('');
 	let isSaving = $state(false);
 	let saveError = $state<string | null>(null);
 
 	let actions = $state<FileActionState>(createFileActionState());
 	let showDeleteConfirm = $state(false);
 	let acknowledgeCriticalLoss = $state(false);
-
-	let confirmDiscard = $state(false);
 
 	let inlineCancelRef: HTMLButtonElement | null = $state(null);
 
@@ -96,6 +95,19 @@
 	let renameValue = $state('');
 	let renameError = $state<string | null>(null);
 	let pendingRenamePath = $state<string | null>(null);
+	let copyWarningMessage = $state<string | null>(null);
+	let copyWarningRequestId = 0;
+
+	const copyOptions = $derived([
+		...(selectedNode?.managedConfig === 'story-override' ? [{ value: CONFIG_DEST, label: `⚙ ${t('fileManager.toConfig')}` }] : []),
+		...stories
+			.filter((s) => s.folderName !== (selectedFilePath?.split('/')[0] ?? ''))
+			.map((s) => ({ value: s.folderName, label: s.storyName })),
+	]);
+
+	$effect(() => {
+		if (!isEditing) saveError = null;
+	});
 
 	function focusInlineCancel() {
 		if (inlineCancelRef) inlineCancelRef.focus();
@@ -155,7 +167,6 @@
 		isBinary = false;
 		fileLang = '';
 		isEditing = false;
-		editContent = '';
 		saveError = null;
 		showDeleteConfirm = false;
 		changedConfigFiles = [];
@@ -184,7 +195,6 @@
 		selectedFilePath = node.id;
 		selectedNode = node;
 		isEditing = false;
-		editContent = '';
 		saveError = null;
 		showDeleteConfirm = false;
 		actions.actionError = null;
@@ -309,38 +319,13 @@
 		await handleSelectionChange({ selectedValue: [filePath], selectedNodes: [syntheticNode] });
 	}
 
-	function startEditing() {
-		if (fileContent !== null) {
-			editContent = fileContent;
-			isEditing = true;
-			saveError = null;
-		}
-	}
-
-	function cancelEditing() {
-		if (editContent !== fileContent) {
-			confirmDiscard = true;
-			return;
-		}
-		isEditing = false;
-		editContent = '';
-		saveError = null;
-	}
-
-	function confirmDiscardEdits() {
-		confirmDiscard = false;
-		isEditing = false;
-		editContent = '';
-		saveError = null;
-	}
-
-	async function saveEditing() {
+	async function saveEditing(newContent: string) {
 		if (!selectedFilePath) return;
 		const requestId = ++loadRequestId;
 		isSaving = true;
 		saveError = null;
 		try {
-			await saveFileContent(selectedFilePath, editContent);
+			await saveFileContent(selectedFilePath, newContent);
 			if (requestId !== loadRequestId) return;
 			const { data, isBinary: binary } = await readFileData(selectedFilePath);
 			if (requestId !== loadRequestId) return;
@@ -348,7 +333,6 @@
 			fileContent = binary ? null : decodeText(data);
 			fileLang = getLanguageFromPath(selectedFilePath);
 			isEditing = false;
-			editContent = '';
 		} catch (err) {
 			if (requestId !== loadRequestId) return;
 			saveError = err instanceof Error ? err.message : String(err);
@@ -453,6 +437,33 @@
 		selectedStoryFolder = '';
 		loadStories();
 	}
+
+	async function updateCopyWarning(destFolder: string) {
+		const requestId = ++copyWarningRequestId;
+		const mc = selectedNode?.managedConfig;
+		if (!selectedFilePath || !destFolder || destFolder === CONFIG_DEST || (mc !== 'managed' && mc !== 'story-override')) {
+			copyWarningMessage = null;
+			return;
+		}
+		const rel = mc === 'managed' ? selectedFilePath.slice('config/'.length) : selectedFilePath.slice(selectedFilePath.indexOf('/') + 1);
+		const destPath = `${destFolder}/${rel}`;
+		try {
+			const exists = await fs.exists(destPath);
+			if (requestId !== copyWarningRequestId) return;
+			copyWarningMessage = exists ? t('fileManager.overrideExists') : null;
+		} catch {
+			if (requestId === copyWarningRequestId) copyWarningMessage = null;
+		}
+	}
+
+	$effect(() => {
+		if (!showCopyPanel || !selectedStoryFolder || selectedStoryFolder === CONFIG_DEST) {
+			copyWarningRequestId++;
+			copyWarningMessage = null;
+			return;
+		}
+		void updateCopyWarning(selectedStoryFolder);
+	});
 
 	onMount(loadRoot);
 </script>
@@ -564,10 +575,19 @@
 								</Button>
 							</div>
 						</div>
-					{:else if isEditing}
-						{@render editMode()}
 					{:else if fileContent !== null}
-						{@render filePreview()}
+						{#key selectedFilePath}
+							<FileContentEditor
+								content={fileContent}
+								lang={fileLang}
+								editable={Boolean(fileLang && !isBinary && selectedNode?.managedConfig !== 'obsolete')}
+								bind:isEditing
+								{isSaving}
+								{saveError}
+								onSave={saveEditing}
+								actionBar={configActionBar}
+							/>
+						{/key}
 					{/if}
 				{:else}
 					<div class="flex flex-col items-center justify-center h-full gap-3 text-sm text-surface-600-400 text-center px-4">
@@ -803,84 +823,17 @@
 	</div>
 
 	{#if showCopyPanel}
-		{const sourceStoryFolder = $derived(selectedFilePath?.split('/')[0] ?? '')}
-		<div class="border border-surface-200-800 rounded-lg p-3 mb-2 space-y-2">
-			<select
-				class="w-full rounded border border-surface-200-800 bg-surface-50-950 px-3 py-1.5 text-xs text-surface-900-100"
-				bind:value={selectedStoryFolder}
-			>
-				<option value="">{t('fileManager.selectStory')}</option>
-				{#if mc === 'story-override'}
-					<option value={CONFIG_DEST}>⚙ {t('fileManager.toConfig')}</option>
-				{/if}
-				{#each stories.filter((s) => s.folderName !== sourceStoryFolder) as story (story.folderName)}
-					<option value={story.folderName}>{story.storyName}</option>
-				{/each}
-			</select>
-			<div class="flex items-center gap-2">
-				<button
-					class="btn preset-filled text-xs gap-1"
-					type="button"
-					onclick={handleCopy}
-					disabled={actions.isCopying || !selectedStoryFolder}
-				>
-					<Icon name="copy-duplicate" class="size-3.5" />
-					{actions.isCopying ? t('fileManager.copying') : t('fileManager.copy')}
-				</button>
-				<button
-					class="btn preset-tonal text-xs"
-					type="button"
-					onclick={() => {
-						showCopyPanel = false;
-					}}
-				>
-					{t('fileManager.cancel')}
-				</button>
-			</div>
-		</div>
+		<FileCopyPanel
+			options={copyOptions}
+			bind:selectedValue={selectedStoryFolder}
+			isBusy={actions.isCopying}
+			warningMessage={copyWarningMessage}
+			onConfirm={handleCopy}
+			onCancel={() => {
+				showCopyPanel = false;
+			}}
+		/>
 	{/if}
-{/snippet}
-
-{#snippet filePreview()}
-	<div class="space-y-2">
-		{@render configActionBar()}
-		<div class="flex justify-end gap-2">
-			{#if fileLang && !isBinary && selectedNode?.managedConfig !== 'obsolete'}
-				<button class="btn preset-tonal text-xs gap-1" type="button" onclick={startEditing}>
-					<Icon name="pencil" class="size-3.5" />
-					{t('fileManager.edit')}
-				</button>
-			{/if}
-		</div>
-		<CodeBlock code={fileContent!} lang={fileLang || undefined} />
-	</div>
-{/snippet}
-
-{#snippet editMode()}
-	<div class="space-y-2">
-		<textarea
-			class="w-full h-[70dvh] rounded border border-surface-200-800 bg-surface-50-950 p-4 font-mono text-xs leading-relaxed text-surface-900-100 resize-y"
-			bind:value={editContent}></textarea>
-		{#if saveError}
-			<p class="text-error-500 text-xs">{saveError}</p>
-		{/if}
-		<div class="sticky bottom-0 -mx-3 md:-mx-4 px-3 md:px-4 py-2 bg-surface-50-950 border-t border-surface-200-800">
-			<div class="flex items-center gap-2">
-				<button
-					class="btn preset-filled text-xs gap-1"
-					type="button"
-					onclick={saveEditing}
-					disabled={isSaving || editContent === fileContent}
-				>
-					<Icon name="check" class="size-3.5" />
-					{isSaving ? t('fileManager.saving') : t('fileManager.save')}
-				</button>
-				<button class="btn preset-tonal text-xs" type="button" onclick={cancelEditing} disabled={isSaving}>
-					{t('fileManager.cancel')}
-				</button>
-			</div>
-		</div>
-	</div>
 {/snippet}
 
 {#snippet treeNode(node: FileNode, indexPath: number[])}
@@ -912,34 +865,6 @@
 		{/if}
 	</TreeView.NodeProvider>
 {/snippet}
-
-<Modal bind:open={confirmDiscard} title={t('fileManager.edit')}>
-	{#snippet body()}
-		<p class="text-sm text-surface-600-400">
-			{t('fileManager.unsavedChanges')}
-		</p>
-	{/snippet}
-	{#snippet footer()}
-		<div class="flex justify-end gap-3">
-			<button
-				class="btn preset-tonal"
-				type="button"
-				onclick={() => {
-					confirmDiscard = false;
-				}}
-			>
-				{t('fileManager.cancel')}
-			</button>
-			<button
-				class="bg-error-500 hover:bg-error-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-				type="button"
-				onclick={confirmDiscardEdits}
-			>
-				{t('fileManager.discard')}
-			</button>
-		</div>
-	{/snippet}
-</Modal>
 
 <Modal bind:open={showRenameModal} title={t('fileManager.rename')}>
 	{#snippet body()}

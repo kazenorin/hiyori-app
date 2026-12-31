@@ -185,7 +185,7 @@ export async function downloadFile(path: string): Promise<void> {
 }
 
 export async function saveFileContent(path: string, content: string): Promise<void> {
-	await fs.writeTextFile(path, content);
+	await fs.writeTextFileEnsuringDir(path, content);
 }
 
 export async function collectFilesInDir(dirPath: string): Promise<string[]> {
@@ -225,13 +225,23 @@ export async function deleteFolder(folderPath: string): Promise<void> {
 	await fs.remove(folderPath);
 }
 
-export async function isConfigUserModified(configFilePath: string): Promise<boolean> {
+export function getConfigManifestHash(configFilePath: string): string | null {
+	if (!configFilePath.startsWith('config/')) return null;
 	const configPath = configFilePath.slice('config/'.length);
-	const entry = manifest.get(configPath);
-	if (!entry || entry.hash === null) return true;
-	const content = await fs.readTextFile(configFilePath);
+	return manifest.get(configPath)?.hash ?? null;
+}
+
+export async function isConfigContentUserModified(configFilePath: string, content: string): Promise<boolean> {
+	const expectedHash = getConfigManifestHash(configFilePath);
+	if (expectedHash === null) return true;
 	const { trimmed } = await hashContent(content);
-	return trimmed !== entry.hash;
+	return trimmed !== expectedHash;
+}
+
+export async function isConfigUserModified(configFilePath: string): Promise<boolean> {
+	if (getConfigManifestHash(configFilePath) === null) return true;
+	const content = await fs.readTextFile(configFilePath);
+	return await isConfigContentUserModified(configFilePath, content);
 }
 
 export interface UserChangedConfigFile {
@@ -309,7 +319,7 @@ export async function restoreConfigDefault(configFilePath: string): Promise<void
 	const configPath = configFilePath.slice('config/'.length);
 	const content = getBundledContent(configPath);
 	if (content === undefined) throw new Error('No bundled content for: ' + configPath);
-	await fs.writeTextFile(configFilePath, content);
+	await fs.writeTextFileEnsuringDir(configFilePath, content);
 }
 
 export async function deleteFile(filePath: string): Promise<void> {

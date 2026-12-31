@@ -9,7 +9,8 @@
 		"section": {
 			"general": "General",
 			"roles": "Roles",
-			"characterNames": "Character Names"
+			"characterNames": "Character Names",
+			"prompts": "Prompts"
 		},
 		"catalog": {
 			"title": "AI Providers",
@@ -374,7 +375,77 @@
 		"importing": "Importing...",
 		"bypassCorsViaWispProxy": "Bypass CORS via Wisp proxy",
 		"wispProxyUrl": "Wisp Proxy URL",
-		"wispProxyUrlHint": "Connects to a Wisp proxy server (e.g. wisp-server-python) to route API requests without browser CORS restrictions."
+		"wispProxyUrlHint": "Connects to a Wisp proxy server (e.g. wisp-server-python) to route API requests without browser CORS restrictions.",
+		"prompts": {
+			"description": "Manage global default prompt templates by language. Stories without overrides inherit these prompts.",
+			"localeLabel": "Prompt Language",
+			"worldBuilderHeading": "World Builder",
+			"worldBuilderDescription": "Prompts used during interactive world creation when starting a new story.",
+			"worldBuilderGeneralHeading": "General",
+			"worldBuilderTemplatesHeading": "World Templates",
+			"worldBuilderTemplatesDescription": "Genre-specific structures used to compile the world setting document.",
+			"actPlotHeading": "Act Plot",
+			"actPlotDescription": "Prompts used for pre-act interviews and generating act plot outlines.",
+			"items": {
+				"worldFacilitator": {
+					"title": "World-Building Facilitator",
+					"description": "Guides the interactive world-building interview, explores setting details section by section, and compiles the final world document."
+				},
+				"genreDiscovery": {
+					"title": "Genre & Template Discovery",
+					"description": "Runs the opening conversation to identify the player's genre and tone, then selects the best-fitting world template."
+				},
+				"worldTemplateHighFantasy": {
+					"title": "High Fantasy Template",
+					"description": "World structure for epic fantasy settings covering magic systems, factions, major locations, and races."
+				},
+				"worldTemplateModernSliceOfLife": {
+					"title": "Modern Slice of Life Template",
+					"description": "World structure for contemporary daily-life settings covering social dynamics, school or clubs, and local hangouts."
+				},
+				"worldTemplateSciFi": {
+					"title": "Sci-Fi Template",
+					"description": "World structure for futuristic settings covering core technology, megacorporations, territories, and societal divides."
+				},
+				"worldTemplateUrbanFantasy": {
+					"title": "Urban Fantasy Template",
+					"description": "World structure for hidden-supernatural modern worlds covering the Veil, secret societies, and anomalous zones."
+				},
+				"actPlotInterview": {
+					"title": "Act Plot Interview",
+					"description": "Guides the pre-act brainstorming chat to gather scope, pacing, tone, and player preferences before generating a plot."
+				},
+				"actPlotDesignerRole": {
+					"title": "Act Plot Designer Role",
+					"description": "Defines core narrative-design principles, world-first constraints, and four-ending rules for act plot documents."
+				}
+			},
+			"groups": {
+				"actPlotGeneration": {
+					"title": "Act Plot Generation",
+					"description": "Turns the world setting and player preferences into a structured Act Plot document for the active plot mode."
+				}
+			},
+			"actions": {
+				"restoreDefault": "Restore Default",
+				"restoring": "Restoring...",
+				"restoreConfirm": "Confirm Restore",
+				"restoreWarning": "This language's global prompt will be reset to Hiyori's built-in default. Existing story-specific overrides will not be affected.",
+				"copyToHint": "Customize this global prompt before copying it to a story. Stories without overrides already inherit the default.",
+				"overwriteGlobalWarning": "This global prompt is already customized. Copying from this story will overwrite it.",
+				"noSourceOverrides": "No stories with this language have a customized version of this prompt.",
+				"noTargetStories": "No stories with this language are available."
+			},
+			"errors": {
+				"globalPromptNotFound": "Global prompt file not found."
+			},
+			"toast": {
+				"saved": "Global prompt saved",
+				"restoredDefault": "Global prompt restored to built-in default",
+				"unchangedDefault": "Content matches built-in default; no changes saved",
+				"copiedFromStory": "Global prompt updated from {{story}}"
+			}
+		}
 	},
 	"chat": {
 		"emptyState": "Create a story, add an act, then select or create an act line to start chatting.",
@@ -750,6 +821,7 @@
 		"settings": "Settings",
 		"memoryManager": "Memory Manager",
 		"fileManager": "File Manager",
+		"storySettings": "Story Settings",
 		"contextManagement": "Context Management",
 		"groupByActLine": "Group by Act Line",
 		"moreActions": "More actions",
@@ -798,6 +870,93 @@
 		"loadStory": "Load Save",
 		"zoomIn": "Increase font size",
 		"zoomOut": "Decrease font size"
+	},
+	"storySettings": {
+		"title": "Story Settings",
+		"backToSettings": "Back to Settings",
+		"activeStorySection": "Current Story",
+		"section": {
+			"prompts": "Prompts"
+		},
+		"prompts": {
+			"description": "Customize key prompt files for this story. Files are only created when saved with changes.",
+			"primaryHeading": "Core Prompts",
+			"primaryDescription": "Foundational prompts that shape tone, rules, and narration across every scene.",
+			"modeBasedHeading": "Mode-Based Prompts",
+			"modeBasedDescription": "Prompts with two variants depending on the active plot or review mode.",
+			"items": {
+				"systemPrompt": {
+					"title": "System Prompt",
+					"description": "Top-level system identity and pipeline instructions sent at the start of every turn."
+				},
+				"generalInstructions": {
+					"title": "General Instructions",
+					"description": "Writing style guidelines, continuity rules, and immersion constraints."
+				},
+				"writerRole": {
+					"title": "Writer Role",
+					"description": "Scene prose crafting instructions, character fidelity, pacing, and ending rules."
+				}
+			},
+			"groups": {
+				"plotPlanner": {
+					"title": "Plot Planner",
+					"description": "Guides upcoming scene direction and narrative progression."
+				},
+				"gameMaster": {
+					"title": "Game Master",
+					"description": "Extracts active plot threads, decision context, and player choices."
+				},
+				"reviewer": {
+					"title": "Reviewer",
+					"description": "Checks drafted scenes for rule violations and continuity issues."
+				}
+			},
+			"modes": {
+				"guidance": "Guidance Mode",
+				"phaseEvent": "Phase Event Mode",
+				"quickReview": "Quick Review",
+				"standardReview": "Detailed Review"
+			},
+			"status": {
+				"customized": "Customized",
+				"default": "Default"
+			},
+			"actions": {
+				"back": "All Prompts",
+				"open": "Open",
+				"copyToStory": "Copy to Story",
+				"copyFromStory": "Copy from Story",
+				"revertToDefault": "Revert to Default",
+				"reverting": "Reverting...",
+				"revertConfirm": "Confirm Revert",
+				"revertWarning": "This story's custom prompt file will be removed and replaced with the default version.",
+				"selectSourceStory": "Select a story to copy from...",
+				"noOtherStories": "No other stories with the same language are available.",
+				"noSourceOverrides": "No other stories have a customized version of this prompt.",
+				"copyToHint": "Customize this prompt before copying it to another story.",
+				"loadFromFile": "Load from File"
+			},
+			"errors": {
+				"invalidFileType": "Only .txt and .md files are supported.",
+				"readFileFailed": "Failed to read the selected file.",
+				"sourceOverrideNotFound": "Source prompt override not found."
+			},
+			"placeholders": {
+				"warningTitle": "Placeholder differences from default",
+				"warningDescription": "This prompt's {{placeholder}} tokens differ from the default version. Missing tokens may omit runtime context; unrecognized tokens will remain literal text.",
+				"missingLabel": "Missing from custom prompt:",
+				"extraLabel": "Extra (not in default):"
+			},
+			"toast": {
+				"saved": "Prompt override saved",
+				"revertedToDefault": "Prompt reverted to default",
+				"unchangedDefault": "Content matches default; no override file created",
+				"copiedToStory": "Prompt copied to {{story}}",
+				"copiedFromStory": "Prompt copied from {{story}}",
+				"loadedFromFile": "Loaded into editor — review and save to apply"
+			}
+		}
 	},
 	"bottomNav": {
 		"chat": "Chat",

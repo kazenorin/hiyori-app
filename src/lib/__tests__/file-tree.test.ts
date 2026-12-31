@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { InMemoryFileSystem } from '#lib/fs/file-system-in-memory.ts';
 import { setFileSystem } from '#lib/fs/file-system.ts';
 import * as dbStoryFolders from '#lib/db/story-folders.ts';
+import { getBundledContent } from '#lib/fs/config-manifest.ts';
+import '#lib/fs/prompts.ts';
 import {
 	readDirectoryNodes,
 	classifyManagedConfig,
@@ -10,8 +12,12 @@ import {
 	copyStoryOverrideToStory,
 	isCriticalSystemFile,
 	CRITICAL_SYSTEM_FILENAMES,
+	restoreConfigDefault,
 	renameFile,
 	deriveRenamedPath,
+	saveFileContent,
+	getConfigManifestHash,
+	isConfigContentUserModified,
 } from '#lib/fs/file-tree.ts';
 
 describe('readDirectoryNodes — managedConfig classification', () => {
@@ -351,6 +357,83 @@ describe('deriveRenamedPath', () => {
 
 	it('throws when the new name contains a path separator', () => {
 		expect(() => deriveRenamedPath('a/b.md', 'sub/c.md')).toThrow();
+	});
+});
+
+describe('saveFileContent', () => {
+	let fs: InMemoryFileSystem;
+
+	beforeEach(() => {
+		fs = new InMemoryFileSystem();
+		fs.clear();
+		setFileSystem(fs);
+		vi.restoreAllMocks();
+	});
+
+	it('ensures parent directories when saving file content', async () => {
+		const writeSpy = vi.spyOn(fs, 'writeTextFileEnsuringDir');
+		const path = 'my-story/en/prompt-templates/writer/writer-role.md';
+
+		await saveFileContent(path, 'custom role');
+
+		expect(writeSpy).toHaveBeenCalledWith(path, 'custom role');
+		expect(await fs.readTextFile(path)).toBe('custom role');
+	});
+});
+
+describe('restoreConfigDefault', () => {
+	let fs: InMemoryFileSystem;
+
+	beforeEach(() => {
+		fs = new InMemoryFileSystem();
+		fs.clear();
+		setFileSystem(fs);
+		vi.restoreAllMocks();
+	});
+
+	it('writes the bundled default and ensures parent directories exist', async () => {
+		const path = 'config/en/prompt-templates/world/world-builder-system-prompt.md';
+		const bundled = getBundledContent('en/prompt-templates/world/world-builder-system-prompt.md');
+		expect(bundled).toBeDefined();
+		const writeSpy = vi.spyOn(fs, 'writeTextFileEnsuringDir');
+
+		await restoreConfigDefault(path);
+
+		expect(writeSpy).toHaveBeenCalledWith(path, bundled);
+		expect(await fs.readTextFile(path)).toBe(bundled);
+	});
+
+	it('throws when no bundled content exists for the path', async () => {
+		await expect(restoreConfigDefault('config/en/prompt-templates/missing.md')).rejects.toThrow();
+	});
+});
+
+describe('config manifest hash helpers', () => {
+	const managedPath = 'config/en/prompt-templates/act/act-card-template.md';
+	const unmanagedPath = 'config/en/prompt-templates/not-managed.md';
+
+	it('returns the manifest hash for managed config paths and null for unmanaged paths', () => {
+		expect(getConfigManifestHash(managedPath)).not.toBeNull();
+		expect(typeof getConfigManifestHash(managedPath)).toBe('string');
+		expect(getConfigManifestHash(unmanagedPath)).toBeNull();
+		expect(getConfigManifestHash('my-story/en/prompt-templates/act/act-card-template.md')).toBeNull();
+		expect(getConfigManifestHash('folder/en/prompt-templates/act/act-card-template.md')).toBeNull();
+	});
+
+	it('treats manifest-matching content as unmodified', async () => {
+		const bundled = getBundledContent('en/prompt-templates/act/act-card-template.md');
+		expect(bundled).toBeDefined();
+
+		expect(await isConfigContentUserModified(managedPath, bundled ?? '')).toBe(false);
+		expect(await isConfigContentUserModified(managedPath, (bundled ?? '').replaceAll('\n', '\r\n'))).toBe(false);
+	});
+
+	it('treats content differing from the manifest hash as modified', async () => {
+		expect(await isConfigContentUserModified(managedPath, 'customized content')).toBe(true);
+	});
+
+	it('treats unmanaged config paths as modified', async () => {
+		expect(await isConfigContentUserModified(unmanagedPath, 'anything')).toBe(true);
 	});
 });
 

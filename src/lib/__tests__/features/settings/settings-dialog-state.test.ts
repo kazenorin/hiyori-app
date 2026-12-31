@@ -38,6 +38,24 @@ describe('settings-dialog-state', () => {
 		expect(getActiveSection()).toBe('tts');
 	});
 
+	it('supports the prompts section and defers leaving it while dirty', () => {
+		openSettingsDialog('prompts');
+		expect(isSettingsDialogOpen()).toBe(true);
+		expect(getActiveSection()).toBe('prompts');
+
+		setHasUnsavedChanges(true);
+		requestActiveSection('narrative');
+		expect(getActiveSection()).toBe('prompts');
+		expect(getHasUnsavedChanges()).toBe(true);
+		expect(getPendingLeaveAction()).toEqual({ type: 'section', section: 'narrative' });
+
+		confirmPendingLeave();
+		expect(isSettingsDialogOpen()).toBe(true);
+		expect(getActiveSection()).toBe('narrative');
+		expect(getHasUnsavedChanges()).toBe(false);
+		expect(getPendingLeaveAction()).toBeNull();
+	});
+
 	it('remembers the last-visited section across close/reopen', () => {
 		openSettingsDialog();
 		setActiveSection('data');

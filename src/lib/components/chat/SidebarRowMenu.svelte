@@ -13,6 +13,7 @@
 		onExport: () => void;
 		onExportMd?: () => void;
 		onContextManagement: () => void;
+		onStorySettings?: () => void;
 		onToggleGroup: (value: boolean) => void;
 		/** Controlled open state; when omitted the trigger button manages it. */
 		open?: boolean;
@@ -33,6 +34,7 @@
 		onExport,
 		onExportMd,
 		onContextManagement,
+		onStorySettings,
 		onToggleGroup,
 		open,
 		onOpenChange,
@@ -59,7 +61,8 @@
 	);
 </script>
 
-<Popover {...popoverControl} {positioning}>
+<!-- Restoring focus asynchronously to the trigger dismisses newly opened Zag dialogs (e.g. Story Settings) via focusOutside. -->
+<Popover {...popoverControl} {positioning} restoreFocus={false}>
 	{#if hiddenTrigger}
 		<Popover.Trigger class="absolute top-0 right-0 h-px w-px opacity-0 pointer-events-none" tabindex={-1} aria-hidden="true" />
 	{:else}
@@ -95,6 +98,12 @@
 						</Switch.Control>
 						<Switch.HiddenInput />
 					</Switch>
+				{/if}
+				{#if kind === 'story' && onStorySettings}
+					<Popover.CloseTrigger class={ITEM_CLASS} type="button" onclick={onStorySettings}>
+						<Icon name="settings" class="w-4 h-4" />
+						<span>{t('sidebar.storySettings')}</span>
+					</Popover.CloseTrigger>
 				{/if}
 				<Popover.CloseTrigger class={ITEM_CLASS} type="button" onclick={onExport}>
 					<Icon name="download" class="w-4 h-4" />
