@@ -802,6 +802,8 @@
 	},
 	"storySettings": {
 		"title": "故事設定",
+		"backToSettings": "返回設定",
+		"activeStorySection": "目前故事",
 		"section": {
 			"prompts": "提示詞"
 		},
@@ -861,14 +863,26 @@
 				"selectSourceStory": "選擇要複製來源的故事...",
 				"noOtherStories": "沒有其他使用相同語言的故事可供選擇。",
 				"noSourceOverrides": "沒有其他故事自訂了此提示詞。",
-				"copyToHint": "請先自訂此提示詞，再複製到其他故事。"
+				"copyToHint": "請先自訂此提示詞，再複製到其他故事。",
+				"loadFromFile": "從檔案載入"
+			},
+			"errors": {
+				"invalidFileType": "僅支援 .txt 及 .md 檔案。",
+				"readFileFailed": "讀取所選檔案失敗。"
+			},
+			"placeholders": {
+				"warningTitle": "預留位置與預設版本不同",
+				"warningDescription": "此提示詞的 {{placeholder}} 預留位置與預設版本不同。缺少的預留位置可能會遺漏執行時內容；無法識別的預留位置會保留為原始文字。",
+				"missingLabel": "自訂提示詞缺少：",
+				"extraLabel": "額外（預設版本未包含）："
 			},
 			"toast": {
 				"saved": "提示詞覆寫已儲存",
 				"revertedToDefault": "提示詞已還原為預設值",
 				"unchangedDefault": "內容與預設相同；未建立覆寫檔案",
 				"copiedToStory": "提示詞已複製到 {{story}}",
-				"copiedFromStory": "已從 {{story}} 複製提示詞"
+				"copiedFromStory": "已從 {{story}} 複製提示詞",
+				"loadedFromFile": "已載入至編輯器，請檢視並儲存以套用"
 			}
 		}
 	},

@@ -802,6 +802,8 @@
 	},
 	"storySettings": {
 		"title": "Story Settings",
+		"backToSettings": "Back to Settings",
+		"activeStorySection": "Current Story",
 		"section": {
 			"prompts": "Prompts"
 		},
@@ -861,14 +863,26 @@
 				"selectSourceStory": "Select a story to copy from...",
 				"noOtherStories": "No other stories with the same language are available.",
 				"noSourceOverrides": "No other stories have a customized version of this prompt.",
-				"copyToHint": "Customize this prompt before copying it to another story."
+				"copyToHint": "Customize this prompt before copying it to another story.",
+				"loadFromFile": "Load from File"
+			},
+			"errors": {
+				"invalidFileType": "Only .txt and .md files are supported.",
+				"readFileFailed": "Failed to read the selected file."
+			},
+			"placeholders": {
+				"warningTitle": "Placeholder differences from default",
+				"warningDescription": "This prompt's {{placeholder}} tokens differ from the default version. Missing tokens may omit runtime context; unrecognized tokens will remain literal text.",
+				"missingLabel": "Missing from custom prompt:",
+				"extraLabel": "Extra (not in default):"
 			},
 			"toast": {
 				"saved": "Prompt override saved",
 				"revertedToDefault": "Prompt reverted to default",
 				"unchangedDefault": "Content matches default; no override file created",
 				"copiedToStory": "Prompt copied to {{story}}",
-				"copiedFromStory": "Prompt copied from {{story}}"
+				"copiedFromStory": "Prompt copied from {{story}}",
+				"loadedFromFile": "Loaded into editor — review and save to apply"
 			}
 		}
 	},
