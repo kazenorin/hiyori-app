@@ -33,7 +33,7 @@
 
 - 場景完成目前章節階段時呼叫 `advance-phase`
 - 場景觸發、推進或解決階段事件時呼叫 `update-phase-event-status`
-- 場景中出現尚未註冊的具名或反覆登場角色時呼叫 `introduce-character`
+- 有尚未註冊的具名或反覆登場角色在場景中出現，或為本章節新描寫時呼叫 `introduce-character`
 - 場景結束本章節時呼叫 `end-act`
 
 ## 階段脈絡

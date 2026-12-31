@@ -33,7 +33,7 @@ Evaluate the finalized scene and invoke only the state-change tools that genuine
 
 - `advance-phase` when the scene completes the current act phase
 - `update-phase-event-status` when the scene triggers, advances, or resolves a Phase Event
-- `introduce-character` for any unregistered named or recurring character who appears in the scene
+- `introduce-character` for any unregistered named or recurring character who appears in the scene or is newly described for this act
 - `end-act` when the scene concludes the act
 
 ## Phase Context
