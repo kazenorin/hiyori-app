@@ -669,6 +669,8 @@ describe('shipped relive prompts resolve cleanly across locales', () => {
 					expect(out).toContain(`### ${ls('common.headers.playerResponse')}`);
 				} else {
 					expect(out).not.toContain(openingAction);
+					expect(out).not.toContain(locale === 'en' ? 'committed opening action' : '開場行動');
+					expect(out).not.toContain(locale === 'en' ? 'specified below' : '下方指定');
 				}
 			}
 		}
@@ -694,6 +696,8 @@ describe('shipped relive prompts resolve cleanly across locales', () => {
 			expect(out).not.toContain(resolveRelivePromptHeaders(ls('relive.descriptions.openingAction')));
 			expect(out).toContain(locale === 'en' ? 'nearest protagonist decision point' : '最近的主角決定點');
 			expect(out).toContain(locale === 'en' ? 'Preserve Earlier Text' : '保留先前原文');
+			expect(out).toContain(locale === 'en' ? 'setting reference' : '場景背景參考');
+			expect(out).toContain(locale === 'en' ? 'no later decision remains' : '已無主角決定');
 			expect(out).not.toContain('common.headers.');
 			expect(out).not.toMatch(/(?:\r?\n){3,}/);
 		}

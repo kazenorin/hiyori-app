@@ -1078,7 +1078,7 @@ relive:
     originalScene: 待重歷的原場景
     quotedPassage: 重歷的段落
   descriptions:
-    openingAction: '本場景開頭承接並演出 `# {{scenesHeader}}` 末尾 `### {{playerResponseHeader}}` 中玩家已作出的決定。請逐字或近乎逐字重現該開場行動與其直接結果，切勿重問，並在之後第一個新的主角自然決定點暫停。'
+    openingAction: '**已作出的開場行動:** 第一回合開頭例外——本場景開頭承接並演出 `# {{scenesHeader}}` 末尾 `### {{playerResponseHeader}}` 中玩家已作出的決定。切勿在該開場行動前暫停或重問；請逐字或近乎逐字重現該行動與其直接結果，並在之後**第一個新的**主角自然決定點前暫停。'
     turnDirectorNote: '以下備註代表玩家僅針對本回合的明確創作方向。它疊加於上方的場景導演備註之上，並於本回合享有最高優先級——高於逐字優先重現與原場景軌跡。'
   turn:
     playerResponseResult: |-
@@ -1087,8 +1087,8 @@ relive:
       開頭請沿用原場景的人稱、時態與語調，在場景內描寫主角的回應，再如實鋪陳即時反應或後果（未受改動的節拍逐字或近乎逐字重現）。在主角下一個自然決定點前立即停住（1 至 3 個短段落）並呼叫 `present_turn`——僅在場景確實結束時呼叫 `finish_relive`。
   compile:
     instructions:
-      finishEarly: '玩家已提早結束重歷。請彙整目前實際發生的經過（第一回合開始前的所有原文須逐字保留且不得重複），並呼叫 `submit_compiled_scene` 提交 `narrativeBody` 與更新後的 `cg`。'
-      afterEnding: '重歷已抵達結局。請彙整完整場景（第一回合開始前的所有原文須逐字保留且不得重複），並呼叫 `submit_compiled_scene` 提交 `narrativeBody` 與更新後的單行 `cg`。'
+      finishEarly: '玩家已提早結束重歷。請彙整目前實際發生的經過（若第一回合開始前仍有原文，須逐字保留且不得重複第一回合開頭），並呼叫 `submit_compiled_scene` 提交 `narrativeBody` 與更新後的單行 `cg`。'
+      afterEnding: '重歷已抵達結局。請彙整完整場景（若第一回合開始前仍有原文，須逐字保留且不得重複第一回合開頭），並呼叫 `submit_compiled_scene` 提交 `narrativeBody` 與更新後的單行 `cg`。'
     toolResults:
       finishEarly: '玩家選擇提早結束重歷。'
       afterEnding: '重歷已到達結局。'
@@ -1111,5 +1111,5 @@ relive:
     submitCompiledScene:
       description: '重歷結束或提早完成後提交最終彙整場景（`narrativeBody` 與單行 `cg`）。工具呼叫以外不得輸出文字。'
       parameters:
-        narrativeBody: '完整、不中斷的敘事正文，沿用原場景人稱、時態與語調。未改動節拍逐字或近乎逐字保留（第一回合開始前的所有原文須逐字保留且不得重複），平滑整合所有已遊玩回合與玩家決定，提早結束時俐落收尾，省略選項、工具名稱或後設文字。'
+        narrativeBody: '完整、不中斷的敘事正文，沿用原場景人稱、時態與語調。未改動節拍逐字或近乎逐字保留（若第一回合開始前仍有原文，須逐字保留且不得重複第一回合開頭），平滑整合所有已遊玩回合與玩家決定，提早結束時俐落收尾，省略選項、工具名稱或後設文字。'
         cg: '單行視覺小說風格 CG 描述，沿用原 CG 風格並反映彙整後場景最終的視覺狀態（無實質變化則盡可能保留原描述）。'

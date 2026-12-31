@@ -382,19 +382,19 @@ src:
           relive:
             relive-compile-prompt.md:
               configPath: en/prompt-templates/relive/relive-compile-prompt.md
-              hash: 30138239eb0b9a0ae7e2cf2dd3ecfaa45b49e0fad808f84dbf88d4719555f612
+              hash: b1d5d97e20e480efcd52e780fc67c1c83bddc4213eb399ca5de2fa69a08f8bb1
               oldHashes: []
-              updatedAt: "2026-12-31T05:44:04.937Z"
+              updatedAt: "2026-12-31T06:36:15.989Z"
             relive-full-scene-task-prompt.md:
               configPath: en/prompt-templates/relive/relive-full-scene-task-prompt.md
-              hash: 8ea8684691e4cea5a1066b34a322307381556030629236718da3b9d88c8e5f2e
+              hash: b09be7d1ee3ef2320ab34bddf6a2dc7280b136d5de8a228d3a9ccb2e745d8399
               oldHashes: []
-              updatedAt: "2026-12-31T05:44:04.937Z"
+              updatedAt: "2026-12-31T06:36:15.989Z"
             relive-quoted-passage-task-prompt.md:
               configPath: en/prompt-templates/relive/relive-quoted-passage-task-prompt.md
-              hash: 9fa002b87985b7f47bc060c3f3d4ddbba074fc8a9cd75cd20a909ea55f6c526e
+              hash: a1f0f24768c9a393e9dc5fae110e0b5b13cd31c2fddaae49de760aaeafed4a82
               oldHashes: []
-              updatedAt: "2026-12-31T05:44:04.937Z"
+              updatedAt: "2026-12-31T06:36:15.989Z"
             relive-role-prompt.md:
               configPath: en/prompt-templates/relive/relive-role-prompt.md
               hash: 56537f4b7dd1bc1cb7d62385e2a9e7d4ab3116a6bc71330f5e79ec06948e053f
@@ -860,19 +860,19 @@ src:
           relive:
             relive-compile-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/relive/relive-compile-prompt.md
-              hash: 4ef0fd57019a3c5c6171f8b37e10aa36312d35542009e1fec4d4ae2512b5fa5a
+              hash: a8a27d79c56ce6b66386ff229d7395f6aeb9159db7d04eebf818be7620651651
               oldHashes: []
-              updatedAt: "2026-12-31T05:44:04.937Z"
+              updatedAt: "2026-12-31T06:36:15.989Z"
             relive-full-scene-task-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/relive/relive-full-scene-task-prompt.md
-              hash: 49f30b4e73f7ee71d4c83c6c9745f67f4b97291cd7267821e11bcfd017c95840
+              hash: dff960e8737609fbda6dc70fe8fbfd2fee686013d8674a10070b135ae788c21e
               oldHashes: []
-              updatedAt: "2026-12-31T05:44:04.937Z"
+              updatedAt: "2026-12-31T06:36:15.989Z"
             relive-quoted-passage-task-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/relive/relive-quoted-passage-task-prompt.md
-              hash: 6d256bcec44af3351a751691b2c6ef4a87c4344e97035c6244157eab811f4c25
+              hash: ec2528ba684817c3b6a762d06808e6a905d455d97513708ac63c115c095d513e
               oldHashes: []
-              updatedAt: "2026-12-31T05:44:04.937Z"
+              updatedAt: "2026-12-31T06:36:15.989Z"
             relive-role-prompt.md:
               configPath: zh-Hant-HK/prompt-templates/relive/relive-role-prompt.md
               hash: ca1f753859af7057b90f20b5870fff7b210936fdeca54a85fccad74e916c4d56
@@ -955,7 +955,7 @@ src:
       locale-strings:
         en.yaml:
           configPath: en/locale-strings.yaml
-          hash: 5d87d30ee01b7ae9691ffa21564e3bde78057c007b66548aec6c10dfdd7d38af
+          hash: 4bdc1f2dc8f4cbbb04bb4088e4038496130b397177aab9e873961eb0037535c0
           oldHashes:
             - 20a901d1b72c2063f98d78fa1ec1d6e9e0fd9e90335b26f042c000671fe9ec12
             - 49ecf8c35aad79f3e8dd1b3dc3b00c81451ffff79f175dccc28886316094cec4
@@ -977,10 +977,10 @@ src:
             - 2dac94173236f1d91ad05073d7ac651ae1265c4182815041ba5663713dcdd799
             - 80d841aa000184d8604696b1f1877aebb1a348db16d2267e57b421c5eed4c959
             - 02c2f6c61d948f401f32cdd4eb656a574da0366b3a2809ee2ff3c42b47348649
-          updatedAt: "2026-12-31T05:44:04.937Z"
+          updatedAt: "2026-12-31T06:36:15.989Z"
         zh-Hant-HK.yaml:
           configPath: zh-Hant-HK/locale-strings.yaml
-          hash: e77d403bf3c3b4c4c104b8df262409cc3285bd5bb1756c1aca1a896583450b32
+          hash: 51fafac807e5acc05e20d8dab0115fd18816f34dd90119a5bca70d48cafdea65
           oldHashes:
             - a31e0606e214f9064907cfdef288e30f815c59a491cd6532c9db65f9264f27de
             - 662be4b65cae1d4e1159b0a5d2cfaf157ab42eb0c34069a98d10a101235fb6bf
@@ -1002,4 +1002,4 @@ src:
             - 0eda1a48149469d75b776af15e1b34a8510a948660818ad2f0047cb2c4e95f1c
             - c9bca07458a02fd17114e6456a4c281b2460dc392ffccd2bd103199af045c4cb
             - f7772bf027cfec167bdc5e5d85aa783fac24f47303072a00685d5d7b70b80b54
-          updatedAt: "2026-12-31T05:44:04.937Z"
+          updatedAt: "2026-12-31T06:36:15.989Z"

@@ -14,7 +14,7 @@ This prompt governs compilation and overrides the narrator's pause/choice rules 
 ### `narrativeBody`
 
 - **POV, Tense & Voice:** Strictly match `### {{narrativeBodyHeader}}` in `## {{originalSceneHeader}}`—exact grammatical person (1st, 2nd, or 3rd; never shift or default to 2nd), tense, and prose voice.
-- **Verbatim Preservation:** Keep untouched stretches of `### {{narrativeBodyHeader}}` **verbatim or near-verbatim**. For quoted-passage sessions, preserve **all original `### {{narrativeBodyHeader}}` text prior to where Turn 1 began** verbatim—never rewrite, condense, omit, or duplicate any overlapping lead-in beat where Turn 1 picked up.
+- **Verbatim Preservation:** Keep untouched stretches of `### {{narrativeBodyHeader}}` **verbatim or near-verbatim**. For quoted-passage sessions, preserve **all original `### {{narrativeBodyHeader}}` text prior to where Turn 1 began** verbatim—never rewrite, condense, or omit it, and never duplicate any preceding lead-in beat that Turn 1 already included.
 - **Seamless Integration:** Weave all played turns, decisions, dialogue, and consequences into continuous prose—never paste choice labels, choice lists, decision prompts, tool names, ending labels, or meta text. Ensure every played player decision appears in the prose: if a turn jumped straight to a reaction without depicting the protagonist's move, render that played action or line briefly in-voice rather than omitting it. If diverged, compile the divergent events honestly rather than forcing the original ending.
 - **Finish-Early Closure:** If ended early, close cleanly on the final played beat—no dangling decision prompt and no invented beats, twists, or ending.
 

@@ -1090,10 +1090,11 @@ relive:
     quotedPassage: Relived passage
   descriptions:
     openingAction: >-
-      This scene opens by enacting the player's committed decision from `### {{playerResponseHeader}}`
-      at the end of `# {{scenesHeader}}`. Replay that opening action and its immediate result
-      verbatim or near-verbatim without re-asking it, then pause at the first new protagonist
-      decision point.
+      **Committed Opening Action:** Exception for Turn 1's opening—this scene begins by enacting
+      the player's already-committed decision from `### {{playerResponseHeader}}` at the end of
+      `# {{scenesHeader}}`. Do not pause before or re-ask that opening action; replay it and its
+      immediate result verbatim or near-verbatim, then pause immediately before the **first new**
+      natural protagonist decision point afterward.
     turnDirectorNote: >-
       The following note is the player's explicit creative direction for this turn only. It stacks
       on top of any scene-level Director's Notes above and takes highest priority for this
@@ -1106,12 +1107,12 @@ relive:
   compile:
     instructions:
       finishEarly: >-
-        The player ended the relive session early. Compile what has played out so far—preserving all
-        original text prior to where Turn 1 began verbatim without duplication—and call
-        `submit_compiled_scene` with `narrativeBody` and updated `cg`.
+        The player ended the relive session early. Compile what has played out so far—preserving any
+        original text prior to where Turn 1 began verbatim without duplicating Turn 1's opening—and
+        call `submit_compiled_scene` with `narrativeBody` and updated single-line `cg`.
       afterEnding: >-
-        The relive session has reached its ending. Compile the full scene—preserving all original
-        text prior to where Turn 1 began verbatim without duplication—and call
+        The relive session has reached its ending. Compile the full scene—preserving any original
+        text prior to where Turn 1 began verbatim without duplicating Turn 1's opening—and call
         `submit_compiled_scene` with `narrativeBody` and updated single-line `cg`.
     toolResults:
       finishEarly: 'The player chose to finish the relive session early.'
@@ -1163,9 +1164,10 @@ relive:
       parameters:
         narrativeBody: >-
           Complete, uninterrupted narrative in the original POV, tense, and voice. Keep untouched
-          beats verbatim or near-verbatim (preserve all original text prior to where Turn 1 began
-          verbatim without duplication), weave every played turn and player decision smoothly, close
-          cleanly if ended early, and omit choices, tool names, or meta text.
+          beats verbatim or near-verbatim (preserving any original text prior to where Turn 1 began
+          verbatim without duplicating Turn 1's opening), weave every played turn and player
+          decision smoothly, close cleanly if ended early, and omit choices, tool names, or meta
+          text.
         cg: >-
           Single-line Visual Novel CG description in the original CG's style matching the compiled
           scene's final visual state (or closely retaining the original if unchanged).
