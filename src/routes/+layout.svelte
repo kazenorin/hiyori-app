@@ -32,6 +32,7 @@
 	import { createBackendFromSettings } from '#lib/features/cloud-sync/backend-factory.ts';
 	import CloudSyncOverlay from '#lib/features/cloud-sync/CloudSyncOverlay.svelte';
 	import SettingsDialog from '#lib/features/settings/SettingsDialog.svelte';
+	import StorySettingsDialog from '#lib/features/story-settings/StorySettingsDialog.svelte';
 	import PhaseDialog from '#lib/components/chat/PhaseDialog.svelte';
 	import ContextDialog from '#lib/components/chat/ContextDialog.svelte';
 	import WorldBuilderContextDialog from '#lib/components/chat/WorldBuilderContextDialog.svelte';
@@ -49,6 +50,7 @@
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ExportMdDialog from '#lib/components/chat/ExportMdDialog.svelte';
 	import { isSettingsDialogOpen } from '#lib/features/settings/settings-dialog-state.svelte.ts';
+	import { isStorySettingsDialogOpen } from '#lib/features/story-settings/story-settings-dialog-state.svelte.ts';
 	import { t } from '#lib/i18n/index.ts';
 
 	import BottomTabBar from '#lib/components/BottomTabBar.svelte';
@@ -106,10 +108,10 @@
 		return () => mql.removeEventListener('change', handler);
 	});
 
-	// Close sidebar drawer when the settings dialog opens (the drawer's z-60
+	// Close sidebar drawer when a settings dialog opens (the drawer's z-60
 	// overlay would otherwise sit above the dialog and block it on mobile)
 	$effect(() => {
-		if (isSettingsDialogOpen()) sidebarOpen = false;
+		if (isSettingsDialogOpen() || isStorySettingsDialogOpen()) sidebarOpen = false;
 	});
 
 	// Swipe right from left edge to open sidebar (phone)
@@ -600,6 +602,9 @@
 
 <!-- Settings Dialog -->
 <SettingsDialog />
+
+<!-- Story Settings Dialog -->
+<StorySettingsDialog />
 
 <!-- Phase Dialog -->
 <PhaseDialog />
