@@ -10,11 +10,15 @@ import { getBundledContent, loadManifest } from '#lib/fs/config-manifest.ts';
 import { getActiveLocale, setActiveLocale } from '#lib/fs/prompt-loader.ts';
 import { ALL_CURATED_PROMPT_PATHS, MODE_PROMPT_GROUPS, PRIMARY_PROMPTS } from '#lib/features/story-settings/story-prompt-catalog.ts';
 import {
+	ALLOWED_PROMPT_FILE_EXTENSIONS,
 	buildConfigPromptPath,
 	buildStoryPromptPath,
 	copyPromptFromStory,
 	copyPromptToStory,
+	diffPromptPlaceholders,
+	extractPromptPlaceholders,
 	getStoryPromptOverrideStatuses,
+	isAllowedPromptFileName,
 	listCopySourceStories,
 	listCopyTargetStories,
 	loadStoryPrompt,
@@ -734,5 +738,97 @@ describe('locale isolation', () => {
 		const saved = await saveStoryPrompt({ id: 'legacy', name: 'Legacy Story' }, WRITER_ROLE, 'legacy override');
 		expect(saved.overridePath).toBe('Legacy Story/en/prompt-templates/writer/writer-role.md');
 		expect(saved.defaultContent).toBe('en default');
+	});
+});
+
+describe('prompt file extensions', () => {
+	it('allows only .txt and .md extensions', () => {
+		expect(ALLOWED_PROMPT_FILE_EXTENSIONS).toEqual(['.txt', '.md']);
+	});
+
+	it('accepts .txt and .md files case-insensitively, including spaces and dots in names', () => {
+		expect(isAllowedPromptFileName('custom.md')).toBe(true);
+		expect(isAllowedPromptFileName('notes.txt')).toBe(true);
+		expect(isAllowedPromptFileName('notes.TXT')).toBe(true);
+		expect(isAllowedPromptFileName('My Prompt.MD')).toBe(true);
+		expect(isAllowedPromptFileName('my.custom.prompt.md')).toBe(true);
+		expect(isAllowedPromptFileName('  padded.md  ')).toBe(true);
+		expect(isAllowedPromptFileName('dir/sub/notes.txt')).toBe(true);
+	});
+
+	it('rejects unsupported, missing, or misleading extensions', () => {
+		expect(isAllowedPromptFileName('prompt.json')).toBe(false);
+		expect(isAllowedPromptFileName('prompt.yaml')).toBe(false);
+		expect(isAllowedPromptFileName('prompt.pdf')).toBe(false);
+		expect(isAllowedPromptFileName('prompt.txt.bak')).toBe(false);
+		expect(isAllowedPromptFileName('prompt.docx')).toBe(false);
+		expect(isAllowedPromptFileName('md')).toBe(false);
+		expect(isAllowedPromptFileName('txt')).toBe(false);
+		expect(isAllowedPromptFileName('')).toBe(false);
+		expect(isAllowedPromptFileName('   ')).toBe(false);
+	});
+});
+
+describe('prompt placeholder extraction', () => {
+	it('extracts camelCase and space-containing tokens', () => {
+		const tokens = extractPromptPlaceholders('{{act number}} {{writerOutputHeader}} {{story title}} {{character name}}');
+		expect(tokens).toEqual(new Set(['{{act number}}', '{{writerOutputHeader}}', '{{story title}}', '{{character name}}']));
+	});
+
+	it('deduplicates repeated placeholder appearances', () => {
+		const tokens = extractPromptPlaceholders('{{a}} {{a}} {{b}} {{a}}');
+		expect(tokens).toEqual(new Set(['{{a}}', '{{b}}']));
+	});
+
+	it('ignores unclosed braces and multi-line spans', () => {
+		const tokens = extractPromptPlaceholders('{{unclosed {{\nfoo\n}} {{line\nbreak}} {{ok}} {{}}');
+		expect(tokens).toEqual(new Set(['{{ok}}']));
+	});
+
+	it('returns an empty set when there are no placeholders', () => {
+		expect(extractPromptPlaceholders('plain text with no tokens')).toEqual(new Set());
+		expect(extractPromptPlaceholders('')).toEqual(new Set());
+	});
+});
+
+describe('prompt placeholder diff', () => {
+	it('ignores different occurrence counts when token sets match', () => {
+		const diff = diffPromptPlaceholders('Default {{a}}', 'Custom {{a}} {{a}} {{a}}');
+		expect(diff).toEqual({ missing: [], extra: [], hasDifferences: false });
+	});
+
+	it('reports missing placeholders sorted', () => {
+		const diff = diffPromptPlaceholders('{{zeta}} {{alpha}} {{shared}}', '{{shared}}');
+		expect(diff).toEqual({
+			missing: ['{{alpha}}', '{{zeta}}'],
+			extra: [],
+			hasDifferences: true,
+		});
+	});
+
+	it('reports extra placeholders sorted', () => {
+		const diff = diffPromptPlaceholders('{{shared}}', '{{shared}} {{zeta}} {{alpha}}');
+		expect(diff).toEqual({
+			missing: [],
+			extra: ['{{alpha}}', '{{zeta}}'],
+			hasDifferences: true,
+		});
+	});
+
+	it('reports both missing and extra placeholders sorted', () => {
+		const diff = diffPromptPlaceholders('{{defaultOnly}} {{shared}}', '{{customOnly}} {{shared}}');
+		expect(diff).toEqual({
+			missing: ['{{defaultOnly}}'],
+			extra: ['{{customOnly}}'],
+			hasDifferences: true,
+		});
+	});
+
+	it('reports no differences when neither contains placeholders', () => {
+		expect(diffPromptPlaceholders('plain default', 'plain custom')).toEqual({
+			missing: [],
+			extra: [],
+			hasDifferences: false,
+		});
 	});
 });

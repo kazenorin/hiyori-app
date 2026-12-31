@@ -56,6 +56,31 @@ export function normalizeLineEndings(text: string): string {
 	return text.replaceAll('\r\n', '\n');
 }
 
+export const ALLOWED_PROMPT_FILE_EXTENSIONS = ['.txt', '.md'] as const;
+
+export function isAllowedPromptFileName(fileName: string): boolean {
+	const trimmed = fileName.trim().toLowerCase();
+	return ALLOWED_PROMPT_FILE_EXTENSIONS.some((extension) => trimmed.endsWith(extension));
+}
+
+export interface PromptPlaceholderDiff {
+	missing: string[];
+	extra: string[];
+	hasDifferences: boolean;
+}
+
+export function extractPromptPlaceholders(content: string): Set<string> {
+	return new Set(content.match(/\{\{[^{}\r\n]+\}\}/g) ?? []);
+}
+
+export function diffPromptPlaceholders(defaultContent: string, customContent: string): PromptPlaceholderDiff {
+	const defaultSet = extractPromptPlaceholders(defaultContent);
+	const customSet = extractPromptPlaceholders(customContent);
+	const missing = [...defaultSet].filter((token) => !customSet.has(token)).sort();
+	const extra = [...customSet].filter((token) => !defaultSet.has(token)).sort();
+	return { missing, extra, hasDifferences: missing.length > 0 || extra.length > 0 };
+}
+
 export function buildConfigPromptPath(locale: string, relativePath: string): string {
 	return `config/${normalizeStoryLocale(locale)}/prompt-templates/${relativePath}`;
 }

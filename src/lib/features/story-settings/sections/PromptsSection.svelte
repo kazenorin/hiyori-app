@@ -20,8 +20,10 @@
 		type PromptEntryId,
 	} from '../story-prompt-catalog.ts';
 	import {
+		ALLOWED_PROMPT_FILE_EXTENSIONS,
 		copyPromptFromStory,
 		copyPromptToStory,
+		diffPromptPlaceholders,
 		getStoryPromptOverrideStatuses,
 		listCopySourceStories,
 		listCopyTargetStories,
@@ -51,6 +53,7 @@
 	let isEditing = $state(false);
 	let isSavingPrompt = $state(false);
 	let savePromptError = $state<string | null>(null);
+	let editorDraft = $state('');
 
 	let actions = $state<FileActionState>(createFileActionState());
 	let showRevertConfirm = $state(false);
@@ -77,6 +80,13 @@
 	const activeIsCustomized = $derived(
 		loadedPrompt?.hasOverride ?? (activeRelativePath ? Boolean(overrideStatuses[activeRelativePath]) : false)
 	);
+	const placeholderDiff = $derived.by(() => {
+		if (!loadedPrompt) return null;
+		const inspectedContent = isEditing ? editorDraft : loadedPrompt.hasOverride ? loadedPrompt.content : null;
+		if (inspectedContent === null) return null;
+		const diff = diffPromptPlaceholders(loadedPrompt.defaultContent, inspectedContent);
+		return diff.hasDifferences ? diff : null;
+	});
 	const selectedTarget = $derived(
 		copyPanelMode === 'to' ? (copyTargetOptions.find((option) => option.story.id === selectedCopyValue) ?? null) : null
 	);
@@ -153,6 +163,7 @@
 		loadedPrompt = null;
 		isEditing = false;
 		savePromptError = null;
+		editorDraft = '';
 		showRevertConfirm = false;
 		closeCopyPanel();
 		actions.actionError = null;
@@ -175,6 +186,7 @@
 		closeCopyPanel();
 		savePromptError = null;
 		loadPromptError = null;
+		editorDraft = '';
 		loadedPrompt = null;
 		isLoadingPrompt = true;
 	}
@@ -186,6 +198,7 @@
 		closeCopyPanel();
 		savePromptError = null;
 		loadPromptError = null;
+		editorDraft = '';
 		loadedPrompt = null;
 		isLoadingPrompt = false;
 		loadRequestId++;
@@ -486,6 +499,53 @@
 			<p class="text-sm text-error-500">{loadPromptError}</p>
 		{:else if loadedPrompt && activeRelativePath}
 			{#key activeRelativePath}
+				{#if placeholderDiff}
+					<div role="alert" class="border border-warning-500/40 bg-warning-500/10 rounded-lg p-3 mb-3 space-y-2">
+						<div class="flex items-start gap-2">
+							<Icon name="triangle-alert" class="size-4 text-warning-500 shrink-0 mt-0.5" />
+							<div class="space-y-0.5">
+								<p class="text-xs font-semibold text-surface-900-100">
+									{t('storySettings.prompts.placeholders.warningTitle')}
+								</p>
+								<p class="text-xs text-surface-600-400">
+									{t('storySettings.prompts.placeholders.warningDescription')}
+								</p>
+							</div>
+						</div>
+						{#if placeholderDiff.missing.length > 0}
+							<div class="space-y-1">
+								<p class="text-xs font-medium text-surface-700-300">
+									{t('storySettings.prompts.placeholders.missingLabel')}
+								</p>
+								<div class="flex flex-wrap gap-1.5">
+									{#each placeholderDiff.missing as token (token)}
+										<span
+											class="bg-warning-500/15 text-warning-700-300 border border-warning-500/30 rounded px-1.5 py-0.5 font-mono text-[11px]"
+										>
+											{token}
+										</span>
+									{/each}
+								</div>
+							</div>
+						{/if}
+						{#if placeholderDiff.extra.length > 0}
+							<div class="space-y-1">
+								<p class="text-xs font-medium text-surface-700-300">
+									{t('storySettings.prompts.placeholders.extraLabel')}
+								</p>
+								<div class="flex flex-wrap gap-1.5">
+									{#each placeholderDiff.extra as token (token)}
+										<span
+											class="bg-surface-200-800 text-surface-700-300 border border-surface-300-700 rounded px-1.5 py-0.5 font-mono text-[11px]"
+										>
+											{token}
+										</span>
+									{/each}
+								</div>
+							</div>
+						{/if}
+					</div>
+				{/if}
 				<FileContentEditor
 					content={loadedPrompt.content}
 					lang={getLanguageFromPath(activeRelativePath)}
@@ -494,8 +554,14 @@
 					isSaving={isSavingPrompt}
 					saveError={savePromptError}
 					editorHeightClass="h-[46dvh] md:h-[52dvh]"
+					allowedFileExtensions={ALLOWED_PROMPT_FILE_EXTENSIONS}
+					loadFileLabel={t('storySettings.prompts.actions.loadFromFile')}
+					invalidFileTypeMessage={t('storySettings.prompts.errors.invalidFileType')}
+					readFileErrorMessage={t('storySettings.prompts.errors.readFileFailed')}
 					onDirtyChange={(dirty) => setStorySettingsHasUnsavedChanges(dirty)}
 					onRequestDiscard={(confirm) => requestStorySettingsDiscardChanges(confirm)}
+					onDraftChange={(draft) => (editorDraft = draft)}
+					onFileLoaded={() => toaster.info({ title: t('storySettings.prompts.toast.loadedFromFile') })}
 					onSave={handleSavePrompt}
 					actionBar={promptActionBar}
 				/>
