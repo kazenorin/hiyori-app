@@ -226,6 +226,7 @@ export async function deleteFolder(folderPath: string): Promise<void> {
 }
 
 export function getConfigManifestHash(configFilePath: string): string | null {
+	if (!configFilePath.startsWith('config/')) return null;
 	const configPath = configFilePath.slice('config/'.length);
 	return manifest.get(configPath)?.hash ?? null;
 }

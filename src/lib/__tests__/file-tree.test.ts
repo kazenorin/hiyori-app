@@ -417,6 +417,7 @@ describe('config manifest hash helpers', () => {
 		expect(typeof getConfigManifestHash(managedPath)).toBe('string');
 		expect(getConfigManifestHash(unmanagedPath)).toBeNull();
 		expect(getConfigManifestHash('my-story/en/prompt-templates/act/act-card-template.md')).toBeNull();
+		expect(getConfigManifestHash('folder/en/prompt-templates/act/act-card-template.md')).toBeNull();
 	});
 
 	it('treats manifest-matching content as unmodified', async () => {

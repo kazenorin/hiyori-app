@@ -45,7 +45,8 @@
 	{:else}
 		<select
 			class="w-full rounded border border-surface-200-800 bg-surface-50-950 px-3 py-1.5 text-xs text-surface-900-100"
-			aria-label={placeholder}
+			aria-label={placeholder ?? t('fileManager.selectStory')}
+			disabled={isBusy}
 			bind:value={selectedValue}
 		>
 			<option value="">{placeholder ?? t('fileManager.selectStory')}</option>
