@@ -27,7 +27,7 @@ export interface StreamingPhaseParams {
 	onAttemptStart?: () => void;
 	/** Runs on the candidate state before an attempt is accepted; throw to retry the phase. */
 	validateState?: (candidateState: PipelineState) => void;
-	/** Tool-only phases may legitimately produce no text (reconciliation Writer runs). */
+	/** Tool-only phases may legitimately produce no text (Relive reconciliation runs). */
 	allowEmptyText?: boolean;
 }
 

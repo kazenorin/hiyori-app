@@ -425,6 +425,7 @@
 		"sceneLabel": "場景 {{sceneNumber}}",
 		"phases": {
 			"writer": "寫手",
+			"reconciliation": "狀態對帳",
 			"reviewer": "審閱者",
 			"editor": "編輯",
 			"gameMaster": "GM",

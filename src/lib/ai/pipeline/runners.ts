@@ -324,40 +324,174 @@ function isActEndPhase(actPhase: ActPhase | null): boolean {
 	return phaseIndex >= minIndex;
 }
 
+function buildWriterStyleExtractionPrompt(ctx: PipelineRunContext, writerTaskPrompt: string, epilogueEndingType?: string): string {
+	const previousSceneNumber = ctx.completedScenes;
+	// Coverage of the frozen # Summaries snapshot, not of the scenes written so far: the
+	// prompt must claim exactly what the snapshot covers (0 => no Summaries message at all).
+	const summarizedScenes = ctx.context.summarizationPoint;
+	const previousTurnOfEvents = ctx.previousTurnOfEvents;
+	const directorNotes = ctx.directorNotes;
+	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
+	const isOpeningScene = ctx.completedScenes === 0;
+	const isFirstActOpeningScene = isOpeningScene && ctx.story.actLine.actNumber === 1;
+	const showUpcomingScenePlot = hasUpcomingScenePlot(ctx.context);
+	const currentActPhaseLabel = resolveCurrentActPhase(ctx);
+	const upcomingScenePlotBullet = isPhaseEvent
+		? writerProvidedUpcomingScenePlotPhaseEvent(currentActPhaseLabel)
+		: writerProvidedUpcomingScenePlotGuidance(ctx.currentScene);
+
+	const pacing = ctx.story.actLine.phasePacing;
+	const endingAlignment =
+		ctx.story.actLine.endingAlignmentEntries != null ? scoreEndingAlignment(ctx.story.actLine.endingAlignmentEntries) : null;
+	const unavailableLabel = ls('pipeline.phasePacing.labels.unavailable');
+	const legacyProgress = pacing?.scenesInPhase != null ? String(pacing.scenesInPhase) : unavailableLabel;
+	const legacyEstimate = pacing?.referenceScenes != null ? String(pacing.referenceScenes) : unavailableLabel;
+	const legacyEarly = pacing?.referenceScenes != null ? String(Math.max(1, Math.floor(pacing.referenceScenes * 0.3))) : unavailableLabel;
+	const legacyLate = pacing?.referenceScenes != null ? String(Math.max(2, Math.floor(pacing.referenceScenes * 0.7))) : unavailableLabel;
+
+	const applyWriterSubstitutions = (template: string) =>
+		resolvePromptHeaderPlaceholders(
+			template
+				.replaceAll('{{previousScene}}', String(previousSceneNumber))
+				.replaceAll('{{currentScene}}', ctx.currentScene)
+				.replaceAll('{{providedSummary}}', resolveSummarizedScenes(summarizedScenes))
+				.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
+				.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
+				.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
+				.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing, 'writer'))
+				.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase, 'writer'))
+				.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
+				.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
+				.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
+				.replaceAll('{{latePhaseThreshold}}', legacyLate)
+		);
+
+	const baseExtractionPrompt = substituteCharacterNamingRules(
+		`${ctx.prompts.writerRole.trimEnd()}\n\n${writerTaskPrompt.trimStart()}`,
+		ctx.prompts.characterNamingRules
+	);
+
+	let writerExtractionPrompt = applyWriterSubstitutions(baseExtractionPrompt)
+		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
+		.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
+		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries))
+		.replaceAll('{{endingType}}', epilogueEndingType ?? '');
+	const isReadSceneAvailable = !isOpeningScene && (ctx.tools === undefined || 'read-scene' in ctx.tools);
+	const isReadDistantSceneAvailable = ctx.tools !== undefined ? 'read-distant-scene' in ctx.tools : ctx.story.actLine.actNumber > 1;
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'readSceneToolInstruction',
+		writerReadSceneToolInstruction(),
+		isReadSceneAvailable
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'readDistantSceneToolInstruction',
+		writerReadDistantSceneToolInstruction(),
+		isReadDistantSceneAvailable
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'memoryToolsInstruction',
+		writerMemoryToolsInstruction(),
+		isMemoryAvailable() && !isFirstActOpeningScene
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'inventoryToolsInstruction',
+		writerInventoryToolsInstruction(),
+		isInventoryAvailable() && !isFirstActOpeningScene
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'providedScenes',
+		writerProvidedScenes(previousSceneNumber),
+		!isOpeningScene
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'providedUpcomingScenePlot',
+		upcomingScenePlotBullet,
+		showUpcomingScenePlot
+	);
+	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'openingSceneNote', writerOpeningSceneNote(), isOpeningScene);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'skipPreviousSceneRead',
+		writerSkipPreviousSceneRead(previousSceneNumber),
+		!isOpeningScene
+	);
+	const currentActPhase = ctx.story.actLine.currentActPhase ?? null;
+	const isAdvancePhaseAvailable =
+		ctx.tools !== undefined ? 'advance-phase' in ctx.tools : allowAdvancePhaseTools(ctx.story.actLine.plotMode, currentActPhase, pacing);
+	const isEndActAvailable = ctx.tools !== undefined ? 'end-act' in ctx.tools : true;
+	const showActConclusion = isPhaseEvent && isActEndPhase(currentActPhase) && isEndActAvailable;
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'phaseAdvancement',
+		writerPhaseAdvancement(currentActPhaseLabel, showActConclusion).trim(),
+		isPhaseEvent && isAdvancePhaseAvailable
+	);
+	writerExtractionPrompt = substituteToolsLine(
+		writerExtractionPrompt,
+		'actConclusion',
+		resolvePhaseEventActConclusion(),
+		showActConclusion
+	);
+	const scenePriorities = resolveScenePriorities(resolveActEndInstruction(ctx.story.actLine.plotMode), previousTurnOfEvents, directorNotes);
+	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'scenePriorities', scenePriorities, scenePriorities.length > 0);
+	return writerExtractionPrompt.replace(/(?:\r?\n){3,}/g, '\n\n');
+}
+
 // --- buildStateUpdate functions ---
+
+function resolveWriterTurnPatch(
+	phaseEventTracker?: PhaseEventRunTracker,
+	phaseAdvanceTracker?: PhaseAdvanceTracker
+): Partial<PipelineState> {
+	const turnTransitions = phaseEventTracker?.getTransitions() ?? [];
+	const advancedToPhase = phaseAdvanceTracker?.getAdvancedToPhase();
+	return {
+		...(turnTransitions.length > 0 ? { phaseEventTransitions: turnTransitions } : {}),
+		...(advancedToPhase ? { advancedToPhase } : {}),
+	};
+}
 
 function buildWriterStateUpdate(
 	overrides: NarrativeOverrides,
 	phaseEventTracker?: PhaseEventRunTracker,
-	phaseAdvanceTracker?: PhaseAdvanceTracker,
-	reliveReconciliation?: ReliveReconciliationPayload
+	phaseAdvanceTracker?: PhaseAdvanceTracker
 ): (ss: StreamState) => Partial<PipelineState> {
 	return (ss: StreamState): Partial<PipelineState> => {
 		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
-		const turnTransitions = phaseEventTracker?.getTransitions() ?? [];
-		const transitionsPatch = turnTransitions.length > 0 ? { phaseEventTransitions: turnTransitions } : {};
-		const advancedToPhase = phaseAdvanceTracker?.getAdvancedToPhase();
-		const turnPatch = {
-			...transitionsPatch,
-			...(advancedToPhase ? { advancedToPhase } : {}),
-		};
-		if (reliveReconciliation) {
-			const writerVariables = lockReconciliationVariables(effectiveSs.variables, reliveReconciliation);
-			const writerOutput = variablesToMarkdown(writerVariables);
-			return {
-				writerOutput,
-				writerVariables,
-				editorOutput: writerOutput,
-				editorVariables: writerVariables,
-				editorReasoning: effectiveSs.reasoning,
-				...turnPatch,
-			};
-		}
+		const turnPatch = resolveWriterTurnPatch(phaseEventTracker, phaseAdvanceTracker);
 		const writerVariables = effectiveSs.variables;
 		const writerOutput = fullOutput(effectiveSs);
 		if (isReviewerEnabled()) {
 			return { writerOutput, writerVariables, ...turnPatch };
 		}
+		return {
+			writerOutput,
+			writerVariables,
+			editorOutput: writerOutput,
+			editorVariables: writerVariables,
+			editorReasoning: effectiveSs.reasoning,
+			...turnPatch,
+		};
+	};
+}
+
+function buildReconciliationStateUpdate(
+	overrides: NarrativeOverrides,
+	reliveReconciliation: ReliveReconciliationPayload,
+	phaseEventTracker?: PhaseEventRunTracker,
+	phaseAdvanceTracker?: PhaseAdvanceTracker
+): (ss: StreamState) => Partial<PipelineState> {
+	return (ss: StreamState): Partial<PipelineState> => {
+		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
+		const turnPatch = resolveWriterTurnPatch(phaseEventTracker, phaseAdvanceTracker);
+		const writerVariables = lockReconciliationVariables(effectiveSs.variables, reliveReconciliation);
+		const writerOutput = variablesToMarkdown(writerVariables);
 		return {
 			writerOutput,
 			writerVariables,
@@ -402,7 +536,7 @@ function withReconciliationStreamLock(callbacks: PipelineCallbacks, reliveReconc
 	return {
 		...callbacks,
 		onPhaseStream: (phase, streamState) => {
-			if (phase !== 'WRITER') {
+			if (phase !== 'RECONCILIATION') {
 				callbacks.onPhaseStream(phase, streamState);
 				return;
 			}
@@ -520,145 +654,22 @@ export async function runWriterPhase(
 	trackPhase: TrackPhase,
 	epilogueEndingType?: string
 ): Promise<PipelineState> {
-	const previousSceneNumber = ctx.completedScenes;
-	// Coverage of the frozen # Summaries snapshot, not of the scenes written so far: the
-	// prompt must claim exactly what the snapshot covers (0 => no Summaries message at all).
-	const summarizedScenes = ctx.context.summarizationPoint;
-	const previousTurnOfEvents = ctx.previousTurnOfEvents;
-	const directorNotes = ctx.directorNotes;
 	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
-	const isOpeningScene = ctx.completedScenes === 0;
-	const isFirstActOpeningScene = isOpeningScene && ctx.story.actLine.actNumber === 1;
-	const showUpcomingScenePlot = hasUpcomingScenePlot(ctx.context);
-	const currentActPhaseLabel = resolveCurrentActPhase(ctx);
-	const upcomingScenePlotBullet = isPhaseEvent
-		? writerProvidedUpcomingScenePlotPhaseEvent(currentActPhaseLabel)
-		: writerProvidedUpcomingScenePlotGuidance(ctx.currentScene);
-
-	const pacing = ctx.story.actLine.phasePacing;
-	const endingAlignment =
-		ctx.story.actLine.endingAlignmentEntries != null ? scoreEndingAlignment(ctx.story.actLine.endingAlignmentEntries) : null;
-	const unavailableLabel = ls('pipeline.phasePacing.labels.unavailable');
-	const legacyProgress = pacing?.scenesInPhase != null ? String(pacing.scenesInPhase) : unavailableLabel;
-	const legacyEstimate = pacing?.referenceScenes != null ? String(pacing.referenceScenes) : unavailableLabel;
-	const legacyEarly = pacing?.referenceScenes != null ? String(Math.max(1, Math.floor(pacing.referenceScenes * 0.3))) : unavailableLabel;
-	const legacyLate = pacing?.referenceScenes != null ? String(Math.max(2, Math.floor(pacing.referenceScenes * 0.7))) : unavailableLabel;
-
-	const applyWriterSubstitutions = (template: string) =>
-		resolvePromptHeaderPlaceholders(
-			template
-				.replaceAll('{{previousScene}}', String(previousSceneNumber))
-				.replaceAll('{{currentScene}}', ctx.currentScene)
-				.replaceAll('{{providedSummary}}', resolveSummarizedScenes(summarizedScenes))
-				.replaceAll('{{providedTurnOfEvents}}', resolveTurnOfEvents(previousTurnOfEvents))
-				.replaceAll('{{providedDirectorNotes}}', resolveDirectorNotes(directorNotes))
-				.replaceAll('{{currentActPhase}}', currentActPhaseLabel)
-				.replaceAll('{{phasePacing}}', formatPhasePacingSection(pacing, 'writer'))
-				.replaceAll('{{endingAlignment}}', formatEndingAlignmentSection(endingAlignment, ctx.story.actLine.currentActPhase, 'writer'))
-				.replaceAll('{{currentActPhaseProgress}}', legacyProgress)
-				.replaceAll('{{estimatedPhaseLength}}', legacyEstimate)
-				.replaceAll('{{earlyPhaseThreshold}}', legacyEarly)
-				.replaceAll('{{latePhaseThreshold}}', legacyLate)
-		);
-
-	const { reliveReconciliation } = ctx;
-	const writerTaskPrompt = reliveReconciliation
-		? ctx.prompts.reliveReconciliationPrompt
-		: epilogueEndingType
-			? ctx.prompts.epilogueWriterExtractionPrompt
-			: isPhaseEvent
-				? ctx.prompts.phaseEventWriterExtractionPrompt
-				: ctx.prompts.guidanceWriterExtractionPrompt;
-	const baseExtractionPrompt = substituteCharacterNamingRules(
-		`${ctx.prompts.writerRole.trimEnd()}\n\n${writerTaskPrompt.trimStart()}`,
-		ctx.prompts.characterNamingRules
-	);
-
-	let writerExtractionPrompt = applyWriterSubstitutions(baseExtractionPrompt)
-		.replaceAll('{{targetWordCount}}', ctx.effectiveTargetWordCount)
-		.replaceAll('{{writerOutputTemplate}}', ctx.prompts.writerOutputTemplate)
-		.replaceAll('{{actPhaseBoundaries}}', resolveActPhaseBoundaries(ctx.story.actLine.actPhaseBoundaries))
-		.replaceAll('{{endingType}}', epilogueEndingType ?? '');
-	const isReadSceneAvailable = !isOpeningScene && (ctx.tools === undefined || 'read-scene' in ctx.tools);
-	const isReadDistantSceneAvailable = ctx.tools !== undefined ? 'read-distant-scene' in ctx.tools : ctx.story.actLine.actNumber > 1;
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'readSceneToolInstruction',
-		writerReadSceneToolInstruction(),
-		isReadSceneAvailable
-	);
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'readDistantSceneToolInstruction',
-		writerReadDistantSceneToolInstruction(),
-		isReadDistantSceneAvailable
-	);
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'memoryToolsInstruction',
-		writerMemoryToolsInstruction(),
-		isMemoryAvailable() && !isFirstActOpeningScene
-	);
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'inventoryToolsInstruction',
-		writerInventoryToolsInstruction(),
-		isInventoryAvailable() && !isFirstActOpeningScene
-	);
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'providedScenes',
-		writerProvidedScenes(previousSceneNumber),
-		!isOpeningScene
-	);
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'providedUpcomingScenePlot',
-		upcomingScenePlotBullet,
-		showUpcomingScenePlot
-	);
-	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'openingSceneNote', writerOpeningSceneNote(), isOpeningScene);
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'skipPreviousSceneRead',
-		writerSkipPreviousSceneRead(previousSceneNumber),
-		!isOpeningScene
-	);
-	const currentActPhase = ctx.story.actLine.currentActPhase ?? null;
-	const isAdvancePhaseAvailable =
-		ctx.tools !== undefined ? 'advance-phase' in ctx.tools : allowAdvancePhaseTools(ctx.story.actLine.plotMode, currentActPhase, pacing);
-	const isEndActAvailable = ctx.tools !== undefined ? 'end-act' in ctx.tools : true;
-	const showActConclusion = isPhaseEvent && isActEndPhase(currentActPhase) && isEndActAvailable;
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'phaseAdvancement',
-		writerPhaseAdvancement(currentActPhaseLabel, showActConclusion).trim(),
-		isPhaseEvent && isAdvancePhaseAvailable
-	);
-	writerExtractionPrompt = substituteToolsLine(
-		writerExtractionPrompt,
-		'actConclusion',
-		resolvePhaseEventActConclusion(),
-		showActConclusion
-	);
-	const scenePriorities = resolveScenePriorities(resolveActEndInstruction(ctx.story.actLine.plotMode), previousTurnOfEvents, directorNotes);
-	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'scenePriorities', scenePriorities, scenePriorities.length > 0);
-	writerExtractionPrompt = writerExtractionPrompt.replace(/(?:\r?\n){3,}/g, '\n\n');
-	if (reliveReconciliation) {
-		writerExtractionPrompt = substituteReconciliationSceneFields(writerExtractionPrompt, reliveReconciliation);
-	}
+	const writerTaskPrompt = epilogueEndingType
+		? ctx.prompts.epilogueWriterExtractionPrompt
+		: isPhaseEvent
+			? ctx.prompts.phaseEventWriterExtractionPrompt
+			: ctx.prompts.guidanceWriterExtractionPrompt;
+	const writerExtractionPrompt = buildWriterStyleExtractionPrompt(ctx, writerTaskPrompt, epilogueEndingType);
 
 	const result = await executeStreamingPhase(
 		{
 			phaseName: 'WRITER',
 			systemPrompt: resolveSharedSystemPrompt(ctx.prompts),
 			...ctx.sharedParams,
-			callbacks: reliveReconciliation
-				? withReconciliationStreamLock(ctx.sharedParams.callbacks, reliveReconciliation)
-				: ctx.sharedParams.callbacks,
 			tools: guardToolsForPhase(ctx.tools, 'WRITER'),
 			descriptors: getNarrativeDescriptors(),
-			messages: buildPhaseMessages(ctx.context, [], writerExtractionPrompt, directorNotes, {
+			messages: buildPhaseMessages(ctx.context, [], writerExtractionPrompt, ctx.directorNotes, {
 				phaseEventsTail: 'activeOutcomes',
 			}),
 			providerConfig: ctx.providerConfigs.writer,
@@ -666,17 +677,54 @@ export async function runWriterPhase(
 				ctx.phaseEventTracker?.resetTurn();
 				ctx.phaseAdvanceTracker?.reset();
 			},
-			buildStateUpdate: buildWriterStateUpdate(
-				ctx.narrativeOverrides,
-				ctx.phaseEventTracker,
-				ctx.phaseAdvanceTracker,
-				reliveReconciliation
-			),
-			...(reliveReconciliation ? { allowEmptyText: true } : {}),
+			buildStateUpdate: buildWriterStateUpdate(ctx.narrativeOverrides, ctx.phaseEventTracker, ctx.phaseAdvanceTracker),
 		},
 		state
 	);
 	return trackPhase('WRITER', result, ctx.providerConfigs.writer?.model);
+}
+
+export async function runReconciliationPhase(
+	ctx: PipelineRunContext,
+	state: PipelineState,
+	trackPhase: TrackPhase
+): Promise<PipelineState> {
+	const { reliveReconciliation } = ctx;
+	if (!reliveReconciliation) {
+		throw new Error('Relive reconciliation payload is required for the RECONCILIATION phase.');
+	}
+	const extractionPrompt = substituteReconciliationSceneFields(
+		buildWriterStyleExtractionPrompt(ctx, ctx.prompts.reliveReconciliationPrompt),
+		reliveReconciliation
+	);
+
+	const result = await executeStreamingPhase(
+		{
+			phaseName: 'RECONCILIATION',
+			systemPrompt: resolveSharedSystemPrompt(ctx.prompts),
+			...ctx.sharedParams,
+			callbacks: withReconciliationStreamLock(ctx.sharedParams.callbacks, reliveReconciliation),
+			tools: guardToolsForPhase(ctx.tools, 'RECONCILIATION'),
+			descriptors: getNarrativeDescriptors(),
+			messages: buildPhaseMessages(ctx.context, [], extractionPrompt, ctx.directorNotes, {
+				phaseEventsTail: 'activeOutcomes',
+			}),
+			providerConfig: ctx.providerConfigs.writer,
+			onAttemptStart: () => {
+				ctx.phaseEventTracker?.resetTurn();
+				ctx.phaseAdvanceTracker?.reset();
+			},
+			buildStateUpdate: buildReconciliationStateUpdate(
+				ctx.narrativeOverrides,
+				reliveReconciliation,
+				ctx.phaseEventTracker,
+				ctx.phaseAdvanceTracker
+			),
+			allowEmptyText: true,
+		},
+		state
+	);
+	return trackPhase('RECONCILIATION', result, ctx.providerConfigs.writer?.model);
 }
 
 export function getEndingLabel(endingType: EndingType): string {
@@ -708,7 +756,11 @@ export async function runReviewerEditorPhases(
 	state: PipelineState,
 	trackPhase: TrackPhase
 ): Promise<PipelineState> {
-	if (!isReviewerEnabled() || Boolean(ctx.reliveReconciliation)) {
+	if (ctx.reliveReconciliation) {
+		return seedEditorFromWriter(state);
+	}
+
+	if (!isReviewerEnabled()) {
 		state = seedEditorFromWriter(state);
 		ctx.sharedParams.callbacks.onPhaseStart('EDITOR');
 		ctx.sharedParams.callbacks.onPhaseComplete('EDITOR', state);

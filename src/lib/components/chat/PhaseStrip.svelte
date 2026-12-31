@@ -5,6 +5,7 @@
 	/** Icon per pipeline phase (design §4.3). */
 	export const PHASE_ICONS: Record<PhaseName, IconName> = {
 		WRITER: 'pen-line',
+		RECONCILIATION: 'history',
 		REVIEWER: 'eye',
 		EDITOR: 'edit',
 		GAME_MASTER: 'dice-5',
@@ -17,6 +18,7 @@
 	/** i18n key per pipeline phase caption (formatPhaseName() is English-only and stays for logs). */
 	export const PHASE_LABEL_KEYS: Record<PhaseName, string> = {
 		WRITER: 'chat.phases.writer',
+		RECONCILIATION: 'chat.phases.reconciliation',
 		REVIEWER: 'chat.phases.reviewer',
 		EDITOR: 'chat.phases.editor',
 		GAME_MASTER: 'chat.phases.gameMaster',

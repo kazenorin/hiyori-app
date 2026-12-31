@@ -16,7 +16,7 @@ vi.mock('#lib/ai/chat/persistence.ts', () => ({
 	updatePersistentMessageMetadata: vi.fn(async () => {}),
 }));
 
-import { createPipelineCallbacks } from '#lib/ai/chat/pipeline-callbacks.ts';
+import { createPipelineCallbacks, getPhaseContent } from '#lib/ai/chat/pipeline-callbacks.ts';
 import type { UIMessage } from '#lib/ai/chat/types.ts';
 import type { PipelineCallbacks } from '#lib/ai/pipeline/types.ts';
 
@@ -140,6 +140,75 @@ describe('createPipelineCallbacks non-body phases', () => {
 
 		h.callbacks.onPhaseComplete('REVIEWER', { reviewerOutput: 'full review' });
 		expect(h.phase('REVIEWER')?.content).toBe('full review');
+	});
+});
+
+describe('createPipelineCallbacks RECONCILIATION phase', () => {
+	it('gets its phase content from editorOutput with writerOutput fallback', () => {
+		expect(getPhaseContent('RECONCILIATION', { editorOutput: 'locked', writerOutput: 'raw' })).toBe('locked');
+		expect(getPhaseContent('RECONCILIATION', { writerOutput: 'raw' })).toBe('raw');
+		expect(getPhaseContent('RECONCILIATION', {})).toBe('');
+	});
+
+	it.each([true, false])('dual-routes RECONCILIATION to body and chip regardless of reviewerEnabled=%s', (reviewerEnabled) => {
+		const h = makeHarness({ reviewerEnabled });
+		h.callbacks.onPhaseStart('RECONCILIATION');
+		expect(h.phase('RECONCILIATION')).toEqual({ phaseName: 'RECONCILIATION', content: '' });
+		expect(h.message.phases).toHaveLength(1);
+
+		h.callbacks.onPhaseStream('RECONCILIATION', {
+			content: 'locked prose',
+			reasoning: 'locked thoughts',
+			variables: null,
+		});
+		expect(h.message.content).toBe('locked prose');
+		expect(h.message.reasoning).toBe('locked thoughts');
+		expect(h.phase('RECONCILIATION')).toEqual({
+			phaseName: 'RECONCILIATION',
+			content: 'locked prose',
+			reasoning: 'locked thoughts',
+		});
+
+		h.callbacks.onPhaseRetry('RECONCILIATION', 2, 3);
+		expect(h.phase('RECONCILIATION')?.content).toBe('Retrying (attempt 2/3)...');
+		expect(h.message.content).toBe('locked prose');
+
+		h.callbacks.onPhaseComplete('RECONCILIATION', {
+			editorOutput: 'final locked prose',
+			editorReasoning: 'final thoughts',
+			editorVariables: {
+				sceneTitle: 'T',
+				background: null,
+				narrativeBody: 'Final body',
+				turnOfEvents: null,
+				cg: null,
+				gameData: null,
+			},
+		});
+		expect(h.message.content).toBe('final locked prose');
+		expect(h.message.reasoning).toBe('final thoughts');
+		expect(h.message.variables?.narrativeBody).toBe('Final body');
+		expect(h.phase('RECONCILIATION')).toEqual({
+			phaseName: 'RECONCILIATION',
+			content: 'final locked prose',
+			reasoning: 'final thoughts',
+		});
+	});
+
+	it('creates the RECONCILIATION chip before background phases', () => {
+		const h = makeHarness({ reviewerEnabled: true });
+		h.callbacks.onPhaseStart('SUMMARIZER');
+		h.callbacks.onPhaseStart('RECONCILIATION');
+		expect(h.message.phases?.map((p) => p.phaseName)).toEqual(['RECONCILIATION', 'SUMMARIZER']);
+	});
+
+	it('cleans up the RECONCILIATION chip on failure', () => {
+		const h = makeHarness();
+		h.callbacks.onPhaseStart('RECONCILIATION');
+		h.callbacks.onPhaseStream('RECONCILIATION', { content: 'partial', reasoning: null, variables: null });
+		h.callbacks.onPhaseFailed?.('RECONCILIATION');
+		expect(h.phase('RECONCILIATION')).toBeUndefined();
+		expect(h.message.phases).toEqual([]);
 	});
 });
 

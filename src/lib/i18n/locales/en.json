@@ -425,6 +425,7 @@
 		"sceneLabel": "Scene {{sceneNumber}}",
 		"phases": {
 			"writer": "Writer",
+			"reconciliation": "Reconciliation",
 			"reviewer": "Reviewer",
 			"editor": "Editor",
 			"gameMaster": "Game Master",

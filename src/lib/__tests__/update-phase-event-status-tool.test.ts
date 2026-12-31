@@ -78,6 +78,7 @@ import { createNarrativeOverrides, ENDING_TYPES, formatPhaseName, type ActPhase,
 import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompressionState } from '#lib/ai/pipeline/types.ts';
 import { loadLocaleStrings, ls } from '#lib/localization/index.ts';
 import { log as logger } from '#lib/logging/logger.ts';
+import type { ToolSet } from 'ai';
 
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
 type Locale = (typeof LOCALES)[number];
@@ -527,9 +528,11 @@ describe('update-phase-event-status wiring & phase guards', () => {
 		expect(Object.keys(askTools ?? {})).not.toContain('update-phase-event-status');
 	});
 
-	it('classifies update-phase-event-status as side-effecting, Writer-only, schema-identical, and result-shaped on no-op', async () => {
+	it('classifies update-phase-event-status as side-effecting, Writer/Reconciliation-only, schema-identical, and result-shaped on no-op', async () => {
 		expect(SIDE_EFFECTING_TOOLS.has('update-phase-event-status')).toBe(true);
 		expect(PHASE_TOOLS.WRITER).toContain('update-phase-event-status');
+		expect(PHASE_TOOLS.RECONCILIATION).toEqual(PHASE_TOOLS.WRITER);
+		expect(PHASE_TOOLS.RECONCILIATION).toContain('update-phase-event-status');
 		for (const phase of [
 			'REVIEWER',
 			'EDITOR',
@@ -556,6 +559,24 @@ describe('update-phase-event-status wiring & phase guards', () => {
 
 		const writerTools = guardToolsForPhase(tools, 'WRITER')!;
 		expect(writerTools['update-phase-event-status'].execute).toBe(original.execute);
+
+		const reconciliationTools = guardToolsForPhase(tools, 'RECONCILIATION')!;
+		expect(reconciliationTools['update-phase-event-status'].execute).toBe(original.execute);
+		for (const writerTool of ['read-phase-event', 'read-scene', 'suggest-character-name'] as const) {
+			expect(tools?.[writerTool], writerTool).toBeDefined();
+			expect(reconciliationTools[writerTool].execute, writerTool).toBe(tools?.[writerTool].execute);
+		}
+
+		const blockedInventory = { description: 'inv', inputSchema: {}, execute: async () => 'inv' };
+		const toolsWithBlocked = { ...tools, 'update-inventory': blockedInventory } as unknown as ToolSet;
+		const reconBlocked = guardToolsForPhase(toolsWithBlocked, 'RECONCILIATION')!;
+		const reconNotAllowed = (tool: string) => ls('tools.guarded.notAllowed', { tool, phase: formatPhaseName('RECONCILIATION') });
+		expect(reconBlocked['update-character-profile'].description).toBe(tools!['update-character-profile'].description);
+		expect(reconBlocked['update-character-profile'].inputSchema).toBe(tools!['update-character-profile'].inputSchema);
+		expect(await reconBlocked['update-character-profile'].execute!({}, {} as never)).toBe(reconNotAllowed('update-character-profile'));
+		expect(reconBlocked['update-inventory'].description).toBe(blockedInventory.description);
+		expect(reconBlocked['update-inventory'].inputSchema).toBe(blockedInventory.inputSchema);
+		expect(await reconBlocked['update-inventory'].execute!({}, {} as never)).toBe(reconNotAllowed('update-inventory'));
 
 		for (const phase of ['GAME_MASTER', 'REVIEWER', 'EDITOR', 'PLOT_PLANNER'] as const) {
 			const guarded = guardToolsForPhase(tools, phase)!;

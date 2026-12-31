@@ -139,3 +139,41 @@ describe('guardToolsForBackgroundPhase', () => {
 		expect(introduceExec).not.toHaveBeenCalled();
 	});
 });
+
+describe('RECONCILIATION phase guard', () => {
+	function makeTool(name: string) {
+		return tool({
+			description: name,
+			inputSchema: z.object({}),
+			execute: async () => name,
+		});
+	}
+
+	it('shares the WRITER allow-list exactly', () => {
+		expect(PHASE_TOOLS.RECONCILIATION).toEqual(PHASE_TOOLS.WRITER);
+		expect(PHASE_TOOLS.RECONCILIATION).toContain('read-phase-event');
+		expect(PHASE_TOOLS.RECONCILIATION).toContain('update-phase-event-status');
+	});
+
+	it('passes all Writer tools through while no-oping update-inventory and update-character-profile', async () => {
+		const writerTools: ToolSet = {};
+		for (const name of PHASE_TOOLS.WRITER) writerTools[name] = makeTool(name);
+		const tools: ToolSet = {
+			...writerTools,
+			'update-inventory': makeTool('update-inventory'),
+			'update-character-profile': makeTool('update-character-profile'),
+		};
+
+		const guarded = guardToolsForPhase(tools, 'RECONCILIATION')!;
+
+		for (const name of PHASE_TOOLS.WRITER) {
+			expect(guarded[name], name).toBe(tools[name]);
+			expect(await guarded[name].execute!({}, {} as never)).toBe(name);
+		}
+		for (const name of ['update-inventory', 'update-character-profile'] as const) {
+			expect(guarded[name].description).toBe(tools[name].description);
+			expect(guarded[name].inputSchema).toBe(tools[name].inputSchema);
+			expect(await guarded[name].execute!({}, {} as never)).toBe('tools.guarded.notAllowed');
+		}
+	});
+});

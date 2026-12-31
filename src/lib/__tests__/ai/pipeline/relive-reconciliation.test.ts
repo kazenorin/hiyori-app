@@ -11,6 +11,7 @@ const flags = vi.hoisted(() => ({
 }));
 
 const extractImportantPhrasesMock = vi.hoisted(() => vi.fn(async (_text: string) => ['phrase']));
+const guardToolsForPhaseMock = vi.hoisted(() => vi.fn((tools: unknown, _phase?: string) => tools));
 
 let testDb: ReturnType<typeof createTestDatabase> | undefined;
 
@@ -35,7 +36,7 @@ vi.mock('#lib/logging/logger.ts', () => ({
 }));
 
 vi.mock('#lib/ai/tools/tools.ts', () => ({
-	guardToolsForPhase: (tools: unknown) => tools,
+	guardToolsForPhase: guardToolsForPhaseMock,
 }));
 
 vi.mock('#lib/ai/important-phrases-extractor.ts', () => ({
@@ -53,6 +54,7 @@ import {
 	maybeExtractImportantPhrases,
 	runEditorTemplateFitter,
 	runGamePhases,
+	runReconciliationPhase,
 	runReviewerEditorPhases,
 	runWriterPhase,
 	type PipelineRunContext,
@@ -330,28 +332,31 @@ afterEach(() => {
 	}
 });
 
-describe('relive reconciliation — Writer phase', () => {
-	it('uses the reconciliation prompt with allowEmptyText, preserves tool side-effects, and discards model turnOfEvents', async () => {
+describe('relive reconciliation — Reconciliation phase', () => {
+	it('runs as RECONCILIATION with the reconciliation prompt, allowEmptyText, locked stream, and preserved tool side-effects', async () => {
 		const ctx = makeCtx();
 		ctx.prompts.guidanceWriterExtractionPrompt = 'NON-RECONCILIATION-GUIDANCE-MARKER';
 		ctx.prompts.phaseEventWriterExtractionPrompt = 'NON-RECONCILIATION-PHASE-EVENT-MARKER';
-		const { trackPhase } = makeTrackPhase();
+		const { trackPhase, tracked } = makeTrackPhase();
 		const raw = rawWriterOutput(false);
 
 		mockStreamingPhase((params) => {
-			if (params.phaseName !== 'WRITER') throw new Error(`unexpected phase ${params.phaseName}`);
+			if (params.phaseName !== 'RECONCILIATION') throw new Error(`unexpected phase ${params.phaseName}`);
 			ctx.phaseEventTracker!.recordTransition(TRANSITION);
 			ctx.phaseAdvanceTracker!.recordAdvance('climax');
 			return { content: raw, reasoning: null, variables: parseWriterVariables(raw) };
 		});
 
-		const result = await runWriterPhase(ctx, {}, trackPhase);
+		const result = await runReconciliationPhase(ctx, {}, trackPhase);
 
-		const writerParams = executeStreamingPhaseMock.mock.calls[0]![0];
-		expect(writerParams.phaseName).toBe('WRITER');
-		expect(writerParams.allowEmptyText).toBe(true);
+		const reconciliationParams = executeStreamingPhaseMock.mock.calls[0]![0];
+		expect(reconciliationParams.phaseName).toBe('RECONCILIATION');
+		expect(reconciliationParams.allowEmptyText).toBe(true);
+		expect(reconciliationParams.providerConfig).toBe(ctx.providerConfigs.writer);
+		expect(guardToolsForPhaseMock).toHaveBeenCalledWith(ctx.tools, 'RECONCILIATION');
+		expect(tracked).toEqual(['RECONCILIATION']);
 
-		const promptText = writerParams.messages.map((m) => m.content).join('\n---\n');
+		const promptText = reconciliationParams.messages.map((m) => m.content).join('\n---\n');
 		expect(promptText).not.toMatch(/\{\{\w+\}\}/);
 		expect(promptText).not.toContain('NON-RECONCILIATION-GUIDANCE-MARKER');
 		expect(promptText).not.toContain('NON-RECONCILIATION-PHASE-EVENT-MARKER');
@@ -380,13 +385,38 @@ describe('relive reconciliation — Writer phase', () => {
 		expect(result.editorVariables).toEqual(expected);
 		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
 		expect(result.editorOutput).not.toContain(FRESH_TURN_OF_EVENTS);
-		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'RECONCILIATION');
 		expect(streamCall).toBeDefined();
 		expect(streamCall![1].variables).toEqual(expected);
 		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
 		expect(streamCall![1].content).not.toContain(FRESH_TURN_OF_EVENTS);
 		expect(result.phaseEventTransitions).toEqual([TRANSITION]);
 		expect(result.advancedToPhase).toBe('climax');
+	});
+
+	it('throws when ctx.reliveReconciliation is absent', async () => {
+		const ctx = makeCtx({ reliveReconciliation: null });
+		const { trackPhase, tracked } = makeTrackPhase();
+
+		await expect(runReconciliationPhase(ctx, {}, trackPhase)).rejects.toThrow();
+
+		expect(executeStreamingPhaseMock).not.toHaveBeenCalled();
+		expect(tracked).toEqual([]);
+	});
+
+	it('forwards non-RECONCILIATION phase streams unchanged through the reconciliation stream lock', async () => {
+		const ctx = makeCtx();
+		const { trackPhase } = makeTrackPhase();
+		const raw = rawWriterOutput(true);
+		mockStreamingPhase(() => ({ content: raw, reasoning: null, variables: parseWriterVariables(raw) }));
+
+		await runReconciliationPhase(ctx, {}, trackPhase);
+
+		const reconciliationParams = executeStreamingPhaseMock.mock.calls[0]![0];
+		const passthroughState: StreamState = { content: 'other phase', reasoning: 'its reasoning', variables: null };
+		reconciliationParams.callbacks.onPhaseStream('EDITOR', passthroughState);
+		const otherCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'EDITOR');
+		expect(otherCall).toEqual(['EDITOR', passthroughState]);
 	});
 
 	it('normalizes blank optional reconciliation fields to null so locked markdown omits blank headers', async () => {
@@ -401,7 +431,7 @@ describe('relive reconciliation — Writer phase', () => {
 		const { trackPhase } = makeTrackPhase();
 		mockStreamingPhase(() => null);
 
-		const result = await runWriterPhase(ctx, {}, trackPhase);
+		const result = await runReconciliationPhase(ctx, {}, trackPhase);
 
 		const expected = {
 			sceneTitle: null,
@@ -415,7 +445,7 @@ describe('relive reconciliation — Writer phase', () => {
 		expect(result.editorVariables).toEqual(expected);
 		expect(result.writerOutput).toBe(variablesToMarkdown(expected));
 		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
-		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'RECONCILIATION');
 		expect(streamCall).toBeDefined();
 		expect(streamCall![1].variables).toEqual(expected);
 		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
@@ -430,7 +460,7 @@ describe('relive reconciliation — Writer phase', () => {
 			return null;
 		});
 
-		const result = await runWriterPhase(ctx, {}, trackPhase);
+		const result = await runReconciliationPhase(ctx, {}, trackPhase);
 
 		const expected = lockedVariables();
 		expect(result.writerVariables).toEqual(expected);
@@ -442,7 +472,7 @@ describe('relive reconciliation — Writer phase', () => {
 		expect(result.writerOutput).toContain(APPROVED.cg);
 		expect(result.editorVariables).toEqual(expected);
 		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
-		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'RECONCILIATION');
 		expect(streamCall).toBeDefined();
 		expect(streamCall![1].variables).toEqual(expected);
 		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
@@ -456,7 +486,7 @@ describe('relive reconciliation — Writer phase', () => {
 		const raw = rawWriterOutput(true);
 		mockStreamingPhase(() => ({ content: raw, reasoning: null, variables: parseWriterVariables(raw) }));
 
-		const result = await runWriterPhase(ctx, {}, trackPhase);
+		const result = await runReconciliationPhase(ctx, {}, trackPhase);
 
 		const parsed = parseWriterVariables(raw);
 		expect(parsed.turnOfEvents?.trim()).toBe(FRESH_TURN_OF_EVENTS);
@@ -472,7 +502,7 @@ describe('relive reconciliation — Writer phase', () => {
 		expect(result.editorVariables).toEqual(expected);
 		expect(result.editorOutput).toBe(variablesToMarkdown(expected));
 
-		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+		const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'RECONCILIATION');
 		expect(streamCall).toBeDefined();
 		expect(streamCall![1].variables).toEqual(expected);
 		expect(streamCall![1].content).toBe(variablesToMarkdown(expected));
@@ -482,14 +512,17 @@ describe('relive reconciliation — Writer phase', () => {
 
 	it('normal Writer behavior is unchanged when reliveReconciliation is absent', async () => {
 		const ctx = makeCtx({ reliveReconciliation: null });
-		const { trackPhase } = makeTrackPhase();
+		const { trackPhase, tracked } = makeTrackPhase();
 		const raw = rawWriterOutput(true);
 		mockStreamingPhase(() => ({ content: raw, reasoning: null, variables: parseWriterVariables(raw) }));
 
 		const result = await runWriterPhase(ctx, {}, trackPhase);
 
 		const writerParams = executeStreamingPhaseMock.mock.calls[0]![0];
+		expect(writerParams.phaseName).toBe('WRITER');
 		expect(writerParams.allowEmptyText).toBeUndefined();
+		expect(guardToolsForPhaseMock).toHaveBeenCalledWith(ctx.tools, 'WRITER');
+		expect(tracked).toEqual(['WRITER']);
 		expect(result.writerVariables?.sceneTitle).toBe('Writer Replacement Title');
 		expect(result.writerVariables?.narrativeBody?.trim()).toBe(WRITER_REWRITE);
 	});
@@ -512,8 +545,8 @@ describe('relive reconciliation — skip Reviewer/Editor and downstream phases',
 
 		expect(executeStreamingPhaseMock).not.toHaveBeenCalled();
 		expect(tracked).toEqual([]);
-		expect(ctx.sharedParams.callbacks.onPhaseStart).toHaveBeenCalledWith('EDITOR');
-		expect(ctx.sharedParams.callbacks.onPhaseComplete).toHaveBeenCalledWith('EDITOR', result);
+		expect(ctx.sharedParams.callbacks.onPhaseStart).not.toHaveBeenCalled();
+		expect(ctx.sharedParams.callbacks.onPhaseComplete).not.toHaveBeenCalled();
 		expect(result.reviewerOutput).toBeUndefined();
 		expect(result.editorOutput).toBe(writerOutput);
 		expect(result.editorVariables).toEqual(vars);
@@ -544,7 +577,7 @@ describe('relive reconciliation — skip Reviewer/Editor and downstream phases',
 		const raw = rawWriterOutput(true);
 		mockStreamingPhase(() => ({ content: raw, reasoning: null, variables: parseWriterVariables(raw) }));
 
-		let state = await runWriterPhase(ctx, {}, trackPhase);
+		let state = await runReconciliationPhase(ctx, {}, trackPhase);
 		state = await runReviewerEditorPhases(ctx, state, trackPhase);
 		const onPhrasesExtracted = vi.fn();
 		maybeExtractImportantPhrases(state, { ...ctx.sharedParams.callbacks, onPhrasesExtracted });
@@ -562,8 +595,7 @@ describe('relive reconciliation — skip Reviewer/Editor and downstream phases',
 		const raw = rawWriterOutput(true);
 		mockStreamingPhase(() => ({ content: raw, reasoning: null, variables: parseWriterVariables(raw) }));
 
-		let state = await runWriterPhase(ctx, {}, trackPhase);
-		state = await runReviewerEditorPhases(ctx, state, trackPhase);
+		const state = await runReconciliationPhase(ctx, {}, trackPhase);
 
 		const captured: Record<string, string[]> = {};
 		executeStreamingPhaseMock.mockClear();
@@ -655,7 +687,7 @@ describe('relive reconciliation prompt files', () => {
 			const raw = `## ${turnOfEventsHeader()}\n\n${FRESH_TURN_OF_EVENTS}`;
 			mockStreamingPhase(() => ({ content: raw, reasoning: null, variables: parseWriterVariables(raw) }));
 
-			const result = await runWriterPhase(ctx, {}, trackPhase);
+			const result = await runReconciliationPhase(ctx, {}, trackPhase);
 
 			const promptText = executeStreamingPhaseMock.mock.calls[0]![0].messages.map((m) => m.content).join('\n---\n');
 			expect(promptText).not.toMatch(/\{\{\w+\}\}/);
@@ -669,7 +701,7 @@ describe('relive reconciliation prompt files', () => {
 			expect(result.writerOutput).not.toContain(FRESH_TURN_OF_EVENTS);
 			expect(result.editorVariables).toEqual(expected);
 			expect(result.editorOutput).toBe(variablesToMarkdown(expected));
-			const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'WRITER');
+			const streamCall = vi.mocked(ctx.sharedParams.callbacks.onPhaseStream).mock.calls.find(([phase]) => phase === 'RECONCILIATION');
 			expect(streamCall).toBeDefined();
 			expect(streamCall![1].variables).toEqual(expected);
 			expect(streamCall![1].content).toBe(variablesToMarkdown(expected));

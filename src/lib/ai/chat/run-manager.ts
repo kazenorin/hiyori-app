@@ -212,10 +212,17 @@ async function awaitPendingBackgroundPhases(actLineId: string): Promise<void> {
 export function draftMessageFromRecord(record: PipelineRunRecord): UIMessage {
 	const state = record.state;
 	const phases: UIScenePhase[] = [];
-	if (state.writerOutput !== undefined) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
-	if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
-	if (state.editorOutput !== undefined) {
-		phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+	const reconciledOutput = state.editorOutput ?? state.writerOutput;
+	if (record.inputSnapshot.reliveReconciliation) {
+		if (reconciledOutput !== undefined) {
+			phases.push({ phaseName: 'RECONCILIATION', content: reconciledOutput, reasoning: state.editorReasoning ?? undefined });
+		}
+	} else {
+		if (state.writerOutput !== undefined) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
+		if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
+		if (state.editorOutput !== undefined) {
+			phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+		}
 	}
 	if (state.gameMasterOutput !== undefined) phases.push({ phaseName: 'GAME_MASTER', content: state.gameMasterOutput });
 	if (state.scenePlot) phases.push({ phaseName: 'PLOT_PLANNER', content: state.scenePlot });
@@ -249,15 +256,25 @@ export interface InterruptedRunInfo {
  * the WRITER entry is shown only when the reviewer is enabled (mirroring
  * `hiddenPhases`) — with the reviewer disabled the writer output IS the final
  * prose (deterministic editor-from-writer seed), so it goes to the body only.
+ * Relive reconciliation runs show a single RECONCILIATION entry instead of
+ * WRITER/REVIEWER/EDITOR.
  */
 export function resumedSessionMessage(record: PipelineRunRecord, sequence?: number): UIMessage {
 	const state = record.state;
-	const reviewerEnabled = isReviewerEnabled() && !record.inputSnapshot.reliveReconciliation;
+	const isReconciliation = Boolean(record.inputSnapshot.reliveReconciliation);
+	const reviewerEnabled = isReviewerEnabled() && !isReconciliation;
 	const phases: UIScenePhase[] = [];
-	if (state.writerOutput !== undefined && reviewerEnabled) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
-	if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
-	if (state.editorOutput !== undefined) {
-		phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+	const reconciledOutput = state.editorOutput ?? state.writerOutput;
+	if (isReconciliation) {
+		if (reconciledOutput !== undefined) {
+			phases.push({ phaseName: 'RECONCILIATION', content: reconciledOutput, reasoning: state.editorReasoning ?? undefined });
+		}
+	} else {
+		if (state.writerOutput !== undefined && reviewerEnabled) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
+		if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
+		if (state.editorOutput !== undefined) {
+			phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+		}
 	}
 	if (state.gameMasterOutput !== undefined) phases.push({ phaseName: 'GAME_MASTER', content: state.gameMasterOutput });
 	if (state.scenePlot) phases.push({ phaseName: 'PLOT_PLANNER', content: state.scenePlot });
@@ -697,7 +714,6 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 			onError: (errorMessage) => {
 				session.error = errorMessage;
 			},
-			reviewerEnabled: isReviewerEnabled() && !snapshot.reliveReconciliation,
 		}),
 		() => emitUpdate(session)
 	);

@@ -32,6 +32,8 @@ export function getPhaseContent(phase: PhaseName, state: PipelineState): string 
 			return state.scenePlot ?? '';
 		case 'WRITER':
 			return state.writerOutput ?? '';
+		case 'RECONCILIATION':
+			return state.editorOutput ?? state.writerOutput ?? '';
 		case 'REVIEWER':
 			return state.reviewerOutput ?? '';
 		case 'EDITOR':
@@ -79,7 +81,7 @@ export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 	const reviewerEnabled = deps.reviewerEnabled ?? isReviewerEnabled();
 
 	/** Phases whose stream feeds the message body (content/reasoning/variables). */
-	const bodyPhases: PhaseName[] = reviewerEnabled ? ['EDITOR'] : ['EDITOR', 'WRITER'];
+	const bodyPhases: PhaseName[] = reviewerEnabled ? ['EDITOR', 'RECONCILIATION'] : ['EDITOR', 'WRITER', 'RECONCILIATION'];
 	/** Phases excluded from the `phases` array (no chip, no dialog pane). */
 	const hiddenPhases: PhaseName[] = reviewerEnabled ? [] : ['WRITER'];
 	/** Phases with an in-flight entry, so a retry reuses it instead of adding another chip. */
@@ -128,8 +130,8 @@ export function createPipelineCallbacks(deps: CallbackDeps): PipelineCallbacks {
 			if (bodyPhases.includes(phase)) {
 				updateEditorMessage(streamState.content, streamState.reasoning, streamState.variables);
 			}
-			// EDITOR is dual-routed: its deltas feed the body above AND its own
-			// phases entry so the dialog pane streams in lockstep.
+			// Body phases (EDITOR, RECONCILIATION) are dual-routed: their deltas feed
+			// the body above AND their own phases entry so the dialog pane streams in lockstep.
 			if (!hiddenPhases.includes(phase)) {
 				updatePhaseInList(phase, {
 					content: streamState.content,
