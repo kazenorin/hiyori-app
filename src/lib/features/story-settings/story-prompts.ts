@@ -1,12 +1,15 @@
+// Registers bundled prompt contents with config-manifest before getBundledContent lookups.
 import '#lib/fs/prompts.ts';
 import { fs } from '#lib/fs/file-system.ts';
 import { getBundledContent } from '#lib/fs/config-manifest.ts';
-import { SUPPORTED_LOCALES } from '#lib/fs/prompt-loader.ts';
+import { SUPPORTED_LOCALES, type SupportedLocale } from '#lib/fs/prompt-loader.ts';
 import { readFileContent, saveFileContent, deleteFile } from '#lib/fs/file-tree.ts';
 import * as dbStoryFolders from '#lib/db/story-folders.ts';
 import * as storyFolders from '#lib/fs/story-folders.ts';
 import * as fileActions from '#lib/features/file-actions.ts';
 import type { FileActionState } from '#lib/features/file-actions.ts';
+import { t } from '#lib/i18n/index.ts';
+import { log } from '#lib/logging/logger.ts';
 import { ALL_CURATED_PROMPT_PATHS } from './story-prompt-catalog.ts';
 
 export interface StoryPromptTarget {
@@ -20,7 +23,7 @@ export interface LoadedStoryPrompt {
 	defaultContent: string;
 	hasOverride: boolean;
 	overridePath: string | null;
-	locale: string;
+	locale: SupportedLocale;
 }
 
 export type SaveStoryPromptStatus = 'saved-override' | 'reverted-to-default' | 'unchanged-default';
@@ -43,11 +46,12 @@ export interface CopySourceStoryOption {
 	overridePath: string;
 }
 
-export function normalizeStoryLocale(locale: string | null | undefined): string {
+export function normalizeStoryLocale(locale: string | null | undefined): SupportedLocale {
 	if (!locale) return 'en';
 	const trimmed = locale.trim();
 	if (!trimmed) return 'en';
-	if ((SUPPORTED_LOCALES as readonly string[]).includes(trimmed)) return trimmed;
+	const matched = SUPPORTED_LOCALES.find((supported) => supported === trimmed);
+	if (matched) return matched;
 	if (trimmed.toLowerCase().startsWith('zh')) return 'zh-Hant-HK';
 	return 'en';
 }
@@ -97,7 +101,7 @@ export async function readEffectiveDefaultPrompt(locale: string, relativePath: s
 	return getBundledContent(configPath.slice('config/'.length)) ?? '';
 }
 
-async function findExistingOverridePath(storyId: string, locale: string, relativePath: string): Promise<string | null> {
+export async function findExistingStoryOverridePath(storyId: string, locale: string, relativePath: string): Promise<string | null> {
 	const storyFolder = await dbStoryFolders.getStoryFolder(storyId);
 	if (!storyFolder) return null;
 	const overridePath = buildStoryPromptPath(storyFolder, locale, relativePath);
@@ -122,7 +126,7 @@ export async function getStoryPromptOverrideStatuses(
 export async function loadStoryPrompt(storyId: string, locale: string, relativePath: string): Promise<LoadedStoryPrompt> {
 	const normalizedLocale = normalizeStoryLocale(locale);
 	const defaultContent = await readEffectiveDefaultPrompt(normalizedLocale, relativePath);
-	const overridePath = await findExistingOverridePath(storyId, normalizedLocale, relativePath);
+	const overridePath = await findExistingStoryOverridePath(storyId, normalizedLocale, relativePath);
 	if (overridePath) {
 		const content = await readFileContent(overridePath);
 		return { content, defaultContent, hasOverride: true, overridePath, locale: normalizedLocale };
@@ -133,9 +137,9 @@ export async function loadStoryPrompt(storyId: string, locale: string, relativeP
 export async function saveStoryPrompt(story: StoryPromptTarget, relativePath: string, newContent: string): Promise<SaveStoryPromptResult> {
 	const locale = normalizeStoryLocale(story.locale);
 	const defaultContent = await readEffectiveDefaultPrompt(locale, relativePath);
-	const existingOverridePath = await findExistingOverridePath(story.id, locale, relativePath);
 
 	if (normalizeLineEndings(newContent) === normalizeLineEndings(defaultContent)) {
+		const existingOverridePath = await findExistingStoryOverridePath(story.id, locale, relativePath);
 		if (existingOverridePath) {
 			await deleteFile(existingOverridePath);
 			return {
@@ -167,20 +171,48 @@ export async function saveStoryPrompt(story: StoryPromptTarget, relativePath: st
 	};
 }
 
+export async function listStoryCopyTargets(
+	locale: string,
+	allStories: readonly StoryPromptTarget[],
+	relativePath: string,
+	excludeStoryId?: string
+): Promise<CopyTargetStoryOption[]> {
+	const normalizedLocale = normalizeStoryLocale(locale);
+	const options: CopyTargetStoryOption[] = [];
+	for (const story of allStories) {
+		if (story.id === excludeStoryId) continue;
+		if (normalizeStoryLocale(story.locale) !== normalizedLocale) continue;
+		const exists = (await findExistingStoryOverridePath(story.id, normalizedLocale, relativePath)) !== null;
+		options.push({ story, hasExistingOverride: exists });
+	}
+	return options;
+}
+
+export async function listStoryCopySources(
+	locale: string,
+	allStories: readonly StoryPromptTarget[],
+	relativePath: string,
+	excludeStoryId?: string
+): Promise<CopySourceStoryOption[]> {
+	const normalizedLocale = normalizeStoryLocale(locale);
+	const options: CopySourceStoryOption[] = [];
+	for (const story of allStories) {
+		if (story.id === excludeStoryId) continue;
+		if (normalizeStoryLocale(story.locale) !== normalizedLocale) continue;
+		const overridePath = await findExistingStoryOverridePath(story.id, normalizedLocale, relativePath);
+		if (overridePath) {
+			options.push({ story, overridePath });
+		}
+	}
+	return options;
+}
+
 export async function listCopyTargetStories(
 	currentStory: StoryPromptTarget,
 	allStories: readonly StoryPromptTarget[],
 	relativePath: string
 ): Promise<CopyTargetStoryOption[]> {
-	const locale = normalizeStoryLocale(currentStory.locale);
-	const options: CopyTargetStoryOption[] = [];
-	for (const story of allStories) {
-		if (story.id === currentStory.id) continue;
-		if (normalizeStoryLocale(story.locale) !== locale) continue;
-		const exists = (await findExistingOverridePath(story.id, locale, relativePath)) !== null;
-		options.push({ story, hasExistingOverride: exists });
-	}
-	return options;
+	return listStoryCopyTargets(currentStory.locale ?? 'en', allStories, relativePath, currentStory.id);
 }
 
 export async function listCopySourceStories(
@@ -188,17 +220,7 @@ export async function listCopySourceStories(
 	allStories: readonly StoryPromptTarget[],
 	relativePath: string
 ): Promise<CopySourceStoryOption[]> {
-	const locale = normalizeStoryLocale(currentStory.locale);
-	const options: CopySourceStoryOption[] = [];
-	for (const story of allStories) {
-		if (story.id === currentStory.id) continue;
-		if (normalizeStoryLocale(story.locale) !== locale) continue;
-		const overridePath = await findExistingOverridePath(story.id, locale, relativePath);
-		if (overridePath) {
-			options.push({ story, overridePath });
-		}
-	}
-	return options;
+	return listStoryCopySources(currentStory.locale ?? 'en', allStories, relativePath, currentStory.id);
 }
 
 export async function copyPromptToStory(
@@ -213,7 +235,10 @@ export async function copyPromptToStory(
 		const targetStoryFolder = await storyFolders.resolveStoryFolder(targetStory.id, targetStory.name);
 		await fileActions.handleCopyToAnotherStory(actions, currentOverridePath, targetStoryFolder, onComplete);
 	} catch (err) {
-		actions.actionError ??= err instanceof Error ? err.message : String(err);
+		if (!actions.actionError) {
+			actions.actionError = err instanceof Error ? err.message : String(err);
+			await log.error('story-prompts', 'Failed to copy prompt to story', err);
+		}
 	} finally {
 		actions.isCopying = false;
 	}
@@ -230,7 +255,7 @@ export async function copyPromptFromStory(
 	actions.actionError = null;
 	try {
 		if (!(await fs.exists(sourceOverridePath))) {
-			actions.actionError = 'Source prompt override not found';
+			actions.actionError = t('storySettings.prompts.errors.sourceOverrideNotFound');
 			return;
 		}
 
@@ -239,7 +264,7 @@ export async function copyPromptFromStory(
 		const sourceContent = await readFileContent(sourceOverridePath);
 
 		if (normalizeLineEndings(sourceContent) === normalizeLineEndings(defaultContent)) {
-			const existingOverridePath = await findExistingOverridePath(currentStory.id, locale, relativePath);
+			const existingOverridePath = await findExistingStoryOverridePath(currentStory.id, locale, relativePath);
 			if (existingOverridePath) {
 				await fileActions.handleDeleteFile(actions, existingOverridePath, onComplete);
 			} else {
@@ -251,7 +276,10 @@ export async function copyPromptFromStory(
 		const currentStoryFolder = await storyFolders.resolveStoryFolder(currentStory.id, currentStory.name);
 		await fileActions.handleCopyToAnotherStory(actions, sourceOverridePath, currentStoryFolder, onComplete);
 	} catch (err) {
-		actions.actionError ??= err instanceof Error ? err.message : String(err);
+		if (!actions.actionError) {
+			actions.actionError = err instanceof Error ? err.message : String(err);
+			await log.error('story-prompts', 'Failed to copy prompt from story', err);
+		}
 	} finally {
 		actions.isCopying = false;
 	}

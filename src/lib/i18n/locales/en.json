@@ -436,6 +436,9 @@
 				"noSourceOverrides": "No stories with this language have a customized version of this prompt.",
 				"noTargetStories": "No stories with this language are available."
 			},
+			"errors": {
+				"globalPromptNotFound": "Global prompt file not found."
+			},
 			"toast": {
 				"saved": "Global prompt saved",
 				"restoredDefault": "Global prompt restored to built-in default",
@@ -913,7 +916,7 @@
 				"guidance": "Guidance Mode",
 				"phaseEvent": "Phase Event Mode",
 				"quickReview": "Quick Review",
-				"standardReview": "Standard Review"
+				"standardReview": "Detailed Review"
 			},
 			"status": {
 				"customized": "Customized",
@@ -936,7 +939,8 @@
 			},
 			"errors": {
 				"invalidFileType": "Only .txt and .md files are supported.",
-				"readFileFailed": "Failed to read the selected file."
+				"readFileFailed": "Failed to read the selected file.",
+				"sourceOverrideNotFound": "Source prompt override not found."
 			},
 			"placeholders": {
 				"warningTitle": "Placeholder differences from default",

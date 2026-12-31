@@ -428,13 +428,16 @@
 			},
 			"actions": {
 				"restoreDefault": "還原為預設值",
-				"restoring": "還原中...",
+				"restoring": "還原中…",
 				"restoreConfirm": "確認還原",
 				"restoreWarning": "此語言的全域提示詞將還原為 Hiyori 的內置預設值。現有的故事專屬覆寫將不受影響。",
 				"copyToHint": "請先自訂此全域提示詞，再複製到故事。未設有覆寫的故事已繼承預設值。",
 				"overwriteGlobalWarning": "此全域提示詞已自訂。從此故事複製將覆寫它。",
 				"noSourceOverrides": "沒有使用此語言的故事自訂了此提示詞。",
 				"noTargetStories": "沒有使用此語言的故事可供選擇。"
+			},
+			"errors": {
+				"globalPromptNotFound": "找不到全域提示詞檔案。"
 			},
 			"toast": {
 				"saved": "全域提示詞已儲存",
@@ -913,7 +916,7 @@
 				"guidance": "引導式",
 				"phaseEvent": "事件式",
 				"quickReview": "快速審閱",
-				"standardReview": "標準審閱"
+				"standardReview": "詳細審閱"
 			},
 			"status": {
 				"customized": "已自訂",
@@ -925,10 +928,10 @@
 				"copyToStory": "複製到故事",
 				"copyFromStory": "從故事複製",
 				"revertToDefault": "還原為預設值",
-				"reverting": "還原中...",
+				"reverting": "還原中…",
 				"revertConfirm": "確認還原",
 				"revertWarning": "此故事的自訂提示詞檔案將被移除，並以預設版本取代。",
-				"selectSourceStory": "選擇要複製來源的故事...",
+				"selectSourceStory": "選擇要複製來源的故事…",
 				"noOtherStories": "沒有其他使用相同語言的故事可供選擇。",
 				"noSourceOverrides": "沒有其他故事自訂了此提示詞。",
 				"copyToHint": "請先自訂此提示詞，再複製到其他故事。",
@@ -936,7 +939,8 @@
 			},
 			"errors": {
 				"invalidFileType": "僅支援 .txt 及 .md 檔案。",
-				"readFileFailed": "讀取所選檔案失敗。"
+				"readFileFailed": "讀取所選檔案失敗。",
+				"sourceOverrideNotFound": "找不到來源提示詞覆寫檔。"
 			},
 			"placeholders": {
 				"warningTitle": "預留位置與預設版本不同",

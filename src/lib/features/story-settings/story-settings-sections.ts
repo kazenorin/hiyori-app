@@ -1,7 +1,7 @@
 import type { Component } from 'svelte';
 import { FileText } from '@lucide/svelte';
 import type { Story } from '#lib/db/stories.ts';
-import type { StorySettingsSectionId } from './story-settings-dialog-state.svelte';
+import type { StorySettingsSectionId } from './story-settings-dialog-state.svelte.ts';
 import PromptsSection from './sections/PromptsSection.svelte';
 
 export interface StorySettingsSection {

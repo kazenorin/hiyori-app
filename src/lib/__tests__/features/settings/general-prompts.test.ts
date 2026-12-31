@@ -8,6 +8,7 @@ import { createFileActionState } from '#lib/features/file-actions.ts';
 import '#lib/fs/prompts.ts';
 import { getBundledContent, loadManifest } from '#lib/fs/config-manifest.ts';
 import { getActiveLocale, setActiveLocale } from '#lib/fs/prompt-loader.ts';
+import { loadLocale, t } from '#lib/i18n/index.ts';
 import * as fileTree from '#lib/fs/file-tree.ts';
 import { MODE_PROMPT_GROUPS, PRIMARY_PROMPTS } from '#lib/features/story-settings/story-prompt-catalog.ts';
 import { buildConfigPromptPath, type StoryPromptTarget } from '#lib/features/story-settings/story-prompts.ts';
@@ -94,10 +95,10 @@ describe('general-prompt-catalog', () => {
 				const configPath = `${locale}/prompt-templates/${relativePath}`;
 				const entry = manifest.get(configPath);
 				expect(entry, `manifest entry for ${configPath}`).toBeDefined();
-				expect(entry!.hash, `hash for ${configPath}`).not.toBeNull();
+				expect(entry?.hash, `hash for ${configPath}`).not.toBeNull();
 				const bundled = getBundledContent(configPath);
 				expect(typeof bundled, `bundled content type for ${configPath}`).toBe('string');
-				expect(bundled!.length, `bundled content length for ${configPath}`).toBeGreaterThan(0);
+				expect(bundled?.length, `bundled content length for ${configPath}`).toBeGreaterThan(0);
 			}
 		}
 	});
@@ -131,12 +132,13 @@ function spyOnMutations() {
 	};
 }
 
-beforeEach(() => {
+beforeEach(async () => {
 	vi.restoreAllMocks();
 	memfs = new InMemoryFileSystem();
 	memfs.clear();
 	setFileSystem(memfs);
 	setActiveLocale('en');
+	await loadLocale('en');
 });
 
 describe('manifest-based default detection', () => {
@@ -243,7 +245,7 @@ describe('strict read-only safety', () => {
 		expect(await memfs.exists(buildConfigPromptPath('en', WRITER_ROLE))).toBe(false);
 	});
 
-	it('loadGlobalPrompt is strictly read-only for missing and existing config files', async () => {
+	it('loadGlobalPrompt is strictly read-only for missing config files', async () => {
 		mockStoryFolders({});
 		const resolveSpy = forbidFolderResolution();
 		const spies = spyOnMutations();
@@ -256,23 +258,27 @@ describe('strict read-only safety', () => {
 		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
 		expect(spies.writeDirect).not.toHaveBeenCalled();
 		expect(spies.mkdir).not.toHaveBeenCalled();
+	});
 
-		vi.restoreAllMocks();
+	it('loadGlobalPrompt is strictly read-only for an existing config file and reads it from disk only once', async () => {
 		const existingPath = buildConfigPromptPath('en', SYSTEM_PROMPT);
 		await memfs.writeTextFileEnsuringDir(existingPath, 'existing custom');
 		mockStoryFolders({});
-		const existingResolveSpy = forbidFolderResolution();
-		const existingSpies = spyOnMutations();
+		const resolveSpy = forbidFolderResolution();
+		const spies = spyOnMutations();
+		const readSpy = vi.spyOn(memfs, 'readTextFile');
 
 		const loaded = await loadGlobalPrompt('en', SYSTEM_PROMPT);
 
 		expect(loaded.content).toBe('existing custom');
 		expect(loaded.isCustomized).toBe(true);
-		expect(existingResolveSpy).not.toHaveBeenCalled();
-		expect(existingSpies.readIfExists).not.toHaveBeenCalled();
-		expect(existingSpies.writeEnsuringDir).not.toHaveBeenCalled();
-		expect(existingSpies.writeDirect).not.toHaveBeenCalled();
-		expect(existingSpies.mkdir).not.toHaveBeenCalled();
+		expect(readSpy).toHaveBeenCalledTimes(1);
+		expect(readSpy).toHaveBeenCalledWith(existingPath);
+		expect(resolveSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 
 	it('getGlobalPromptCustomizedStatuses is strictly read-only', async () => {
@@ -418,6 +424,25 @@ describe('saveGlobalPrompt manifest semantics', () => {
 		expect(writeSpy).toHaveBeenCalledWith(configPath, 'my custom prompt');
 		expect(await memfs.readTextFile(configPath)).toBe('my custom prompt');
 		expect(await isGlobalPromptCustomized('en', WRITER_ROLE)).toBe(true);
+	});
+
+	it('saves custom edits without reading the existing config file from disk', async () => {
+		const configPath = buildConfigPromptPath('en', WRITER_ROLE);
+		await memfs.writeTextFileEnsuringDir(configPath, 'previous custom prompt');
+		const readSpy = vi.spyOn(memfs, 'readTextFile');
+		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
+
+		const result = await saveGlobalPrompt('en', WRITER_ROLE, 'updated custom prompt');
+
+		expect(result).toEqual({
+			status: 'saved-custom',
+			isCustomized: true,
+			content: 'updated custom prompt',
+			defaultContent: bundledFor('en', WRITER_ROLE),
+			configPath,
+		});
+		expect(readSpy).not.toHaveBeenCalled();
+		expect(writeSpy).toHaveBeenCalledWith(configPath, 'updated custom prompt');
 	});
 
 	it('restores the canonical bundled default when a customized file is edited back to default', async () => {
@@ -574,7 +599,7 @@ describe('copy to story and copy from story', () => {
 
 		await copyGlobalPromptToStory(actions, configPath, englishStory, onComplete);
 
-		expect(actions.actionError).toBe('Global prompt file not found');
+		expect(actions.actionError).toBe(t('settings.prompts.errors.globalPromptNotFound'));
 		expect(actions.isCopying).toBe(false);
 		expect(resolveSpy).not.toHaveBeenCalled();
 		expect(handleCopySpy).not.toHaveBeenCalled();
@@ -718,7 +743,7 @@ describe('copy to story and copy from story', () => {
 
 		await copyGlobalPromptFromStory(actions, 'Missing Story/en/prompt-templates/writer/writer-role.md', 'en', WRITER_ROLE, onComplete);
 
-		expect(actions.actionError).toBe('Source prompt override not found');
+		expect(actions.actionError).toBe(t('storySettings.prompts.errors.sourceOverrideNotFound'));
 		expect(actions.isCopying).toBe(false);
 		expect(resolveSpy).not.toHaveBeenCalled();
 		expect(handleCopySpy).not.toHaveBeenCalled();

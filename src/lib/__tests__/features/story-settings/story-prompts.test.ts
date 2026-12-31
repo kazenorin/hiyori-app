@@ -8,6 +8,7 @@ import { createFileActionState } from '#lib/features/file-actions.ts';
 import '#lib/fs/prompts.ts';
 import { getBundledContent, loadManifest } from '#lib/fs/config-manifest.ts';
 import { getActiveLocale, setActiveLocale } from '#lib/fs/prompt-loader.ts';
+import { loadLocale, t } from '#lib/i18n/index.ts';
 import { ALL_CURATED_PROMPT_PATHS, MODE_PROMPT_GROUPS, PRIMARY_PROMPTS } from '#lib/features/story-settings/story-prompt-catalog.ts';
 import {
 	ALLOWED_PROMPT_FILE_EXTENSIONS,
@@ -55,12 +56,22 @@ function forbidFolderResolution() {
 	return vi.spyOn(storyFolders, 'resolveStoryFolder').mockRejectedValue(new Error('resolveStoryFolder must not be called'));
 }
 
-beforeEach(() => {
+function spyOnMutations() {
+	return {
+		readIfExists: vi.spyOn(memfs, 'readTextFileIfExists'),
+		writeEnsuringDir: vi.spyOn(memfs, 'writeTextFileEnsuringDir'),
+		writeDirect: vi.spyOn(memfs, 'writeTextFile'),
+		mkdir: vi.spyOn(memfs, 'mkdir'),
+	};
+}
+
+beforeEach(async () => {
 	vi.restoreAllMocks();
 	memfs = new InMemoryFileSystem();
 	memfs.clear();
 	setFileSystem(memfs);
 	setActiveLocale('en');
+	await loadLocale('en');
 });
 
 describe('story-prompt-catalog', () => {
@@ -165,10 +176,10 @@ describe('story-prompt-catalog', () => {
 				const configPath = `${locale}/prompt-templates/${relativePath}`;
 				const entry = manifest.get(configPath);
 				expect(entry, `manifest entry for ${configPath}`).toBeDefined();
-				expect(entry!.hash, `hash for ${configPath}`).not.toBeNull();
+				expect(entry?.hash, `hash for ${configPath}`).not.toBeNull();
 				const bundled = getBundledContent(configPath);
 				expect(typeof bundled, `bundled content type for ${configPath}`).toBe('string');
-				expect(bundled!.length, `bundled content length for ${configPath}`).toBeGreaterThan(0);
+				expect(bundled?.length, `bundled content length for ${configPath}`).toBeGreaterThan(0);
 			}
 		}
 	});
@@ -200,10 +211,7 @@ describe('read-only viewing', () => {
 	it('loads the bundled default without override, folder resolution, or filesystem mutations', async () => {
 		mockStoryFolders({ 'story-1': null });
 		const resolveSpy = forbidFolderResolution();
-		const readIfExistsSpy = vi.spyOn(memfs, 'readTextFileIfExists');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await loadStoryPrompt('story-1', 'en', WRITER_ROLE);
 
@@ -214,20 +222,17 @@ describe('read-only viewing', () => {
 		expect(result.overridePath).toBeNull();
 		expect(result.locale).toBe('en');
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(readIfExistsSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 
 	it('reads config/<locale>/prompt-templates defaults from disk when present', async () => {
 		await memfs.writeTextFileEnsuringDir('config/en/prompt-templates/writer/writer-role.md', 'disk config default');
 		mockStoryFolders({ 'story-1': null });
 		const resolveSpy = forbidFolderResolution();
-		const readIfExistsSpy = vi.spyOn(memfs, 'readTextFileIfExists');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await loadStoryPrompt('story-1', 'en', WRITER_ROLE);
 
@@ -236,10 +241,10 @@ describe('read-only viewing', () => {
 		expect(result.hasOverride).toBe(false);
 		expect(result.overridePath).toBeNull();
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(readIfExistsSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 
 	it('loads an existing story override without creating directories or reading via readTextFileIfExists', async () => {
@@ -247,10 +252,7 @@ describe('read-only viewing', () => {
 		await memfs.writeTextFileEnsuringDir(overridePath, 'story override content');
 		mockStoryFolders({ 'story-1': 'Story One' });
 		const resolveSpy = forbidFolderResolution();
-		const readIfExistsSpy = vi.spyOn(memfs, 'readTextFileIfExists');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await loadStoryPrompt('story-1', 'en', WRITER_ROLE);
 
@@ -260,10 +262,10 @@ describe('read-only viewing', () => {
 		expect(result.overridePath).toBe(overridePath);
 		expect(result.locale).toBe('en');
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(readIfExistsSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 
 	it('reports accurate override statuses read-only for all curated or requested paths', async () => {
@@ -271,10 +273,7 @@ describe('read-only viewing', () => {
 		await memfs.writeTextFileEnsuringDir('Story One/en/prompt-templates/main-chat-system-prompt.md', 'override 2');
 		mockStoryFolders({ 'story-1': 'Story One', 'story-2': null, 'story-3': 'Story Three' });
 		const resolveSpy = forbidFolderResolution();
-		const readIfExistsSpy = vi.spyOn(memfs, 'readTextFileIfExists');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const all = await getStoryPromptOverrideStatuses('story-1', 'en');
 		expect(Object.keys(all)).toEqual([...ALL_CURATED_PROMPT_PATHS]);
@@ -289,10 +288,10 @@ describe('read-only viewing', () => {
 		expect(await getStoryPromptOverrideStatuses('story-3', 'en', [WRITER_ROLE])).toEqual({ [WRITER_ROLE]: false });
 
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(readIfExistsSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 });
 
@@ -301,9 +300,7 @@ describe('lazy persistence on save', () => {
 		await memfs.writeTextFileEnsuringDir('config/en/prompt-templates/writer/writer-role.md', 'line one\nline two\n');
 		mockStoryFolders({ 'story-1': null });
 		const resolveSpy = forbidFolderResolution();
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await saveStoryPrompt({ id: 'story-1', name: 'Story One', locale: 'en' }, WRITER_ROLE, 'line one\nline two\n');
 
@@ -315,9 +312,9 @@ describe('lazy persistence on save', () => {
 			overridePath: null,
 		});
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 		expect(await memfs.exists('Story One')).toBe(false);
 	});
 
@@ -325,9 +322,7 @@ describe('lazy persistence on save', () => {
 		await memfs.writeTextFileEnsuringDir('config/en/prompt-templates/writer/writer-role.md', 'line one\nline two\n');
 		mockStoryFolders({ 'story-1': null });
 		const resolveSpy = forbidFolderResolution();
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await saveStoryPrompt({ id: 'story-1', name: 'Story One', locale: 'en' }, WRITER_ROLE, 'line one\r\nline two\r\n');
 
@@ -339,9 +334,9 @@ describe('lazy persistence on save', () => {
 			overridePath: null,
 		});
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 		expect(await memfs.exists('Story One')).toBe(false);
 	});
 
@@ -349,13 +344,13 @@ describe('lazy persistence on save', () => {
 		await memfs.writeTextFileEnsuringDir('config/en/prompt-templates/writer/writer-role.md', 'default body');
 		mockStoryFolders({ 'story-1': null });
 		const resolveSpy = vi.spyOn(storyFolders, 'resolveStoryFolder').mockResolvedValue('Story One');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
+		const spies = spyOnMutations();
 
 		const result = await saveStoryPrompt({ id: 'story-1', name: 'Story One', locale: 'en' }, WRITER_ROLE, 'custom body');
 
 		const expectedOverridePath = 'Story One/en/prompt-templates/writer/writer-role.md';
 		expect(resolveSpy).toHaveBeenCalledWith('story-1', 'Story One');
-		expect(writeSpy).toHaveBeenCalledWith(expectedOverridePath, 'custom body');
+		expect(spies.writeEnsuringDir).toHaveBeenCalledWith(expectedOverridePath, 'custom body');
 		expect(result).toEqual({
 			status: 'saved-override',
 			hasOverride: true,
@@ -374,8 +369,7 @@ describe('lazy persistence on save', () => {
 		await memfs.writeTextFileEnsuringDir(overridePath, 'custom body');
 		mockStoryFolders({ 'story-1': 'Story One' });
 		const resolveSpy = forbidFolderResolution();
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 		const removeSpy = vi.spyOn(memfs, 'remove');
 
 		const result = await saveStoryPrompt({ id: 'story-1', name: 'Story One', locale: 'en' }, WRITER_ROLE, 'default body');
@@ -390,8 +384,8 @@ describe('lazy persistence on save', () => {
 		expect(removeSpy).toHaveBeenCalledWith(overridePath);
 		expect(await memfs.exists(overridePath)).toBe(false);
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 		expect(await memfs.readTextFile(configPath)).toBe('default body');
 	});
 });
@@ -447,10 +441,7 @@ describe('copy to/from other stories', () => {
 
 	it('listCopyTargetStories excludes self and other locales and reports override presence without writes', async () => {
 		const resolveSpy = forbidFolderResolution();
-		const readIfExistsSpy = vi.spyOn(memfs, 'readTextFileIfExists');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await listCopyTargetStories(current, allStories, WRITER_ROLE);
 
@@ -459,18 +450,15 @@ describe('copy to/from other stories', () => {
 		expect(result[0].story).toBe(targetWithOverride);
 		expect(result[1].story).toBe(targetWithout);
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(readIfExistsSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 
 	it('listCopySourceStories returns only same-locale stories with existing overrides and no writes', async () => {
 		const resolveSpy = forbidFolderResolution();
-		const readIfExistsSpy = vi.spyOn(memfs, 'readTextFileIfExists');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await listCopySourceStories(current, allStories, WRITER_ROLE);
 
@@ -481,10 +469,10 @@ describe('copy to/from other stories', () => {
 			},
 		]);
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(readIfExistsSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 
 	it('copyPromptToStory resolves the target folder and delegates to handleCopyToAnotherStory', async () => {
@@ -529,10 +517,7 @@ describe('copy to/from other stories', () => {
 		await memfs.writeTextFileEnsuringDir(sourcePath, 'shared default\r\n');
 		await memfs.remove('Current Story/en/prompt-templates/writer/writer-role.md');
 		const resolveSpy = forbidFolderResolution();
-		const readIfExistsSpy = vi.spyOn(memfs, 'readTextFileIfExists');
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const writeDirectSpy = vi.spyOn(memfs, 'writeTextFile');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 		const removeSpy = vi.spyOn(memfs, 'remove');
 		const handleCopySpy = vi.spyOn(fileActions, 'handleCopyToAnotherStory');
 		const handleDeleteSpy = vi.spyOn(fileActions, 'handleDeleteFile');
@@ -542,10 +527,10 @@ describe('copy to/from other stories', () => {
 		await copyPromptFromStory(actions, sourcePath, current, WRITER_ROLE, onComplete);
 
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(readIfExistsSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(writeDirectSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.readIfExists).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.writeDirect).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 		expect(removeSpy).not.toHaveBeenCalled();
 		expect(handleCopySpy).not.toHaveBeenCalled();
 		expect(handleDeleteSpy).not.toHaveBeenCalled();
@@ -561,8 +546,7 @@ describe('copy to/from other stories', () => {
 		await memfs.writeTextFileEnsuringDir(configPath, 'shared default');
 		await memfs.writeTextFileEnsuringDir(sourcePath, 'shared default');
 		const resolveSpy = forbidFolderResolution();
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 		const handleCopySpy = vi.spyOn(fileActions, 'handleCopyToAnotherStory');
 		const handleDeleteSpy = vi.spyOn(fileActions, 'handleDeleteFile');
 		const actions = createFileActionState();
@@ -573,8 +557,8 @@ describe('copy to/from other stories', () => {
 		expect(handleDeleteSpy).toHaveBeenCalledWith(actions, currentOverridePath, onComplete);
 		expect(handleCopySpy).not.toHaveBeenCalled();
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 		expect(onComplete).toHaveBeenCalledTimes(1);
 		expect(await memfs.exists(currentOverridePath)).toBe(false);
 		expect(await memfs.exists(configPath)).toBe(true);
@@ -623,7 +607,7 @@ describe('copy to/from other stories', () => {
 
 		await copyPromptFromStory(actions, sourcePath, current, WRITER_ROLE, onComplete);
 
-		expect(actions.actionError).toBe('Source prompt override not found');
+		expect(actions.actionError).toBe(t('storySettings.prompts.errors.sourceOverrideNotFound'));
 		expect(actions.isCopying).toBe(false);
 		expect(onComplete).not.toHaveBeenCalled();
 		expect(resolveSpy).not.toHaveBeenCalled();
@@ -665,8 +649,7 @@ describe('locale isolation', () => {
 		expect(getActiveLocale()).toBe('en');
 		mockStoryFolders({ zh: 'Chinese Story' });
 		const resolveSpy = forbidFolderResolution();
-		const writeSpy = vi.spyOn(memfs, 'writeTextFileEnsuringDir');
-		const mkdirSpy = vi.spyOn(memfs, 'mkdir');
+		const spies = spyOnMutations();
 
 		const result = await loadStoryPrompt('zh', 'zh-Hant-HK', WRITER_ROLE);
 
@@ -675,8 +658,8 @@ describe('locale isolation', () => {
 		expect(result.content).toBe(getBundledContent('zh-Hant-HK/prompt-templates/writer/writer-role.md'));
 		expect(result.content).not.toBe(getBundledContent('en/prompt-templates/writer/writer-role.md'));
 		expect(resolveSpy).not.toHaveBeenCalled();
-		expect(writeSpy).not.toHaveBeenCalled();
-		expect(mkdirSpy).not.toHaveBeenCalled();
+		expect(spies.writeEnsuringDir).not.toHaveBeenCalled();
+		expect(spies.mkdir).not.toHaveBeenCalled();
 	});
 
 	it('reads zh-Hant-HK config defaults from disk independent of en config', async () => {

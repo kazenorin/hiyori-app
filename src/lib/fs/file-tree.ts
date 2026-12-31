@@ -225,13 +225,22 @@ export async function deleteFolder(folderPath: string): Promise<void> {
 	await fs.remove(folderPath);
 }
 
-export async function isConfigUserModified(configFilePath: string): Promise<boolean> {
+export function getConfigManifestHash(configFilePath: string): string | null {
 	const configPath = configFilePath.slice('config/'.length);
-	const entry = manifest.get(configPath);
-	if (!entry || entry.hash === null) return true;
-	const content = await fs.readTextFile(configFilePath);
+	return manifest.get(configPath)?.hash ?? null;
+}
+
+export async function isConfigContentUserModified(configFilePath: string, content: string): Promise<boolean> {
+	const expectedHash = getConfigManifestHash(configFilePath);
+	if (expectedHash === null) return true;
 	const { trimmed } = await hashContent(content);
-	return trimmed !== entry.hash;
+	return trimmed !== expectedHash;
+}
+
+export async function isConfigUserModified(configFilePath: string): Promise<boolean> {
+	if (getConfigManifestHash(configFilePath) === null) return true;
+	const content = await fs.readTextFile(configFilePath);
+	return await isConfigContentUserModified(configFilePath, content);
 }
 
 export interface UserChangedConfigFile {

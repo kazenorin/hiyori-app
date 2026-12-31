@@ -1,34 +1,22 @@
 import type { IconName } from '#lib/ui/icons.ts';
 import {
+	ALL_CURATED_PROMPT_PATHS,
 	MODE_PROMPT_GROUPS,
 	PRIMARY_PROMPTS,
-	type ModePromptGroup,
 	type ModePromptGroupId,
 	type ModePromptVariant,
 	type ModePromptVariantMode,
-	type PlotPromptMode,
-	type PrimaryPromptEntry,
 	type PrimaryPromptId,
-	type ReviewerPromptMode,
 } from '#lib/features/story-settings/story-prompt-catalog.ts';
 
 export { MODE_PROMPT_GROUPS, PRIMARY_PROMPTS };
-export type {
-	ModePromptGroup,
-	ModePromptGroupId,
-	ModePromptVariant,
-	ModePromptVariantMode,
-	PlotPromptMode,
-	PrimaryPromptEntry,
-	PrimaryPromptId,
-	ReviewerPromptMode,
-};
+export type { ModePromptVariant, ModePromptVariantMode };
 
-export type WorldBuilderGeneralPromptId = 'worldFacilitator' | 'genreDiscovery';
-export type WorldBuilderTemplatePromptId =
+type WorldBuilderGeneralPromptId = 'worldFacilitator' | 'genreDiscovery';
+type WorldBuilderTemplatePromptId =
 	'worldTemplateHighFantasy' | 'worldTemplateModernSliceOfLife' | 'worldTemplateSciFi' | 'worldTemplateUrbanFantasy';
-export type ActPlotGeneralPromptId = 'actPlotInterview' | 'actPlotDesignerRole';
-export type ActPlotModeGroupId = 'actPlotGeneration';
+type ActPlotGeneralPromptId = 'actPlotInterview' | 'actPlotDesignerRole';
+type ActPlotModeGroupId = 'actPlotGeneration';
 export type GeneralModePromptGroupId = ModePromptGroupId | ActPlotModeGroupId;
 export type GeneralPromptEntryId =
 	| PrimaryPromptId
@@ -145,8 +133,7 @@ export const ACT_PLOT_MODE_GROUPS = [
 export const ALL_GENERAL_MODE_GROUPS: readonly GeneralModePromptGroup[] = [...MODE_PROMPT_GROUPS, ...ACT_PLOT_MODE_GROUPS];
 
 export const ALL_GENERAL_CURATED_PROMPT_PATHS: readonly string[] = [
-	...PRIMARY_PROMPTS.map((prompt) => prompt.relativePath),
-	...MODE_PROMPT_GROUPS.flatMap((group) => group.variants.map((variant) => variant.relativePath)),
+	...ALL_CURATED_PROMPT_PATHS,
 	...WORLD_BUILDER_GENERAL_PROMPTS.map((prompt) => prompt.relativePath),
 	...WORLD_BUILDER_TEMPLATE_PROMPTS.map((prompt) => prompt.relativePath),
 	...ACT_PLOT_GENERAL_PROMPTS.map((prompt) => prompt.relativePath),

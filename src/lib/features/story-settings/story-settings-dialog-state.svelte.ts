@@ -101,9 +101,7 @@ export function confirmStorySettingsPendingLeave(): void {
 	if (!action) return;
 	switch (action.type) {
 		case 'close':
-			isOpen = false;
-			storyId = null;
-			returnToSettings = false;
+			closeStorySettingsDialog();
 			break;
 		case 'section':
 			activeSection = action.section;

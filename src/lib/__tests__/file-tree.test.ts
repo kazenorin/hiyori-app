@@ -16,6 +16,8 @@ import {
 	renameFile,
 	deriveRenamedPath,
 	saveFileContent,
+	getConfigManifestHash,
+	isConfigContentUserModified,
 } from '#lib/fs/file-tree.ts';
 
 describe('readDirectoryNodes — managedConfig classification', () => {
@@ -403,6 +405,34 @@ describe('restoreConfigDefault', () => {
 
 	it('throws when no bundled content exists for the path', async () => {
 		await expect(restoreConfigDefault('config/en/prompt-templates/missing.md')).rejects.toThrow();
+	});
+});
+
+describe('config manifest hash helpers', () => {
+	const managedPath = 'config/en/prompt-templates/act/act-card-template.md';
+	const unmanagedPath = 'config/en/prompt-templates/not-managed.md';
+
+	it('returns the manifest hash for managed config paths and null for unmanaged paths', () => {
+		expect(getConfigManifestHash(managedPath)).not.toBeNull();
+		expect(typeof getConfigManifestHash(managedPath)).toBe('string');
+		expect(getConfigManifestHash(unmanagedPath)).toBeNull();
+		expect(getConfigManifestHash('my-story/en/prompt-templates/act/act-card-template.md')).toBeNull();
+	});
+
+	it('treats manifest-matching content as unmodified', async () => {
+		const bundled = getBundledContent('en/prompt-templates/act/act-card-template.md');
+		expect(bundled).toBeDefined();
+
+		expect(await isConfigContentUserModified(managedPath, bundled ?? '')).toBe(false);
+		expect(await isConfigContentUserModified(managedPath, (bundled ?? '').replaceAll('\n', '\r\n'))).toBe(false);
+	});
+
+	it('treats content differing from the manifest hash as modified', async () => {
+		expect(await isConfigContentUserModified(managedPath, 'customized content')).toBe(true);
+	});
+
+	it('treats unmanaged config paths as modified', async () => {
+		expect(await isConfigContentUserModified(unmanagedPath, 'anything')).toBe(true);
 	});
 });
 
