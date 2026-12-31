@@ -70,7 +70,7 @@ describe('migrations', () => {
 			'alignment_points',
 		]);
 		const versions = testDb._db.prepare('SELECT MAX(version) as version FROM schema_version').get() as { version: number };
-		expect(versions.version).toBe(18);
+		expect(versions.version).toBe(19);
 	});
 
 	it('is idempotent - running twice does not error', async () => {

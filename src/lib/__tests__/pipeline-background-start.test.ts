@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const order: string[] = [];
 let writerDeferred: { promise: Promise<void>; resolve: () => void };
+let reconciliationDeferred: { promise: Promise<void>; resolve: () => void };
 let writerBehavior: 'resolve' | 'throw' = 'resolve';
 let gmFitterDeferred: { promise: Promise<void>; resolve: () => void };
 let effectiveMode: 'singleThreaded' | 'parallelAfterWriter' | 'parallelWithWriter' = 'parallelAfterWriter';
@@ -56,6 +57,12 @@ vi.mock('#lib/ai/pipeline/runners.ts', () => ({
 		order.push('writer-end');
 		return { ...state, writerOutput: 'draft' };
 	}),
+	runReconciliationPhase: vi.fn(async (_ctx: unknown, state: Record<string, unknown>) => {
+		order.push('reconciliation-start');
+		await reconciliationDeferred.promise;
+		order.push('reconciliation-end');
+		return { ...state, writerOutput: 'locked draft', editorOutput: 'locked draft' };
+	}),
 	runReviewerEditorPhases: vi.fn(async (_ctx: unknown, state: Record<string, unknown>) => {
 		order.push('reviewer-editor');
 		return { ...state, editorOutput: 'edited' };
@@ -88,13 +95,24 @@ vi.mock('#lib/ai/pipeline/summarizer.ts', () => ({
 import { runPipeline } from '#lib/ai/pipeline/index.ts';
 import { GM_DECISIONS_MISSING_ERROR } from '#lib/ai/pipeline/gm-output-validation.ts';
 import { runBackgroundPhases } from '#lib/ai/pipeline/summarizer.ts';
-import { runGmTemplateFitter, runWriterPhase } from '#lib/ai/pipeline/runners.ts';
+import {
+	runEditorTemplateFitter,
+	runGmTemplateFitter,
+	runReconciliationPhase,
+	runReviewerEditorPhases,
+	runWriterPhase,
+} from '#lib/ai/pipeline/runners.ts';
 import type { PipelineInput } from '#lib/ai/pipeline/types.ts';
 
 const runBackgroundPhasesMock = vi.mocked(runBackgroundPhases);
 const runWriterPhaseMock = vi.mocked(runWriterPhase);
+const runReconciliationPhaseMock = vi.mocked(runReconciliationPhase);
+const runReviewerEditorPhasesMock = vi.mocked(runReviewerEditorPhases);
+const runEditorTemplateFitterMock = vi.mocked(runEditorTemplateFitter);
 
-function makeInput(initialState?: Record<string, unknown>): PipelineInput {
+const RECONCILIATION = { sceneTitle: 'Title', background: '', narrativeBody: 'Body', cg: '' };
+
+function makeInput(initialState?: Record<string, unknown>, reliveReconciliation?: typeof RECONCILIATION): PipelineInput {
 	return {
 		execution: {
 			abortSignal: new AbortController().signal,
@@ -113,6 +131,7 @@ function makeInput(initialState?: Record<string, unknown>): PipelineInput {
 		player: { playerResponse: 'continue', playerMessageId: 'player-1' },
 		context: {},
 		initialState,
+		...(reliveReconciliation && { reliveReconciliation }),
 	} as unknown as PipelineInput;
 }
 
@@ -126,6 +145,8 @@ beforeEach(() => {
 	writerBehavior = 'resolve';
 	effectiveMode = 'parallelAfterWriter';
 	writerDeferred = makeDeferred();
+	reconciliationDeferred = makeDeferred();
+	reconciliationDeferred.resolve();
 	gmFitterDeferred = makeDeferred();
 	gmFitterDeferred.resolve();
 	vi.clearAllMocks();
@@ -220,5 +241,42 @@ describe('runPipeline Game Master decision guard', () => {
 
 		await expect(run).rejects.toThrow(GM_DECISIONS_MISSING_ERROR);
 		expect(input.execution.callbacks.onAllComplete).not.toHaveBeenCalled();
+	});
+});
+
+describe('runPipeline relive reconciliation phase', () => {
+	it('runs RECONCILIATION instead of Writer/Reviewer/Editor, skips Editor Template Fitter, and starts background phases after it', async () => {
+		reconciliationDeferred = makeDeferred();
+		const run = runPipeline(makeInput(undefined, RECONCILIATION));
+		await flush();
+		expect(runReconciliationPhaseMock).toHaveBeenCalledTimes(1);
+		expect(order).toContain('reconciliation-start');
+		expect(order).not.toContain('reconciliation-end');
+		expect(runBackgroundPhasesMock).not.toHaveBeenCalled();
+
+		reconciliationDeferred.resolve();
+		await flush();
+		expect(order).toContain('reconciliation-end');
+		expect(runBackgroundPhasesMock).toHaveBeenCalledTimes(1);
+		expect(order.indexOf('background-start')).toBeGreaterThan(order.indexOf('reconciliation-end'));
+
+		await run;
+		expect(runWriterPhaseMock).not.toHaveBeenCalled();
+		expect(runReviewerEditorPhasesMock).not.toHaveBeenCalled();
+		expect(runEditorTemplateFitterMock).not.toHaveBeenCalled();
+		expect(order).toContain('game');
+	});
+
+	it('seeds editor output from a legacy cached writer output on reconciliation resume without running reconciliation again', async () => {
+		vi.mocked(runReviewerEditorPhases).mockImplementationOnce(async (_ctx, state) => ({
+			...state,
+			editorOutput: state.writerOutput,
+		}));
+		const run = runPipeline(makeInput({ writerOutput: 'cached locked draft' }, RECONCILIATION));
+		await run;
+		expect(runReconciliationPhaseMock).not.toHaveBeenCalled();
+		expect(runWriterPhaseMock).not.toHaveBeenCalled();
+		expect(runReviewerEditorPhasesMock).toHaveBeenCalledTimes(1);
+		expect(runEditorTemplateFitterMock).not.toHaveBeenCalled();
 	});
 });

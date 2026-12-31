@@ -37,6 +37,15 @@
 	import WorldBuilderContextDialog from '#lib/components/chat/WorldBuilderContextDialog.svelte';
 	import AskDialog from '#lib/components/chat/AskDialog.svelte';
 	import { getAskSessions, openRecentAskDialog } from '#lib/features/ask-about-this/ask-dialog-state.svelte.ts';
+	import {
+		discardReliveSession,
+		getIsReliveActive,
+		getReliveActId,
+		getReliveActLineId,
+		getReliveStoryId,
+		leaveReliveMode,
+		syncPausedReliveSession,
+	} from '#lib/features/relive/relive.svelte.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import ExportMdDialog from '#lib/components/chat/ExportMdDialog.svelte';
 	import { isSettingsDialogOpen } from '#lib/features/settings/settings-dialog-state.svelte.ts';
@@ -59,7 +68,7 @@
 	let suppressSidebarClose = $state(false);
 	let isOnChat = $derived(page.route.id === '/');
 	let askSessionCount = $derived(getAskSessions().length);
-	let showMobileAskReopen = $derived(isOnChat && !getIsWorldBuilderActive() && askSessionCount > 0);
+	let showMobileAskReopen = $derived(isOnChat && !getIsWorldBuilderActive() && !getIsReliveActive() && askSessionCount > 0);
 
 	// --- Left sidebar resize/collapse (md+) ---
 	let liveSidebarWidth = $state<number | null>(null);
@@ -185,6 +194,9 @@
 			const lineId = getActiveActLineId();
 			if (lineId) {
 				await loadActLineMessages(lineId);
+				await syncPausedReliveSession(lineId);
+			} else {
+				await syncPausedReliveSession(null);
 			}
 			appReady = true;
 		} catch (err) {
@@ -200,7 +212,9 @@
 	async function handleSelectStory(id: string) {
 		suppressSidebarClose = true;
 		if (getIsWorldBuilderActive()) exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		await selectStory(id);
+		await syncPausedReliveSession(null);
 		if (!isOnContextManagement()) {
 			clearMessages();
 			goto(resolve('/'));
@@ -210,7 +224,9 @@
 	async function handleSelectAct(id: string) {
 		suppressSidebarClose = true;
 		if (getIsWorldBuilderActive()) exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		await selectAct(id);
+		await syncPausedReliveSession(null);
 		if (!isOnContextManagement()) {
 			clearMessages();
 			goto(resolve('/'));
@@ -219,14 +235,23 @@
 
 	async function handleSelectActLine(id: string) {
 		if (getIsWorldBuilderActive()) exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		// Lineage mode can select lines of a non-active act; keep activeActId in sync.
 		const act = await getActByActLineId(id);
 		if (act && act.id !== getActiveActId()) {
 			await selectAct(act.id);
 		}
 		await selectActLine(id);
-		if (!isOnContextManagement()) {
+		const onContextManagement = isOnContextManagement();
+		if (!onContextManagement) {
 			await loadActLineMessages(id);
+		}
+		try {
+			await syncPausedReliveSession(id);
+		} catch (err) {
+			await log.error('relive', 'Failed to sync paused Relive session', err);
+		}
+		if (!onContextManagement) {
 			goto(resolve('/'));
 		}
 	}
@@ -238,6 +263,7 @@
 	function handleStartWorldBuilder() {
 		showNewStoryModal = false;
 		exitWorldBuilderMode();
+		if (getIsReliveActive()) leaveReliveMode();
 		clearMessages();
 		enterWorldBuilderMode();
 		goto(resolve('/'));
@@ -245,6 +271,7 @@
 
 	function handleStartImportWorld() {
 		showNewStoryModal = false;
+		if (getIsReliveActive()) leaveReliveMode();
 		goto(resolve('/import-world'));
 	}
 
@@ -268,6 +295,25 @@
 		return !!createBackendFromSettings(getSettings());
 	}
 
+	async function isDeletingActiveReliveTarget(type: 'story' | 'act' | 'line', id: string): Promise<boolean> {
+		if (!getIsReliveActive()) return false;
+		if (type === 'story') return getReliveStoryId() === id;
+		const reliveLineId = getReliveActLineId();
+		if (!reliveLineId) return false;
+		if (type === 'line') return reliveLineId === id;
+		if (type === 'act') {
+			const reliveActId = getReliveActId();
+			if (reliveActId) return reliveActId === id;
+			try {
+				const act = await getActByActLineId(reliveLineId);
+				return act?.id === id;
+			} catch {
+				return false;
+			}
+		}
+		return false;
+	}
+
 	async function confirmDeleteAction(removeFolder: boolean = false) {
 		if (!confirmDelete) return;
 		const { type, id, name } = confirmDelete;
@@ -276,6 +322,10 @@
 		removeFromCloud = false;
 
 		try {
+			if (await isDeletingActiveReliveTarget(type, id)) {
+				await discardReliveSession();
+			}
+
 			if (type === 'story') {
 				await deleteStory(id, removeFolder);
 				clearMessages();
@@ -299,6 +349,9 @@
 			} else if (type === 'line') {
 				await deleteActLine(id, removeFolder);
 				clearMessages();
+			}
+			if (!getIsReliveActive()) {
+				await syncPausedReliveSession(getActiveActLineId());
 			}
 		} catch (err) {
 			await log.error('delete', 'Failed to delete', err);

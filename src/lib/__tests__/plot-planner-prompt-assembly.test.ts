@@ -147,6 +147,7 @@ function makeCtx(opts: RenderOptions): PipelineRunContext {
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: '',
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: '',

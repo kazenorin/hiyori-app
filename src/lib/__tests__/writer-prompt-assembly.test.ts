@@ -136,6 +136,7 @@ function writerPrompts(locale: Locale) {
 		guidanceWriterExtractionPrompt: promptFile(locale, 'guidance-writer-extraction-prompt'),
 		phaseEventWriterExtractionPrompt: promptFile(locale, 'phase-event-writer-extraction-prompt'),
 		epilogueWriterExtractionPrompt: promptFile(locale, 'epilogue-writer-extraction-prompt'),
+		reliveReconciliationPrompt: promptFile(locale, 'relive-reconciliation-prompt'),
 		writerOutputTemplate: promptFile(locale, 'writer-output-template'),
 	};
 }

@@ -2,6 +2,7 @@ import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbMessages from '#lib/db/messages.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
 import * as dbPipelineRuns from '#lib/db/pipeline-runs.ts';
+import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
 import * as dbDirectorNotes from '#lib/db/director-notes.ts';
 import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import { getDatabase } from '#lib/db/database.ts';
@@ -29,6 +30,7 @@ import type {
 	PipelineInput,
 	PipelineResult,
 	PipelineState,
+	ReliveReconciliationPayload,
 } from '#lib/ai/pipeline/types.ts';
 import type { PipelineRunKind, PipelineRunRecord, RunInputSnapshot } from '#lib/db/pipeline-runs.ts';
 import { deleteInventoryByMessages } from '#lib/db/inventory.ts';
@@ -210,10 +212,17 @@ async function awaitPendingBackgroundPhases(actLineId: string): Promise<void> {
 export function draftMessageFromRecord(record: PipelineRunRecord): UIMessage {
 	const state = record.state;
 	const phases: UIScenePhase[] = [];
-	if (state.writerOutput !== undefined) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
-	if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
-	if (state.editorOutput !== undefined) {
-		phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+	const reconciledOutput = state.editorOutput ?? state.writerOutput;
+	if (record.inputSnapshot.reliveReconciliation) {
+		if (reconciledOutput !== undefined) {
+			phases.push({ phaseName: 'RECONCILIATION', content: reconciledOutput, reasoning: state.editorReasoning ?? undefined });
+		}
+	} else {
+		if (state.writerOutput !== undefined) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
+		if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
+		if (state.editorOutput !== undefined) {
+			phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+		}
 	}
 	if (state.gameMasterOutput !== undefined) phases.push({ phaseName: 'GAME_MASTER', content: state.gameMasterOutput });
 	if (state.scenePlot) phases.push({ phaseName: 'PLOT_PLANNER', content: state.scenePlot });
@@ -247,15 +256,25 @@ export interface InterruptedRunInfo {
  * the WRITER entry is shown only when the reviewer is enabled (mirroring
  * `hiddenPhases`) — with the reviewer disabled the writer output IS the final
  * prose (deterministic editor-from-writer seed), so it goes to the body only.
+ * Relive reconciliation runs show a single RECONCILIATION entry instead of
+ * WRITER/REVIEWER/EDITOR.
  */
 export function resumedSessionMessage(record: PipelineRunRecord, sequence?: number): UIMessage {
 	const state = record.state;
-	const reviewerEnabled = isReviewerEnabled();
+	const isReconciliation = Boolean(record.inputSnapshot.reliveReconciliation);
+	const reviewerEnabled = isReviewerEnabled() && !isReconciliation;
 	const phases: UIScenePhase[] = [];
-	if (state.writerOutput !== undefined && reviewerEnabled) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
-	if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
-	if (state.editorOutput !== undefined) {
-		phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+	const reconciledOutput = state.editorOutput ?? state.writerOutput;
+	if (isReconciliation) {
+		if (reconciledOutput !== undefined) {
+			phases.push({ phaseName: 'RECONCILIATION', content: reconciledOutput, reasoning: state.editorReasoning ?? undefined });
+		}
+	} else {
+		if (state.writerOutput !== undefined && reviewerEnabled) phases.push({ phaseName: 'WRITER', content: state.writerOutput });
+		if (state.reviewerOutput !== undefined) phases.push({ phaseName: 'REVIEWER', content: state.reviewerOutput });
+		if (state.editorOutput !== undefined) {
+			phases.push({ phaseName: 'EDITOR', content: state.editorOutput, reasoning: state.editorReasoning ?? undefined });
+		}
 	}
 	if (state.gameMasterOutput !== undefined) phases.push({ phaseName: 'GAME_MASTER', content: state.gameMasterOutput });
 	if (state.scenePlot) phases.push({ phaseName: 'PLOT_PLANNER', content: state.scenePlot });
@@ -293,10 +312,19 @@ export interface StartMainRunParams {
 	/** Player message; undefined for the initial narration of a line. */
 	message?: string;
 	rewriteDirectorNote?: string;
+	reliveReconciliation?: ReliveReconciliationPayload;
 }
 
 export async function startMainRun(params: StartMainRunParams): Promise<{ userMessage?: UIMessage; assistantMessage: UIMessage }> {
 	const { session, plan } = await prepareRun({ ...params, kind: 'main' });
+	if (params.reliveReconciliation) {
+		await getDatabase().flush();
+		try {
+			await dbReliveSessions.deleteReliveSessionForActLine(params.actLineId);
+		} catch (err) {
+			await log.error(LOG_TAG, `Failed to delete relive session for act line ${params.actLineId} after pipeline run commit`, err);
+		}
+	}
 	session.runPromise = executeRun(session, plan);
 	return { userMessage: plan.userMessage, assistantMessage: session.message };
 }
@@ -350,13 +378,20 @@ export function abortRun(actLineId: string): void {
 // --- Cleanup hooks for deletion flows ---
 
 /** Discard any run (live or cached) for an act line whose context is being destroyed. */
-export async function cleanupActLine(actLineId: string): Promise<void> {
+export async function cleanupActLine(actLineId: string, options?: { preserveReliveSession?: boolean }): Promise<void> {
 	const session = sessions.get(actLineId);
 	if (session) {
 		session.discardOnAbort = true;
 		if (session.status === 'running') session.abortController.abort();
 	}
 	await discardCachedRun(actLineId);
+	if (!options?.preserveReliveSession) {
+		try {
+			await dbReliveSessions.deleteReliveSessionForActLine(actLineId);
+		} catch (err) {
+			await log.error(LOG_TAG, `Failed to delete relive session for act line ${actLineId}`, err);
+		}
+	}
 }
 
 export async function cleanupStory(storyId: string): Promise<void> {
@@ -371,6 +406,11 @@ export async function cleanupStory(storyId: string): Promise<void> {
 		await purgeRunSideEffects(record.actLineId, record.messageId);
 	}
 	await dbPipelineRuns.deletePipelineRunsForStory(storyId);
+	try {
+		await dbReliveSessions.deleteReliveSessionsForStory(storyId);
+	} catch (err) {
+		await log.error(LOG_TAG, `Failed to delete relive sessions for story ${storyId}`, err);
+	}
 }
 
 /** Discard runs for every act line belonging to an act. */
@@ -385,6 +425,11 @@ export async function cleanupAct(actId: string): Promise<void> {
 		await discardCachedRun(line.id);
 	}
 	await dbPipelineRuns.deletePipelineRunsForAct(actId);
+	try {
+		await dbReliveSessions.deleteReliveSessionsForAct(actId);
+	} catch (err) {
+		await log.error(LOG_TAG, `Failed to delete relive sessions for act ${actId}`, err);
+	}
 }
 
 /** Delete the cached run row for a line, purging side effects of its (never-persisted) message. */
@@ -431,6 +476,30 @@ function requireMainConfig(): ProviderConfig {
 	return config;
 }
 
+async function validateRunPreconditions(
+	actLineId: string,
+	resumeMessageId?: string
+): Promise<{ mainConfig: ProviderConfig; story: Story; actLine: ActLineMeta }> {
+	const mainConfig = requireMainConfig();
+	if (sessions.has(actLineId)) throw new Error('A scene is already generating for this act line.');
+
+	const story = await dbActLines.getStoryForActLine(actLineId);
+	const actLine = await dbActLines.getActLine(actLineId);
+	if (!actLine) throw new Error('Selected act line no longer exists');
+
+	const existingRow = await dbPipelineRuns.getPipelineRunForActLine(actLineId);
+	if (existingRow && existingRow.messageId !== resumeMessageId) {
+		throw new Error('An unfinished scene exists for this act line. Continue or discard it first.');
+	}
+
+	return { mainConfig, story, actLine };
+}
+
+/** Fail-fast checks that `startMainRun` performs before any state or database mutation. */
+export async function validateCanStartMainRun(actLineId: string): Promise<void> {
+	await validateRunPreconditions(actLineId);
+}
+
 function newAssistantMessage(id: string, sceneNumber: number, sequence: number): UIMessage {
 	return { id, sequence, role: 'assistant', content: '', reasoning: '', phases: [], sceneNumber };
 }
@@ -440,23 +509,13 @@ interface PrepareRunParams {
 	kind: PipelineRunKind;
 	message?: string;
 	rewriteDirectorNote?: string;
+	reliveReconciliation?: ReliveReconciliationPayload;
 	resumeRecord?: PipelineRunRecord;
 }
 
 async function prepareRun(params: PrepareRunParams): Promise<{ session: InternalSession; plan: RunPlan }> {
 	const { actLineId, kind, resumeRecord } = params;
-	const mainConfig = requireMainConfig();
-
-	if (sessions.has(actLineId)) throw new Error('A scene is already generating for this act line.');
-
-	const story = await dbActLines.getStoryForActLine(actLineId);
-	const actLine = await dbActLines.getActLine(actLineId);
-	if (!actLine) throw new Error('Selected act line no longer exists');
-
-	const existingRow = await dbPipelineRuns.getPipelineRunForActLine(actLineId);
-	if (existingRow && existingRow.messageId !== resumeRecord?.messageId) {
-		throw new Error('An unfinished scene exists for this act line. Continue or discard it first.');
-	}
+	const { mainConfig, story, actLine } = await validateRunPreconditions(actLineId, resumeRecord?.messageId);
 
 	await awaitPendingBackgroundPhases(actLineId);
 	await loadLocaleStrings(story.locale, story.id, story.name);
@@ -483,6 +542,7 @@ async function prepareRun(params: PrepareRunParams): Promise<{ session: Internal
 			completedScenes,
 			...(userMessage && { playerMessageId: userMessage.id }),
 			...(endingType && { endingType }),
+			...(params.reliveReconciliation && { reliveReconciliation: params.reliveReconciliation }),
 		};
 		messageId = crypto.randomUUID();
 	}
@@ -530,16 +590,9 @@ async function resolveEndingType(actLineId: string): Promise<EndingType> {
 	return endingType;
 }
 
-/** Same filtering/formatting as the director notes store, resolved from the DB. */
 async function resolveDirectorNotesText(actLineId: string, currentScene: number): Promise<string> {
 	const notes = await dbDirectorNotes.getDirectorNotes(actLineId);
-	const active = notes.filter((n) => {
-		if (!n.isActive) return false;
-		if (n.effectiveFromScene !== null && currentScene < n.effectiveFromScene) return false;
-		if (n.effectiveToScene !== null && currentScene > n.effectiveToScene) return false;
-		return true;
-	});
-	return active.map((n, i) => `${i + 1}. ${n.text}`).join('\n');
+	return dbDirectorNotes.formatActiveDirectorNotes(notes, currentScene);
 }
 
 async function composeDirectorNotes(actLineId: string, rewriteNote: string | undefined, targetScene: number): Promise<string> {
@@ -724,6 +777,7 @@ async function buildPipelineInput(session: InternalSession, plan: RunPlan): Prom
 		initialState: resumeRecord?.state,
 		initialPhases: resumeRecord?.phaseMetadata,
 		context,
+		...(snapshot.reliveReconciliation && { reliveReconciliation: snapshot.reliveReconciliation }),
 	};
 
 	if (isMain) return { ...common, previousScenePlot, player };

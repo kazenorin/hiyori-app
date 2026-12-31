@@ -1,5 +1,5 @@
 import { getDatabase } from './database';
-import type { PipelineState } from '#lib/ai/pipeline/types.ts';
+import type { PipelineState, ReliveReconciliationPayload } from '#lib/ai/pipeline/types.ts';
 import type { PhaseMetadata } from '#lib/ai/chat-stream.ts';
 import type { EndingType } from '#lib/ai/narrative-types.ts';
 
@@ -16,6 +16,7 @@ export interface RunInputSnapshot {
 	targetWordCount?: number;
 	playerMessageId?: string;
 	endingType?: EndingType;
+	reliveReconciliation?: ReliveReconciliationPayload;
 }
 
 export interface PipelineRunRecord {

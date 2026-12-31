@@ -1083,3 +1083,91 @@ ask:
   headers:
     sceneContext: Scene context
     quotedExcerpt: "### Reader's quoted excerpt:"
+
+relive:
+  headers:
+    originalScene: Original Scene to Relive
+    quotedPassage: Relived passage
+  descriptions:
+    openingAction: >-
+      **Committed Opening Action:** Exception for Turn 1's opening—this scene begins by enacting
+      the player's already-committed decision from `### {{playerResponseHeader}}` at the end of
+      `# {{scenesHeader}}`. Do not pause before or re-ask that opening action; replay it and its
+      immediate result verbatim or near-verbatim, then pause immediately before the **first new**
+      natural protagonist decision point afterward.
+    turnDirectorNote: >-
+      The following note is the player's explicit creative direction for this turn only. It stacks
+      on top of any scene-level Director's Notes above and takes highest priority for this
+      turn—overriding verbatim-first replay and the original scene's trajectory.
+  turn:
+    playerResponseResult: |-
+      Player response: {{response}}
+
+      Open by depicting the protagonist's response in-scene in the original POV, tense, and voice, then play out the immediate reaction or honest consequences (verbatim or near-verbatim on untouched beats). Stop immediately before the next natural protagonist decision point (1–3 short paragraphs) and call `present_turn`—or `finish_relive` only if the scene has genuinely ended.
+  compile:
+    instructions:
+      finishEarly: >-
+        The player ended the relive session early. Compile what has played out so far—preserving any
+        original text prior to where Turn 1 began verbatim without duplicating Turn 1's opening—and
+        call `submit_compiled_scene` with `narrativeBody` and updated single-line `cg`.
+      afterEnding: >-
+        The relive session has reached its ending. Compile the full scene—preserving any original
+        text prior to where Turn 1 began verbatim without duplicating Turn 1's opening—and call
+        `submit_compiled_scene` with `narrativeBody` and updated single-line `cg`.
+    toolResults:
+      finishEarly: 'The player chose to finish the relive session early.'
+      afterEnding: 'The relive session has reached its ending.'
+  recovery:
+    activeMissingTool: >-
+      Your previous response lacked a terminating tool call. Call `present_turn` (`narrativeSegment`,
+      4 choices) to continue, or `finish_relive` (`endingSegment`, `outcome`) if ended—no text
+      outside the tool call.
+    activeInvalidTool: >-
+      Your previous `{{toolName}}` call was invalid: {{error}}. Retry with no text outside the tool
+      call: `present_turn` needs non-empty `narrativeSegment` and 4 non-empty `choices`;
+      `finish_relive` needs non-empty `endingSegment` and `outcome` (`original_ending` or
+      `diverged`).
+    compileMissingTool: >-
+      Your previous response lacked a `submit_compiled_scene` call. Call `submit_compiled_scene`
+      with the complete `narrativeBody` and single-line `cg`—no text outside the tool call.
+    compileInvalidTool: >-
+      Your previous `submit_compiled_scene` call was invalid: {{error}}. Retry with a non-empty
+      `narrativeBody` and `cg` string—no text outside the tool call.
+  tools:
+    presentTurn:
+      description: >-
+        Present one relive turn's prose in the original POV, tense, and voice and pause at the next
+        protagonist decision point with 4 distinct, unmarked choices. No text outside this call.
+      parameters:
+        narrativeSegment: >-
+          1–3 short paragraphs in the original POV, tense, and voice (verbatim or near-verbatim on
+          untouched beats; adapted only for player input, consequences, or bridging), stopping
+          before the protagonist's next move.
+        choices: >-
+          4 distinct, non-empty, unmarked strings: concise concrete action or spoken intent (no
+          numbering, bullets, or markdown; match protagonist's person if pronouns appear). On track:
+          1 original + 3 alternatives; diverged: 4 contextual.
+    finishRelive:
+      description: >-
+        End the session (Turn 2+ only) once the scene genuinely reaches its original ending or a
+        coherent divergent conclusion. No text outside this call.
+      parameters:
+        endingSegment: >-
+          Closing prose in the original POV, tense, and voice (verbatim or near-verbatim on
+          untouched closing beats, or landing divergent consequences).
+        outcome: >-
+          `original_ending` (reached original ending) or `diverged` (coherent divergent conclusion).
+    submitCompiledScene:
+      description: >-
+        Submit the compiled final scene (`narrativeBody` and single-line `cg`) after the session
+        ends or finishes early. No text outside this call.
+      parameters:
+        narrativeBody: >-
+          Complete, uninterrupted narrative in the original POV, tense, and voice. Keep untouched
+          beats verbatim or near-verbatim (preserving any original text prior to where Turn 1 began
+          verbatim without duplicating Turn 1's opening), weave every played turn and player
+          decision smoothly, close cleanly if ended early, and omit choices, tool names, or meta
+          text.
+        cg: >-
+          Single-line Visual Novel CG description in the original CG's style matching the compiled
+          scene's final visual state (or closely retaining the original if unchanged).

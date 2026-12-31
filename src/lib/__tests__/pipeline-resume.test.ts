@@ -141,6 +141,7 @@ function makeCtx(actLineOverrides: Partial<ActLineContext> = {}, completedScenes
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: '',
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: '',

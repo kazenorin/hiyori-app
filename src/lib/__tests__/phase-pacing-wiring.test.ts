@@ -71,6 +71,7 @@ function phasePrompts(locale: Locale) {
 		guidanceWriterExtractionPrompt: promptFile(locale, 'writer', 'guidance-writer-extraction-prompt'),
 		phaseEventWriterExtractionPrompt: promptFile(locale, 'writer', 'phase-event-writer-extraction-prompt'),
 		epilogueWriterExtractionPrompt: promptFile(locale, 'writer', 'epilogue-writer-extraction-prompt'),
+		reliveReconciliationPrompt: '',
 		reviewerExtractionPrompt: '',
 		quickReviewerExtractionPrompt: '',
 		editorExtractionPrompt: '',

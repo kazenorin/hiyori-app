@@ -46,6 +46,7 @@ vi.mock('#lib/db/act-lines.ts', () => ({
 	recordPlotGeneration: vi.fn(async () => {}),
 	recordActPhaseTransition: vi.fn(async () => {}),
 	recordEpilogueWritten: vi.fn(async () => {}),
+	getActLinesForAct: vi.fn(async () => []),
 	getEndingType: vi.fn(async () => null),
 	hasEventForMessage: vi.fn(async () => false),
 }));
@@ -67,7 +68,15 @@ vi.mock('#lib/db/pipeline-runs.ts', () => ({
 	deletePipelineRunsForAct: vi.fn(async () => {}),
 	deletePipelineRunsForStory: vi.fn(async () => {}),
 }));
-vi.mock('#lib/db/director-notes.ts', () => ({ getDirectorNotes: vi.fn(async () => []) }));
+vi.mock('#lib/db/relive-sessions.ts', () => ({
+	deleteReliveSessionForActLine: vi.fn(async () => {}),
+	deleteReliveSessionsForAct: vi.fn(async () => {}),
+	deleteReliveSessionsForStory: vi.fn(async () => {}),
+}));
+vi.mock('#lib/db/director-notes.ts', async (importOriginal) => {
+	const actual = await importOriginal<typeof import('#lib/db/director-notes.ts')>();
+	return { ...actual, getDirectorNotes: vi.fn(async () => []) };
+});
 vi.mock('#lib/db/messages.ts', () => ({ getMessagesByIds: vi.fn(async () => []) }));
 vi.mock('#lib/db/acts.ts', () => ({ traceActLineChain: vi.fn(async () => []) }));
 vi.mock('#lib/db/character-profiles.ts', () => ({ getLatestProfilesByActLine: vi.fn(async () => []) }));
@@ -88,6 +97,9 @@ vi.mock('#lib/ai/chat/persistence.ts', () => ({
 
 import {
 	abortRun,
+	cleanupAct,
+	cleanupActLine,
+	cleanupStory,
 	draftMessageFromRecord,
 	getActiveSession,
 	resumeInterruptedRun,
@@ -100,11 +112,12 @@ import {
 } from '#lib/ai/chat/run-manager.ts';
 import { runEpiloguePipeline, runPipeline } from '#lib/ai/pipeline/index.ts';
 import { loadActLineMessagesFromDB, persistMessage, updatePersistentMessageMetadata } from '#lib/ai/chat/persistence.ts';
-import { fileLog } from '#lib/logging/logger.ts';
+import { fileLog, log } from '#lib/logging/logger.ts';
 import * as dbActLines from '#lib/db/act-lines.ts';
 import * as dbPhaseEventStatuses from '#lib/db/phase-event-statuses.ts';
 import * as dbMessagePhases from '#lib/db/message-phases.ts';
 import * as dbPipelineRuns from '#lib/db/pipeline-runs.ts';
+import * as dbReliveSessions from '#lib/db/relive-sessions.ts';
 import type { PipelineRunRecord } from '#lib/db/pipeline-runs.ts';
 import type { PipelineCallbacks } from '#lib/ai/pipeline/types.ts';
 import type { GameDataFields, NarrativeVariables, PhaseName } from '#lib/ai/narrative-types.ts';
@@ -215,6 +228,47 @@ describe('draftMessageFromRecord', () => {
 		expect(draft.phases).toEqual([]);
 		expect(draft.variables).toBeUndefined();
 	});
+
+	it('shows a single RECONCILIATION chip for reconciliation runs instead of WRITER/REVIEWER/EDITOR', () => {
+		const record = makeRecord({
+			writerOutput: 'locked writer prose',
+			reviewerOutput: 'review notes',
+			editorOutput: 'locked prose',
+			editorReasoning: 'kept reasoning',
+			gameMasterOutput: 'gm output',
+			scenePlot: 'next scene plan',
+		});
+		record.inputSnapshot.reliveReconciliation = {
+			sceneTitle: 'The Door',
+			background: '',
+			narrativeBody: 'Locked body.',
+			cg: '',
+		};
+
+		const draft = draftMessageFromRecord(record);
+
+		expect(draft.content).toBe('locked prose');
+		expect(draft.phases).toEqual([
+			{ phaseName: 'RECONCILIATION', content: 'locked prose', reasoning: 'kept reasoning' },
+			{ phaseName: 'GAME_MASTER', content: 'gm output' },
+			{ phaseName: 'PLOT_PLANNER', content: 'next scene plan' },
+		]);
+	});
+
+	it('falls back to cached writer output for a RECONCILIATION chip when editor output is absent', () => {
+		const record = makeRecord({ writerOutput: 'locked writer prose' });
+		record.inputSnapshot.reliveReconciliation = {
+			sceneTitle: 'The Door',
+			background: '',
+			narrativeBody: 'Locked body.',
+			cg: '',
+		};
+
+		const draft = draftMessageFromRecord(record);
+
+		expect(draft.content).toBe('locked writer prose');
+		expect(draft.phases).toEqual([{ phaseName: 'RECONCILIATION', content: 'locked writer prose' }]);
+	});
 });
 
 describe('resumedSessionMessage', () => {
@@ -282,6 +336,52 @@ describe('resumedSessionMessage', () => {
 		expect(message.content).toBe('');
 		expect(message.phases).toEqual([]);
 		expect(message.variables).toBeUndefined();
+	});
+
+	it('shows only a RECONCILIATION entry for reconciliation runs even if the reviewer is enabled and earlier phases are cached', () => {
+		settingsMock.reviewerEnabled = true;
+		const record = makeRecord({
+			writerOutput: 'locked prose',
+			writerVariables: vars({ sceneTitle: 'The Door', narrativeBody: 'Locked body.' }),
+			reviewerOutput: 'review notes',
+			editorOutput: 'locked prose',
+			editorVariables: vars({ sceneTitle: 'The Door', narrativeBody: 'Locked body.' }),
+			editorReasoning: 'kept reasoning',
+		});
+		record.inputSnapshot.reliveReconciliation = {
+			sceneTitle: 'The Door',
+			background: '',
+			narrativeBody: 'Locked body.',
+			cg: '',
+		};
+
+		const message = resumedSessionMessage(record);
+
+		expect(message.content).toBe('locked prose');
+		expect(message.reasoning).toBe('kept reasoning');
+		expect(message.phases).toEqual([{ phaseName: 'RECONCILIATION', content: 'locked prose', reasoning: 'kept reasoning' }]);
+		expect(message.variables?.sceneTitle).toBe('The Door');
+		expect(message.variables?.narrativeBody).toBe('Locked body.');
+	});
+
+	it('shows a RECONCILIATION entry with cached writer output when editor output is absent', () => {
+		settingsMock.reviewerEnabled = true;
+		const record = makeRecord({
+			writerOutput: 'locked writer prose',
+			writerVariables: vars({ sceneTitle: 'The Door', narrativeBody: 'Locked body.' }),
+		});
+		record.inputSnapshot.reliveReconciliation = {
+			sceneTitle: 'The Door',
+			background: '',
+			narrativeBody: 'Locked body.',
+			cg: '',
+		};
+
+		const message = resumedSessionMessage(record);
+
+		expect(message.content).toBe('locked writer prose');
+		expect(message.phases).toEqual([{ phaseName: 'RECONCILIATION', content: 'locked writer prose' }]);
+		expect(message.variables?.narrativeBody).toBe('Locked body.');
 	});
 });
 
@@ -904,6 +1004,166 @@ describe('run-manager phase-advance scoping and commit', () => {
 		expect(dbActLines.recordActPhaseTransition).not.toHaveBeenCalled();
 		expect(vi.mocked(persistMessage).mock.calls[0]?.[1].scenePlot).toBe('cached new plan');
 		expect(vi.mocked(persistMessage).mock.calls[0]?.[2]).toBe(5);
+	});
+});
+
+describe('run-manager relive reconciliation input', () => {
+	beforeEach(() => {
+		settingsMock.reviewerEnabled = true;
+		vi.mocked(dbPipelineRuns.upsertPipelineRun).mockClear();
+	});
+
+	async function runAndSettle(action: () => Promise<unknown>): Promise<void> {
+		let resolveSettled!: () => void;
+		const settled = new Promise<void>((resolve) => (resolveSettled = resolve));
+		const off = subscribeRuns((event) => {
+			if (event.type === 'settled') resolveSettled();
+		});
+		try {
+			await action();
+			await settled;
+		} finally {
+			off();
+		}
+	}
+
+	it('persists reliveReconciliation into the snapshot and passes it to the pipeline input', async () => {
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: 'Rain streaks the archive windows.',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: 'Close-up of a brass key on a wooden table.',
+		};
+		let capturedInput: Parameters<typeof runPipeline>[0] | undefined;
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			capturedInput = input;
+			return { state: { editorOutput: 'prose' }, phases: [] };
+		});
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go', reliveReconciliation }));
+
+		expect(vi.mocked(dbPipelineRuns.upsertPipelineRun).mock.calls[0]![0].inputSnapshot.reliveReconciliation).toEqual(reliveReconciliation);
+		expect(capturedInput?.reliveReconciliation).toEqual(reliveReconciliation);
+	});
+
+	it('deletes the relive session only after the reconciliation snapshot has been persisted', async () => {
+		const order: string[] = [];
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: 'Rain streaks the archive windows.',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: 'Close-up of a brass key on a wooden table.',
+		};
+		vi.mocked(dbPipelineRuns.upsertPipelineRun).mockImplementationOnce(async () => {
+			order.push('upsert-pipeline-run');
+		});
+		vi.mocked(dbReliveSessions.deleteReliveSessionForActLine).mockImplementationOnce(async () => {
+			order.push('delete-relive-session');
+		});
+		vi.mocked(runPipeline).mockImplementationOnce(async () => ({ state: { editorOutput: 'prose' }, phases: [] }));
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go', reliveReconciliation }));
+
+		expect(dbReliveSessions.deleteReliveSessionForActLine).toHaveBeenCalledWith('line-1');
+		expect(order).toEqual(['upsert-pipeline-run', 'delete-relive-session']);
+	});
+
+	it('does not delete a relive session for normal main runs', async () => {
+		vi.mocked(runPipeline).mockImplementationOnce(async () => ({ state: { editorOutput: 'prose' }, phases: [] }));
+
+		await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go' }));
+
+		expect(dbReliveSessions.deleteReliveSessionForActLine).not.toHaveBeenCalled();
+	});
+
+	it('resumes an interrupted reconciliation run with a RECONCILIATION chip and locked output as the body', async () => {
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: '',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: '',
+		};
+		const locked = vars({ sceneTitle: 'The Brass Key', narrativeBody: reliveReconciliation.narrativeBody, cg: null });
+		const record = makeRecord(
+			{
+				writerOutput: 'locked prose',
+				writerVariables: locked,
+				editorOutput: 'locked prose',
+				editorVariables: locked,
+			},
+			2,
+			[phaseEntry('WRITER')]
+		);
+		record.inputSnapshot.reliveReconciliation = reliveReconciliation;
+		vi.mocked(dbPipelineRuns.getPipelineRunForActLine).mockResolvedValueOnce(record).mockResolvedValueOnce(record);
+		vi.mocked(dbActLines.getMessageSequence).mockResolvedValueOnce(4);
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => ({
+			state: { ...input.initialState, editorOutput: 'locked prose' },
+			phases: [],
+		}));
+		let resumedMessage: UIMessage | null = null;
+
+		await runAndSettle(async () => {
+			resumedMessage = await resumeInterruptedRun('line-1');
+		});
+
+		const resumed = resumedMessage as UIMessage | null;
+		expect(resumed).not.toBeNull();
+		expect(resumed!.content).toBe('locked prose');
+		expect(resumed!.phases).toEqual([{ phaseName: 'RECONCILIATION', content: 'locked prose' }]);
+		expect(resumed!.variables?.sceneTitle).toBe('The Brass Key');
+		expect(resumed!.variables?.narrativeBody).toBe(reliveReconciliation.narrativeBody);
+	});
+
+	it('shows a RECONCILIATION chip and dual-routes its stream to the body during reconciliation even when reviewer is enabled', async () => {
+		const reliveReconciliation = {
+			sceneTitle: 'The Brass Key',
+			background: '',
+			narrativeBody: 'Mara slid the key across the table.',
+			cg: '',
+		};
+		const observedUpdates: UIMessage[] = [];
+		const off = subscribeRuns((event) => {
+			if (event.type === 'update') observedUpdates.push(event.session.message);
+		});
+		vi.mocked(runPipeline).mockImplementationOnce(async (input) => {
+			const cb = input.execution.callbacks;
+			cb.onPhaseStart('RECONCILIATION');
+			cb.onPhaseStream('RECONCILIATION', { content: 'locked scene', reasoning: 'locked thoughts', variables: null });
+			cb.onPhaseComplete('RECONCILIATION', { editorOutput: 'locked scene', editorReasoning: 'locked thoughts' });
+			return { state: { editorOutput: 'locked scene' }, phases: [] };
+		});
+
+		try {
+			await runAndSettle(() => startMainRun({ actLineId: 'line-1', message: 'go', reliveReconciliation }));
+		} finally {
+			off();
+		}
+
+		expect(observedUpdates.some((m) => m.content === 'locked scene')).toBe(true);
+		expect(
+			observedUpdates.some((m) =>
+				m.phases?.some((p) => p.phaseName === 'RECONCILIATION' && p.content === 'locked scene' && p.reasoning === 'locked thoughts')
+			)
+		).toBe(true);
+		expect(
+			observedUpdates.every(
+				(m) => !m.phases?.some((p) => p.phaseName === 'WRITER' || p.phaseName === 'EDITOR' || p.phaseName === 'REVIEWER')
+			)
+		).toBe(true);
+	});
+
+	it('logs and swallows relive session deletion failures in cleanupActLine, cleanupStory, and cleanupAct', async () => {
+		vi.mocked(log.error).mockClear();
+		vi.mocked(dbReliveSessions.deleteReliveSessionForActLine).mockRejectedValueOnce(new Error('line cleanup fail'));
+		vi.mocked(dbReliveSessions.deleteReliveSessionsForStory).mockRejectedValueOnce(new Error('story cleanup fail'));
+		vi.mocked(dbReliveSessions.deleteReliveSessionsForAct).mockRejectedValueOnce(new Error('act cleanup fail'));
+
+		await expect(cleanupActLine('line-1')).resolves.toBeUndefined();
+		await expect(cleanupStory('story-1')).resolves.toBeUndefined();
+		await expect(cleanupAct('act-1')).resolves.toBeUndefined();
+
+		expect(log.error).toHaveBeenCalledTimes(3);
 	});
 });
 

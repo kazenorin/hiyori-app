@@ -46,6 +46,7 @@ export const writerRoleLoader = createLoader('writer/writer-role.md');
 export const guidanceWriterExtractionPromptLoader = createLoader('writer/guidance-writer-extraction-prompt.md');
 export const phaseEventWriterExtractionPromptLoader = createLoader('writer/phase-event-writer-extraction-prompt.md');
 export const epilogueWriterExtractionPromptLoader = createLoader('writer/epilogue-writer-extraction-prompt.md');
+export const reliveReconciliationPromptLoader = createLoader('writer/relive-reconciliation-prompt.md');
 
 // === Review pipeline ===
 
@@ -90,6 +91,13 @@ export const worldBuilderSystemPromptLoader = createLoader('world/world-builder-
 
 export const askSystemPromptLoader = createLoader('ask/ask-system-prompt.md');
 export const askContextTemplateLoader = createLoader('ask/ask-context-template.md');
+
+// === Scene relive ===
+
+export const reliveRolePromptLoader = createLoader('relive/relive-role-prompt.md');
+export const reliveFullSceneTaskPromptLoader = createLoader('relive/relive-full-scene-task-prompt.md');
+export const reliveQuotedPassageTaskPromptLoader = createLoader('relive/relive-quoted-passage-task-prompt.md');
+export const reliveCompilePromptLoader = createLoader('relive/relive-compile-prompt.md');
 
 // === Act plot ===
 

@@ -21,6 +21,7 @@ import {
 	runEditorTemplateFitter,
 	runGamePhases,
 	runGmTemplateFitter,
+	runReconciliationPhase,
 	runReviewerEditorPhases,
 	runWriterPhase,
 	type TrackPhase,
@@ -50,6 +51,7 @@ function preparePipelinePrompts(loadedPrompts: LoadedPrompts): PipelinePrompts {
 		guidanceWriterExtractionPrompt: loadedPrompts.guidanceWriterExtractionPrompt,
 		phaseEventWriterExtractionPrompt: loadedPrompts.phaseEventWriterExtractionPrompt,
 		epilogueWriterExtractionPrompt: loadedPrompts.epilogueWriterExtractionPrompt,
+		reliveReconciliationPrompt: loadedPrompts.reliveReconciliationPrompt,
 		guidanceGameMasterExtractionPrompt: loadedPrompts.guidanceGameMasterExtractionPrompt,
 		phaseEventGameMasterExtractionPrompt: loadedPrompts.phaseEventGameMasterExtractionPrompt,
 		reviewerExtractionPrompt: loadedPrompts.reviewerExtractionPrompt,
@@ -107,6 +109,7 @@ async function buildPipelineContext(
 		currentScene,
 		completedScenes,
 		directorNotes,
+		reliveReconciliation: input.reliveReconciliation,
 		previousScenePlot,
 		previousTurnOfEvents: previousNarrativeVariables?.turnOfEvents ?? undefined,
 		tools,
@@ -228,18 +231,27 @@ export async function runPipeline(input: PipelineInput): Promise<PipelineResult>
 
 	// --- Sequential phases (resume gates: cached outputs are skipped) ---
 	let state: PipelineState = { ...input.initialState };
-	if (state.writerOutput === undefined) {
+	if (ctx.reliveReconciliation) {
+		if (state.writerOutput === undefined) {
+			state = await runReconciliationPhase(ctx, state, trackPhase);
+		} else if (state.editorOutput === undefined) {
+			// Legacy cache rows may hold writer output from before editor seeding; seed defensively.
+			state = await runReviewerEditorPhases(ctx, state, trackPhase);
+		}
+	} else if (state.writerOutput === undefined) {
 		state = await runWriterPhase(ctx, state, trackPhase);
 	}
 
-	// Deferred until the Writer's request completes so the shared-prefix cache it
+	// Deferred until the Writer/Reconciliation request completes so the shared-prefix cache it
 	// populated is readable; a concurrent start would miss it.
 	if (parallelRun === 'parallelAfterWriter') {
 		backgroundPhases = startBackgroundPhases();
 	}
 
-	state = await runReviewerEditorPhases(ctx, state, trackPhase);
-	state = await runEditorTemplateFitter(ctx, state, trackPhase);
+	if (!ctx.reliveReconciliation) {
+		state = await runReviewerEditorPhases(ctx, state, trackPhase);
+		state = await runEditorTemplateFitter(ctx, state, trackPhase);
+	}
 	maybeExtractImportantPhrases(state, callbacks);
 
 	state = await runGamePhases(ctx, state, trackPhase);

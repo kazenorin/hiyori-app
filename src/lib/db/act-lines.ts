@@ -8,6 +8,7 @@ import type { ActPhase, EndingType, PlotMode } from '#lib/ai/narrative-types.ts'
 import { getActPhaseIndex, isValidEndingType, isValidPlotMode } from '#lib/ai/narrative-types.ts';
 import type { AssistantContext } from '#lib/ai/pipeline/types.ts';
 import { clonePhaseEventStatuses, deletePhaseEventStatusesForActLine, deletePhaseEventStatusesFromSequence } from './phase-event-statuses';
+import { deleteReliveSessionForActLine } from './relive-sessions';
 
 // --- Act line event types ---
 
@@ -291,6 +292,7 @@ export async function deleteActLine(id: string): Promise<void> {
 	await db.execute('DELETE FROM character_profiles WHERE act_line_id = $1', [id]);
 	await db.execute('DELETE FROM inventory WHERE act_line_id = $1', [id]);
 	await db.execute('DELETE FROM pipeline_runs WHERE act_line_id = $1', [id]);
+	await deleteReliveSessionForActLine(id);
 	await db.execute('DELETE FROM act_line_meta WHERE id = $1', [id]);
 
 	await removeOrphanedMessages(db, messageIds);

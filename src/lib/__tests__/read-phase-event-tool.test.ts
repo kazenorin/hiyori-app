@@ -93,6 +93,7 @@ import type { ActLineContext, AssistantContext, PipelineContext, ProfileCompress
 import { ls, loadLocaleStrings } from '#lib/localization/index.ts';
 import { log as logger } from '#lib/logging/logger.ts';
 import { upcomingScenePlotHeader } from '#lib/definitions/common-headers.ts';
+import type { ToolSet } from 'ai';
 
 const LOCALES = ['en', 'zh-Hant-HK'] as const;
 type Locale = (typeof LOCALES)[number];
@@ -572,8 +573,10 @@ describe('read-phase-event tool wiring', () => {
 		expect(Object.keys(guidance ?? {})).not.toContain('read-phase-event');
 	});
 
-	it('gates read-phase-event as Writer-only with plain-string no-ops elsewhere', async () => {
+	it('gates read-phase-event as Writer/Reconciliation-only with plain-string no-ops elsewhere', async () => {
 		expect(PHASE_TOOLS.WRITER).toContain('read-phase-event');
+		expect(PHASE_TOOLS.RECONCILIATION).toEqual(PHASE_TOOLS.WRITER);
+		expect(PHASE_TOOLS.RECONCILIATION).toContain('read-phase-event');
 		for (const phase of [
 			'REVIEWER',
 			'EDITOR',
@@ -609,6 +612,27 @@ describe('read-phase-event tool wiring', () => {
 			foundLogCalls.some((line) => line.includes('read-phase-event') && line.includes('The Vault') && line.includes('status=found'))
 		).toBe(true);
 		expect(foundLogCalls.some((line) => line.includes('sealed letter') || line.includes('Bittersweet'))).toBe(false);
+
+		const reconciliationGuarded = guardToolsForPhase(tools, 'RECONCILIATION')!;
+		expect(reconciliationGuarded['read-phase-event'].execute).toBe(original!.execute);
+		expect(
+			await executeReadPhaseEvent(reconciliationGuarded['read-phase-event'] as ReturnType<typeof createReadPhaseEventTool>, 'The Vault')
+		).toContain('The vault reveals **the sealed letter** with *care*');
+		for (const writerTool of ['update-phase-event-status', 'read-scene', 'suggest-character-name'] as const) {
+			expect(tools?.[writerTool], writerTool).toBeDefined();
+			expect(reconciliationGuarded[writerTool].execute, writerTool).toBe(tools?.[writerTool].execute);
+		}
+
+		const blockedInventory = { description: 'inv', inputSchema: {}, execute: async () => 'inv' };
+		const toolsWithBlocked = { ...tools, 'update-inventory': blockedInventory } as unknown as ToolSet;
+		const reconBlocked = guardToolsForPhase(toolsWithBlocked, 'RECONCILIATION')!;
+		const reconNotAllowed = (tool: string) => ls('tools.guarded.notAllowed', { tool, phase: formatPhaseName('RECONCILIATION') });
+		expect(reconBlocked['update-character-profile'].description).toBe(tools!['update-character-profile'].description);
+		expect(reconBlocked['update-character-profile'].inputSchema).toBe(tools!['update-character-profile'].inputSchema);
+		expect(await reconBlocked['update-character-profile'].execute!({}, {} as never)).toBe(reconNotAllowed('update-character-profile'));
+		expect(reconBlocked['update-inventory'].description).toBe(blockedInventory.description);
+		expect(reconBlocked['update-inventory'].inputSchema).toBe(blockedInventory.inputSchema);
+		expect(await reconBlocked['update-inventory'].execute!({}, {} as never)).toBe(reconNotAllowed('update-inventory'));
 
 		for (const phase of ['GAME_MASTER', 'REVIEWER', 'EDITOR', 'PLOT_PLANNER'] as const) {
 			vi.mocked(logger.debug).mockClear();

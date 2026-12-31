@@ -4,6 +4,7 @@
 	import { t } from '#lib/i18n/index.ts';
 	import { scrollToBottom } from '#lib/utils/scroll.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
+	import DecisionChoicesList from '#lib/components/chat/DecisionChoicesList.svelte';
 
 	interface Props {
 		decisions: string[];
@@ -275,44 +276,7 @@
 									<div class="text-xs font-medium text-surface-500 uppercase tracking-wider mb-1">
 										{t('components.chatControls.decisions')}
 									</div>
-									<div class="space-y-1">
-										{#each decisions as decision, i (i)}
-											<button
-												class="btn preset-filled-primary-500 w-full text-left line-clamp-2 whitespace-normal"
-												type="button"
-												onclick={() => onDecisionClick(decision)}
-												disabled={isBusy}
-											>
-												<span class="flex items-center gap-2">
-													<span class="flex-1 min-w-0">{i + 1}. {decision}</span>
-													{#if onAppendDecision}
-														<span
-															class="shrink-0 opacity-80 hover:opacity-100"
-															role="button"
-															tabindex={isBusy ? -1 : 0}
-															aria-label={t('components.chatControls.appendDecision')}
-															onclick={(e) => {
-																e.stopPropagation();
-																e.preventDefault();
-																if (isBusy) return;
-																onAppendDecision(decision);
-															}}
-															onkeydown={(e) => {
-																if (e.key === 'Enter' || e.key === ' ') {
-																	e.preventDefault();
-																	e.stopPropagation();
-																	if (isBusy) return;
-																	onAppendDecision(decision);
-																}
-															}}
-														>
-															<Icon name="message-square-plus" class="h-4 w-4" />
-														</span>
-													{/if}
-												</span>
-											</button>
-										{/each}
-									</div>
+									<DecisionChoicesList {decisions} {isBusy} {onDecisionClick} {onAppendDecision} />
 								</div>
 							{/if}
 						</div>

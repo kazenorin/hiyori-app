@@ -129,6 +129,7 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent'): PipelineR
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: '',
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: editorPrompt(locale),

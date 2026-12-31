@@ -17,7 +17,7 @@ function getOutcomeMessage(outcome: RiskOutcome): string {
 	return ls(OUTCOME_LABELS[outcome]);
 }
 
-export function createEvaluateRiskTool(_ctx: ToolContext) {
+export function createEvaluateRiskTool() {
 	return tool({
 		description: ls('tools.evaluateRisk.description'),
 		inputSchema: z.object({
@@ -36,8 +36,8 @@ export function createEvaluateRiskTool(_ctx: ToolContext) {
 	});
 }
 
-export function buildRiskTools(ctx: ToolContext): ToolSet {
+export function buildRiskTools(_ctx: ToolContext): ToolSet {
 	return {
-		'evaluate-risk': createEvaluateRiskTool(ctx),
+		'evaluate-risk': createEvaluateRiskTool(),
 	};
 }

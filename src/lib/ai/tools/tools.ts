@@ -37,25 +37,29 @@ export interface ToolContext {
 	act: Act;
 }
 
+/** Shared allow-list for the narrative-writing phases (WRITER and Relive RECONCILIATION). */
+export const WRITER_TOOLS: readonly string[] = [
+	'read-scene',
+	'read-distant-scene',
+	'query-memories',
+	'query-inventory',
+	'evaluate-risk',
+	'advance-phase',
+	'end-act',
+	'introduce-character',
+	'character-details',
+	'set-scene-title',
+	'suggest-character-name',
+	'read-phase-event',
+	'update-phase-event-status',
+];
+
 /** Maps each pipeline phase to the tool names it is allowed to use. */
 export const PHASE_TOOLS: Record<PhaseName, readonly string[]> = {
 	SUMMARIZER: [],
 	PLOT_PLANNER: ['read-scene', 'read-distant-scene', 'query-memories', 'query-inventory', 'character-details', 'suggest-character-name'],
-	WRITER: [
-		'read-scene',
-		'read-distant-scene',
-		'query-memories',
-		'query-inventory',
-		'evaluate-risk',
-		'advance-phase',
-		'end-act',
-		'introduce-character',
-		'character-details',
-		'set-scene-title',
-		'suggest-character-name',
-		'read-phase-event',
-		'update-phase-event-status',
-	],
+	WRITER: WRITER_TOOLS,
+	RECONCILIATION: WRITER_TOOLS,
 	REVIEWER: ['read-scene', 'read-distant-scene', 'query-memories', 'query-inventory', 'character-details'],
 	EDITOR: [],
 	TEMPLATE_FITTER: [],

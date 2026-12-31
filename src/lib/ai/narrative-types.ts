@@ -10,11 +10,21 @@ export interface GameDataFields {
 /**
  * Phase names for multi-phase narrative generation. EDITOR is dual-routed: it appears in the
  * `phases: UIScenePhase[]` array on UIMessage AND its stream feeds the top-level UIMessage
- * fields (content/reasoning). WRITER is excluded from `phases` only when the reviewer is
- * disabled — then its output seeds the message body directly.
+ * fields (content/reasoning). RECONCILIATION is dual-routed the same way: it appears in
+ * `phases` and feeds the top-level UIMessage fields during Relive reconciliation runs. WRITER
+ * is excluded from `phases` only when the reviewer is disabled — then its output seeds the
+ * message body directly.
  */
 export type PhaseName =
-	'PLOT_PLANNER' | 'WRITER' | 'REVIEWER' | 'EDITOR' | 'TEMPLATE_FITTER' | 'GAME_MASTER' | 'SUMMARIZER' | 'CHARACTER_PROFILE_COMPRESSOR';
+	| 'PLOT_PLANNER'
+	| 'WRITER'
+	| 'RECONCILIATION'
+	| 'REVIEWER'
+	| 'EDITOR'
+	| 'TEMPLATE_FITTER'
+	| 'GAME_MASTER'
+	| 'SUMMARIZER'
+	| 'CHARACTER_PROFILE_COMPRESSOR';
 
 /** Phases owned by the background chain (never produced by the sequential chain). */
 export const BACKGROUND_PHASES: readonly PhaseName[] = ['SUMMARIZER', 'CHARACTER_PROFILE_COMPRESSOR'];

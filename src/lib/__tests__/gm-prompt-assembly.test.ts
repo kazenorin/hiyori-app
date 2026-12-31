@@ -111,6 +111,7 @@ function makeCtx(locale: Locale, plotMode: 'guidance' | 'phaseEvent', currentAct
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: '',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: '',
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: '',

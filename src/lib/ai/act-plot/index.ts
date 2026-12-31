@@ -101,6 +101,19 @@ export async function actPlotExists(
 }
 
 /**
+ * Read the act plot file for the given act line without generating it (read-only).
+ * Returns the file content, or an empty string when `act-plot.md` is absent.
+ */
+export async function readActPlotIfExists(
+	story: { id: string; name: string },
+	actLine: { actId: string; isMainLine: boolean; id: string },
+	actNumber?: number
+): Promise<string> {
+	const { plotPath } = await resolveActPlotLocation(story, actLine, actNumber);
+	return (await fs.readTextFileIfExists(plotPath)) ?? '';
+}
+
+/**
  * Back up an existing act plot by renaming it to a timestamped sibling file.
  * Returns `null` when there is no act plot to back up.
  */

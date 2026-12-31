@@ -112,6 +112,7 @@ function phasePrompts() {
 		guidanceWriterExtractionPrompt: GUIDANCE_WRITER_TASK,
 		phaseEventWriterExtractionPrompt: WRITER_TASK,
 		epilogueWriterExtractionPrompt: 'EPILOGUE WRITER\n\n{{endingAlignment}}',
+		reliveReconciliationPrompt: '',
 		reviewerExtractionPrompt: '',
 		quickReviewerExtractionPrompt: '',
 		editorExtractionPrompt: '',

@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
+import { marked } from 'marked';
+import DOMPurify from 'dompurify';
+import { renderTemplate } from '#lib/ai/template-renderer.ts';
 import { preprocessDialogue } from './dialogue-preprocessor';
 
 describe('preprocessDialogue', () => {
@@ -320,6 +325,61 @@ describe('preprocessDialogue', () => {
 		it('phrase matches without word boundaries', () => {
 			expect(preprocessDialogue('The xancient swordy glowed.', [], ['ancient sword'])).toBe(
 				'The x<span class="highlighted-phrase">ancient sword</span>y glowed.'
+			);
+		});
+	});
+
+	describe('story message template narrative-body wrapper', () => {
+		it('highlights dialogue, character names, and important phrases inside narrative-body only', () => {
+			const template = readFileSync(resolve('src/lib/fs/en/view-templates/story-message-template.md'), 'utf8');
+			const rendered = renderTemplate(template, {
+				sceneTitle: 'The Gate "Sera" ancient sword',
+				background: 'Rain falls on "the gate" as Sera grips the ancient sword.',
+				narrativeBody: [
+					'Sera stepped forward. "We must go," she said.',
+					"The ancient sword glowed in Sera's hand.",
+					'<div class="scene-note">Sera said "hidden" with the ancient sword.</div>',
+					'"Wait!" Sera called.',
+				].join('\n\n'),
+				turnOfEvents: null,
+				cg: 'A lantern flickers "brightly" as Sera watches the ancient sword.',
+				gameData: null,
+			});
+
+			const preprocessed = preprocessDialogue(rendered, ['Sera'], ['ancient sword']);
+			const container = document.createElement('div');
+			container.innerHTML = DOMPurify.sanitize(marked.parse(preprocessed, { async: false }) as string);
+
+			const header = container.querySelector('header')!;
+			const background = container.querySelector('div.bg-primary-500\\/10')!;
+			const narrativeBody = container.querySelector('.narrative-body')!;
+			const aside = container.querySelector('aside')!;
+			const innerNote = narrativeBody.querySelector('.scene-note')!;
+
+			expect(header).not.toBeNull();
+			expect(background).not.toBeNull();
+			expect(narrativeBody).not.toBeNull();
+			expect(aside).not.toBeNull();
+			expect(innerNote).not.toBeNull();
+
+			expect(narrativeBody.querySelectorAll('span.dialogue').length).toBeGreaterThan(0);
+			expect(narrativeBody.querySelectorAll('span.character-name').length).toBeGreaterThan(0);
+			expect(narrativeBody.querySelectorAll('span.highlighted-phrase').length).toBeGreaterThan(0);
+
+			for (const protectedRegion of [header, background, aside, innerNote]) {
+				expect(protectedRegion.querySelectorAll('span.dialogue, span.character-name, span.highlighted-phrase').length).toBe(0);
+			}
+		});
+
+		it('does not treat data-class="narrative-body" as a transparent narrative wrapper', () => {
+			expect(preprocessDialogue('<div data-class="narrative-body">Sera said "hidden"</div>', ['Sera'])).toBe(
+				'<div data-class="narrative-body">Sera said "hidden"</div>'
+			);
+		});
+
+		it('recognizes unquoted self-closing class=narrative-body/ without swallowing the trailing slash', () => {
+			expect(preprocessDialogue('<div class=narrative-body/>Sera said "hello"</div>', ['Sera'])).toBe(
+				'<div class=narrative-body/><span class="character-name">Sera</span> said <span class="dialogue">"hello"</span></div>'
 			);
 		});
 	});

@@ -195,6 +195,22 @@ const migrationStatements: string[][] = [
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_phase_event_statuses_line_seq ON phase_event_statuses(act_line_id, message_sequence)`,
 	],
+	[
+		`CREATE TABLE IF NOT EXISTS relive_sessions (
+			act_line_id TEXT PRIMARY KEY,
+			story_id TEXT NOT NULL,
+			target_message_id TEXT NOT NULL,
+			quoted_excerpt TEXT,
+			original_scene_json TEXT NOT NULL,
+			status TEXT NOT NULL,
+			model_messages_json TEXT NOT NULL,
+			turns_json TEXT NOT NULL,
+			compiled_output_json TEXT,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_relive_sessions_story ON relive_sessions(story_id)`,
+	],
 ];
 
 interface ActLineMetaMigrateRow {

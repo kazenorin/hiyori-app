@@ -425,6 +425,7 @@
 		"sceneLabel": "Scene {{sceneNumber}}",
 		"phases": {
 			"writer": "Writer",
+			"reconciliation": "Reconciliation",
 			"reviewer": "Reviewer",
 			"editor": "Editor",
 			"gameMaster": "Game Master",
@@ -639,6 +640,94 @@
 			"deleteChat": "Remove chat",
 			"questionCount_one": "{{count}} question",
 			"questionCount_other": "{{count}} questions"
+		},
+		"relive": {
+			"action": "Relive",
+			"hint": "Relive this scene",
+			"brand": "Relive",
+			"header": {
+				"originalScene": "Original Scene",
+				"finishEarly": "Finish Early",
+				"compileScene": "Compile Scene",
+				"backToChat": "Back to Chat",
+				"discard": "Discard",
+				"confirmDiscard": "Confirm Discard",
+				"cancel": "Cancel",
+				"leaveHint": "Pause and return to chat. Your Relive draft is kept."
+			},
+			"status": {
+				"compiling": "Compiling scene...",
+				"compilingCohesive": "Compiling cohesive scene...",
+				"responding": "Writing turn...",
+				"startingFromPassage": "Starting from passage",
+				"originalEnding": "Original ending reached",
+				"diverged": "Diverged from original"
+			},
+			"turnActions": {
+				"regenerate": "Regenerate turn",
+				"delete": "Delete turn",
+				"retry": "Retry"
+			},
+			"originalScene": {
+				"title": "Original Scene",
+				"untitled": "Untitled scene",
+				"close": "Close",
+				"branchHint": "The relived story branches from this passage.",
+				"background": "Background",
+				"cg": "CG"
+			},
+			"preview": {
+				"title": "Compiled Preview",
+				"compiled": "Compiled",
+				"original": "Original",
+				"viewMode": "Preview mode",
+				"compiledScene": "Compiled Scene",
+				"originalScene": "Original Scene",
+				"updatedCg": "Updated CG",
+				"originalCg": "Original CG",
+				"apply": "Apply to Scene",
+				"applying": "Applying...",
+				"regenerateCompilation": "Regenerate Compilation",
+				"continueReliving": "Continue Reliving",
+				"applyNote": "Applying will update this scene and refresh downstream story state and choices.",
+				"empty": "No compiled scene content yet."
+			},
+			"resume": {
+				"title": "Resumable Relive draft",
+				"resume": "Resume Relive",
+				"discard": "Discard Draft",
+				"confirmDiscard": "Confirm Discard Draft",
+				"cancel": "Cancel"
+			},
+			"input": {
+				"placeholder": "Write what you do or say in this scene...",
+				"ariaLabel": "Relive action input"
+			},
+			"turnDirectorNote": {
+				"title": "Direct the turn",
+				"activeBadge": "Active",
+				"placeholder": "Direct this turn only (e.g., tone, pacing, or a beat to hit)...",
+				"ariaLabel": "Direct the turn note",
+				"hint": "Applies to the next turn only.",
+				"clear": "Clear"
+			},
+			"empty": {
+				"title": "Step into this scene",
+				"description": "Relive this scene your own way. Pick a direction or write your action to begin."
+			},
+			"error": {
+				"generic": "The Relive request failed."
+			}
+		},
+		"selection": {
+			"title": "Selection actions",
+			"adjust": "Adjust paragraph selection",
+			"previous": "Previous",
+			"next": "Next",
+			"expandPrevious": "Include previous paragraph",
+			"shrinkStart": "Remove previous paragraph",
+			"expandNext": "Include next paragraph",
+			"shrinkEnd": "Remove next paragraph"
 		}
 	},
 	"sidebar": {

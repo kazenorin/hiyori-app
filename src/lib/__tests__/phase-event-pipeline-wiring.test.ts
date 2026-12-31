@@ -151,6 +151,7 @@ function makeCtx(): PipelineRunContext {
 			guidanceWriterExtractionPrompt: '',
 			phaseEventWriterExtractionPrompt: 'WRITER_TASK',
 			epilogueWriterExtractionPrompt: '',
+			reliveReconciliationPrompt: '',
 			reviewerExtractionPrompt: '',
 			quickReviewerExtractionPrompt: '',
 			editorExtractionPrompt: '',

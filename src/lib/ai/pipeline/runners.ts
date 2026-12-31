@@ -89,6 +89,7 @@ import type {
 	PipelineProviderConfigs,
 	PipelineState,
 	ProfileCompressionState,
+	ReliveReconciliationPayload,
 	StoryContext,
 } from './types';
 import { executeStreamingPhase, updateState } from './phase-executor';
@@ -323,140 +324,7 @@ function isActEndPhase(actPhase: ActPhase | null): boolean {
 	return phaseIndex >= minIndex;
 }
 
-// --- buildStateUpdate functions ---
-
-function buildWriterStateUpdate(
-	overrides: NarrativeOverrides,
-	phaseEventTracker?: PhaseEventRunTracker,
-	phaseAdvanceTracker?: PhaseAdvanceTracker
-): (ss: StreamState) => Partial<PipelineState> {
-	return (ss: StreamState): Partial<PipelineState> => {
-		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
-		const writerOutput = fullOutput(effectiveSs);
-		const writerVariables = effectiveSs.variables;
-		const turnTransitions = phaseEventTracker?.getTransitions() ?? [];
-		const transitionsPatch = turnTransitions.length > 0 ? { phaseEventTransitions: turnTransitions } : {};
-		const advancedToPhase = phaseAdvanceTracker?.getAdvancedToPhase();
-		const turnPatch = {
-			...transitionsPatch,
-			...(advancedToPhase ? { advancedToPhase } : {}),
-		};
-		if (isReviewerEnabled()) {
-			return { writerOutput, writerVariables, ...turnPatch };
-		}
-		return {
-			writerOutput,
-			writerVariables,
-			editorOutput: writerOutput,
-			editorVariables: writerVariables,
-			editorReasoning: effectiveSs.reasoning,
-			...turnPatch,
-		};
-	};
-}
-
-function buildEditorStateUpdate(ss: StreamState): Partial<PipelineState> {
-	return {
-		editorOutput: fullOutput(ss),
-		editorVariables: ss.variables,
-		editorReasoning: ss.reasoning,
-	};
-}
-
-function buildGmStateUpdate(ss: StreamState): Partial<PipelineState> {
-	return {
-		gameMasterOutput: ss.content,
-		gameData: ss.variables?.gameData ?? null,
-	};
-}
-
-function buildPlotPlannerStateUpdate() {
-	return (ss: StreamState): Partial<PipelineState> => ({ scenePlot: ss.content });
-}
-
-function buildEditorFitterStateUpdate(originalVars: NarrativeVariables | null, currentEditorOutput: string) {
-	return (ss: StreamState): Partial<PipelineState> => {
-		const merged = mergeVariables(originalVars, ss.variables);
-		return {
-			editorVariables: merged,
-			editorOutput: merged ? variablesToMarkdown(merged) : currentEditorOutput,
-		};
-	};
-}
-
-function buildGmFitterStateUpdate(originalGameData: GameDataFields | null) {
-	return (ss: StreamState): Partial<PipelineState> => {
-		const merged = mergeGameData(originalGameData, ss.variables?.gameData ?? null);
-		return { gameData: merged };
-	};
-}
-
-// --- Phase runner context ---
-
-export interface PipelinePrompts {
-	generalInstructions: string;
-	mainChatSystemPrompt: string;
-	writerOutputTemplate: string;
-	writerRole: string;
-	characterNamingRules: string;
-	guidanceWriterExtractionPrompt: string;
-	phaseEventWriterExtractionPrompt: string;
-	epilogueWriterExtractionPrompt: string;
-	reviewerExtractionPrompt: string;
-	quickReviewerExtractionPrompt: string;
-	editorExtractionPrompt: string;
-	guidancePlotPlannerExtractionPrompt: string;
-	phaseEventPlotPlannerExtractionPrompt: string;
-	guidanceGameMasterExtractionPrompt: string;
-	phaseEventGameMasterExtractionPrompt: string;
-}
-
-export interface PipelineRunContext {
-	sharedParams: {
-		abortSignal: AbortSignal;
-		callbacks: PipelineCallbacks;
-		retryConfig: { retryCount: number; backoffIntervalSeconds: number };
-	};
-	providerConfigs: PipelineProviderConfigs;
-	prompts: PipelinePrompts;
-	effectiveTargetWordCount: string;
-	currentScene: string;
-	completedScenes: number;
-	directorNotes: string;
-	previousScenePlot?: string;
-	previousTurnOfEvents?: string;
-	tools?: ToolSet;
-	story: StoryContext;
-	assistant: AssistantContext;
-	narrativeOverrides: NarrativeOverrides;
-	/** Run-scoped Phase Event transition tracker reset on each Writer retry attempt. */
-	phaseEventTracker?: PhaseEventRunTracker;
-	/** Run-scoped deferred phase-advance tracker reset on each Writer retry attempt. */
-	phaseAdvanceTracker?: PhaseAdvanceTracker;
-	/** Shared-prefix context (Tiers 0–2) reused by every phase this run. */
-	context: PipelineContext;
-	compression: ProfileCompressionState;
-}
-
-/**
- * Records a completed phase (metadata aggregation) and returns the new state.
- * May be async: the pipeline wraps this to persist the phase cache after
- * every completed phase.
- */
-export type TrackPhase = (
-	phaseName: string,
-	result: { state: PipelineState; metadata: StreamResultMetadata },
-	model?: string
-) => PipelineState | Promise<PipelineState>;
-
-// --- Phase runner functions ---
-
-export async function runWriterPhase(
-	ctx: PipelineRunContext,
-	state: PipelineState,
-	trackPhase: TrackPhase,
-	epilogueEndingType?: string
-): Promise<PipelineState> {
+function buildWriterStyleExtractionPrompt(ctx: PipelineRunContext, writerTaskPrompt: string, epilogueEndingType?: string): string {
 	const previousSceneNumber = ctx.completedScenes;
 	// Coverage of the frozen # Summaries snapshot, not of the scenes written so far: the
 	// prompt must claim exactly what the snapshot covers (0 => no Summaries message at all).
@@ -498,11 +366,6 @@ export async function runWriterPhase(
 				.replaceAll('{{latePhaseThreshold}}', legacyLate)
 		);
 
-	const writerTaskPrompt = epilogueEndingType
-		? ctx.prompts.epilogueWriterExtractionPrompt
-		: isPhaseEvent
-			? ctx.prompts.phaseEventWriterExtractionPrompt
-			: ctx.prompts.guidanceWriterExtractionPrompt;
 	const baseExtractionPrompt = substituteCharacterNamingRules(
 		`${ctx.prompts.writerRole.trimEnd()}\n\n${writerTaskPrompt.trimStart()}`,
 		ctx.prompts.characterNamingRules
@@ -577,7 +440,227 @@ export async function runWriterPhase(
 	);
 	const scenePriorities = resolveScenePriorities(resolveActEndInstruction(ctx.story.actLine.plotMode), previousTurnOfEvents, directorNotes);
 	writerExtractionPrompt = substituteToolsLine(writerExtractionPrompt, 'scenePriorities', scenePriorities, scenePriorities.length > 0);
-	writerExtractionPrompt = writerExtractionPrompt.replace(/(?:\r?\n){3,}/g, '\n\n');
+	return writerExtractionPrompt.replace(/(?:\r?\n){3,}/g, '\n\n');
+}
+
+// --- buildStateUpdate functions ---
+
+function resolveWriterTurnPatch(
+	phaseEventTracker?: PhaseEventRunTracker,
+	phaseAdvanceTracker?: PhaseAdvanceTracker
+): Partial<PipelineState> {
+	const turnTransitions = phaseEventTracker?.getTransitions() ?? [];
+	const advancedToPhase = phaseAdvanceTracker?.getAdvancedToPhase();
+	return {
+		...(turnTransitions.length > 0 ? { phaseEventTransitions: turnTransitions } : {}),
+		...(advancedToPhase ? { advancedToPhase } : {}),
+	};
+}
+
+function buildWriterStateUpdate(
+	overrides: NarrativeOverrides,
+	phaseEventTracker?: PhaseEventRunTracker,
+	phaseAdvanceTracker?: PhaseAdvanceTracker
+): (ss: StreamState) => Partial<PipelineState> {
+	return (ss: StreamState): Partial<PipelineState> => {
+		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
+		const turnPatch = resolveWriterTurnPatch(phaseEventTracker, phaseAdvanceTracker);
+		const writerVariables = effectiveSs.variables;
+		const writerOutput = fullOutput(effectiveSs);
+		if (isReviewerEnabled()) {
+			return { writerOutput, writerVariables, ...turnPatch };
+		}
+		return {
+			writerOutput,
+			writerVariables,
+			editorOutput: writerOutput,
+			editorVariables: writerVariables,
+			editorReasoning: effectiveSs.reasoning,
+			...turnPatch,
+		};
+	};
+}
+
+function buildReconciliationStateUpdate(
+	overrides: NarrativeOverrides,
+	reliveReconciliation: ReliveReconciliationPayload,
+	phaseEventTracker?: PhaseEventRunTracker,
+	phaseAdvanceTracker?: PhaseAdvanceTracker
+): (ss: StreamState) => Partial<PipelineState> {
+	return (ss: StreamState): Partial<PipelineState> => {
+		const effectiveSs: StreamState = { ...ss, variables: applyNarrativeOverrides(ss.variables, overrides) };
+		const turnPatch = resolveWriterTurnPatch(phaseEventTracker, phaseAdvanceTracker);
+		const writerVariables = lockReconciliationVariables(effectiveSs.variables, reliveReconciliation);
+		const writerOutput = variablesToMarkdown(writerVariables);
+		return {
+			writerOutput,
+			writerVariables,
+			editorOutput: writerOutput,
+			editorVariables: writerVariables,
+			editorReasoning: effectiveSs.reasoning,
+			...turnPatch,
+		};
+	};
+}
+
+function normalizeOptionalField(value: string): string | null {
+	return value.trim().length > 0 ? value : null;
+}
+
+function lockReconciliationVariables(
+	variables: NarrativeVariables | null,
+	reliveReconciliation: ReliveReconciliationPayload
+): NarrativeVariables {
+	return {
+		sceneTitle: normalizeOptionalField(reliveReconciliation.sceneTitle),
+		background: normalizeOptionalField(reliveReconciliation.background),
+		narrativeBody: reliveReconciliation.narrativeBody,
+		turnOfEvents: null,
+		cg: normalizeOptionalField(reliveReconciliation.cg),
+		gameData: variables?.gameData ?? null,
+	};
+}
+
+function substituteReconciliationSceneFields(template: string, reliveReconciliation: ReliveReconciliationPayload): string {
+	const replacements: Record<string, string> = {
+		sceneTitle: reliveReconciliation.sceneTitle,
+		background: reliveReconciliation.background,
+		narrativeBody: reliveReconciliation.narrativeBody,
+		cg: reliveReconciliation.cg,
+	};
+	return template.replace(/\{\{(sceneTitle|background|narrativeBody|cg)}}/g, (_match, key: string) => replacements[key] ?? '');
+}
+
+function withReconciliationStreamLock(callbacks: PipelineCallbacks, reliveReconciliation: ReliveReconciliationPayload): PipelineCallbacks {
+	const lockedMarkdown = variablesToMarkdown(lockReconciliationVariables(null, reliveReconciliation));
+	return {
+		...callbacks,
+		onPhaseStream: (phase, streamState) => {
+			if (phase !== 'RECONCILIATION') {
+				callbacks.onPhaseStream(phase, streamState);
+				return;
+			}
+			const variables = lockReconciliationVariables(streamState.variables, reliveReconciliation);
+			callbacks.onPhaseStream(phase, {
+				...streamState,
+				content: lockedMarkdown,
+				variables,
+			});
+		},
+	};
+}
+
+function buildEditorStateUpdate(ss: StreamState): Partial<PipelineState> {
+	return {
+		editorOutput: fullOutput(ss),
+		editorVariables: ss.variables,
+		editorReasoning: ss.reasoning,
+	};
+}
+
+function buildGmStateUpdate(ss: StreamState): Partial<PipelineState> {
+	return {
+		gameMasterOutput: ss.content,
+		gameData: ss.variables?.gameData ?? null,
+	};
+}
+
+function buildPlotPlannerStateUpdate() {
+	return (ss: StreamState): Partial<PipelineState> => ({ scenePlot: ss.content });
+}
+
+function buildEditorFitterStateUpdate(originalVars: NarrativeVariables | null, currentEditorOutput: string) {
+	return (ss: StreamState): Partial<PipelineState> => {
+		const merged = mergeVariables(originalVars, ss.variables);
+		return {
+			editorVariables: merged,
+			editorOutput: merged ? variablesToMarkdown(merged) : currentEditorOutput,
+		};
+	};
+}
+
+function buildGmFitterStateUpdate(originalGameData: GameDataFields | null) {
+	return (ss: StreamState): Partial<PipelineState> => {
+		const merged = mergeGameData(originalGameData, ss.variables?.gameData ?? null);
+		return { gameData: merged };
+	};
+}
+
+// --- Phase runner context ---
+
+export interface PipelinePrompts {
+	generalInstructions: string;
+	mainChatSystemPrompt: string;
+	writerOutputTemplate: string;
+	writerRole: string;
+	characterNamingRules: string;
+	guidanceWriterExtractionPrompt: string;
+	phaseEventWriterExtractionPrompt: string;
+	epilogueWriterExtractionPrompt: string;
+	reliveReconciliationPrompt: string;
+	reviewerExtractionPrompt: string;
+	quickReviewerExtractionPrompt: string;
+	editorExtractionPrompt: string;
+	guidancePlotPlannerExtractionPrompt: string;
+	phaseEventPlotPlannerExtractionPrompt: string;
+	guidanceGameMasterExtractionPrompt: string;
+	phaseEventGameMasterExtractionPrompt: string;
+}
+
+export interface PipelineRunContext {
+	sharedParams: {
+		abortSignal: AbortSignal;
+		callbacks: PipelineCallbacks;
+		retryConfig: { retryCount: number; backoffIntervalSeconds: number };
+	};
+	providerConfigs: PipelineProviderConfigs;
+	prompts: PipelinePrompts;
+	effectiveTargetWordCount: string;
+	currentScene: string;
+	completedScenes: number;
+	directorNotes: string;
+	reliveReconciliation?: ReliveReconciliationPayload;
+	previousScenePlot?: string;
+	previousTurnOfEvents?: string;
+	tools?: ToolSet;
+	story: StoryContext;
+	assistant: AssistantContext;
+	narrativeOverrides: NarrativeOverrides;
+	/** Run-scoped Phase Event transition tracker reset on each Writer retry attempt. */
+	phaseEventTracker?: PhaseEventRunTracker;
+	/** Run-scoped deferred phase-advance tracker reset on each Writer retry attempt. */
+	phaseAdvanceTracker?: PhaseAdvanceTracker;
+	/** Shared-prefix context (Tiers 0–2) reused by every phase this run. */
+	context: PipelineContext;
+	compression: ProfileCompressionState;
+}
+
+/**
+ * Records a completed phase (metadata aggregation) and returns the new state.
+ * May be async: the pipeline wraps this to persist the phase cache after
+ * every completed phase.
+ */
+export type TrackPhase = (
+	phaseName: string,
+	result: { state: PipelineState; metadata: StreamResultMetadata },
+	model?: string
+) => PipelineState | Promise<PipelineState>;
+
+// --- Phase runner functions ---
+
+export async function runWriterPhase(
+	ctx: PipelineRunContext,
+	state: PipelineState,
+	trackPhase: TrackPhase,
+	epilogueEndingType?: string
+): Promise<PipelineState> {
+	const isPhaseEvent = ctx.story.actLine.plotMode === 'phaseEvent';
+	const writerTaskPrompt = epilogueEndingType
+		? ctx.prompts.epilogueWriterExtractionPrompt
+		: isPhaseEvent
+			? ctx.prompts.phaseEventWriterExtractionPrompt
+			: ctx.prompts.guidanceWriterExtractionPrompt;
+	const writerExtractionPrompt = buildWriterStyleExtractionPrompt(ctx, writerTaskPrompt, epilogueEndingType);
 
 	const result = await executeStreamingPhase(
 		{
@@ -586,7 +669,7 @@ export async function runWriterPhase(
 			...ctx.sharedParams,
 			tools: guardToolsForPhase(ctx.tools, 'WRITER'),
 			descriptors: getNarrativeDescriptors(),
-			messages: buildPhaseMessages(ctx.context, [], writerExtractionPrompt, directorNotes, {
+			messages: buildPhaseMessages(ctx.context, [], writerExtractionPrompt, ctx.directorNotes, {
 				phaseEventsTail: 'activeOutcomes',
 			}),
 			providerConfig: ctx.providerConfigs.writer,
@@ -599,6 +682,49 @@ export async function runWriterPhase(
 		state
 	);
 	return trackPhase('WRITER', result, ctx.providerConfigs.writer?.model);
+}
+
+export async function runReconciliationPhase(
+	ctx: PipelineRunContext,
+	state: PipelineState,
+	trackPhase: TrackPhase
+): Promise<PipelineState> {
+	const { reliveReconciliation } = ctx;
+	if (!reliveReconciliation) {
+		throw new Error('Relive reconciliation payload is required for the RECONCILIATION phase.');
+	}
+	const extractionPrompt = substituteReconciliationSceneFields(
+		buildWriterStyleExtractionPrompt(ctx, ctx.prompts.reliveReconciliationPrompt),
+		reliveReconciliation
+	);
+
+	const result = await executeStreamingPhase(
+		{
+			phaseName: 'RECONCILIATION',
+			systemPrompt: resolveSharedSystemPrompt(ctx.prompts),
+			...ctx.sharedParams,
+			callbacks: withReconciliationStreamLock(ctx.sharedParams.callbacks, reliveReconciliation),
+			tools: guardToolsForPhase(ctx.tools, 'RECONCILIATION'),
+			descriptors: getNarrativeDescriptors(),
+			messages: buildPhaseMessages(ctx.context, [], extractionPrompt, ctx.directorNotes, {
+				phaseEventsTail: 'activeOutcomes',
+			}),
+			providerConfig: ctx.providerConfigs.writer,
+			onAttemptStart: () => {
+				ctx.phaseEventTracker?.resetTurn();
+				ctx.phaseAdvanceTracker?.reset();
+			},
+			buildStateUpdate: buildReconciliationStateUpdate(
+				ctx.narrativeOverrides,
+				reliveReconciliation,
+				ctx.phaseEventTracker,
+				ctx.phaseAdvanceTracker
+			),
+			allowEmptyText: true,
+		},
+		state
+	);
+	return trackPhase('RECONCILIATION', result, ctx.providerConfigs.writer?.model);
 }
 
 export function getEndingLabel(endingType: EndingType): string {
@@ -630,6 +756,10 @@ export async function runReviewerEditorPhases(
 	state: PipelineState,
 	trackPhase: TrackPhase
 ): Promise<PipelineState> {
+	if (ctx.reliveReconciliation) {
+		return seedEditorFromWriter(state);
+	}
+
 	if (!isReviewerEnabled()) {
 		state = seedEditorFromWriter(state);
 		ctx.sharedParams.callbacks.onPhaseStart('EDITOR');
@@ -726,7 +856,7 @@ export async function runEditorTemplateFitter(
 	state: PipelineState,
 	trackPhase: TrackPhase
 ): Promise<PipelineState> {
-	if (editorHasTemplateMetadata(state.editorVariables) || !state.editorOutput) return state;
+	if (Boolean(ctx.reliveReconciliation) || editorHasTemplateMetadata(state.editorVariables) || !state.editorOutput) return state;
 
 	const result = await executeStreamingPhase(
 		{

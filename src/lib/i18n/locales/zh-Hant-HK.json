@@ -425,6 +425,7 @@
 		"sceneLabel": "場景 {{sceneNumber}}",
 		"phases": {
 			"writer": "寫手",
+			"reconciliation": "狀態對帳",
 			"reviewer": "審閱者",
 			"editor": "編輯",
 			"gameMaster": "GM",
@@ -639,6 +640,94 @@
 			"deleteChat": "移除對話",
 			"questionCount_one": "{{count}} 個問題",
 			"questionCount_other": "{{count}} 個問題"
+		},
+		"relive": {
+			"action": "重歷其境",
+			"hint": "重歷此場景",
+			"brand": "重歷其境",
+			"header": {
+				"originalScene": "原始場景",
+				"finishEarly": "提早結束",
+				"compileScene": "編譯場景",
+				"backToChat": "返回聊天",
+				"discard": "捨棄",
+				"confirmDiscard": "確認捨棄",
+				"cancel": "取消",
+				"leaveHint": "暫停並返回聊天。你的重歷草稿會被保留。"
+			},
+			"status": {
+				"compiling": "正在編譯場景…",
+				"compilingCohesive": "正在編譯連貫的場景…",
+				"responding": "正在撰寫回合…",
+				"startingFromPassage": "由段落開始",
+				"originalEnding": "已達成原始結局",
+				"diverged": "已偏離原始劇情"
+			},
+			"turnActions": {
+				"regenerate": "重新生成回合",
+				"delete": "刪除回合",
+				"retry": "重試"
+			},
+			"originalScene": {
+				"title": "原始場景",
+				"untitled": "未命名場景",
+				"close": "關閉",
+				"branchHint": "重歷的故事由此段落分支。",
+				"background": "背景",
+				"cg": "CG"
+			},
+			"preview": {
+				"title": "編譯預覽",
+				"compiled": "編譯版",
+				"original": "原始版",
+				"viewMode": "預覽模式",
+				"compiledScene": "編譯場景",
+				"originalScene": "原始場景",
+				"updatedCg": "更新後的 CG",
+				"originalCg": "原始 CG",
+				"apply": "套用至場景",
+				"applying": "套用中…",
+				"regenerateCompilation": "重新編譯",
+				"continueReliving": "繼續重歷",
+				"applyNote": "套用後會更新此場景，並重新整理後續的故事狀態與選擇。",
+				"empty": "尚未有編譯場景內容。"
+			},
+			"resume": {
+				"title": "可繼續的重歷草稿",
+				"resume": "繼續重歷",
+				"discard": "捨棄草稿",
+				"confirmDiscard": "確認捨棄草稿",
+				"cancel": "取消"
+			},
+			"input": {
+				"placeholder": "描述你在這幕中做了甚麼或說了甚麼…",
+				"ariaLabel": "重歷行動輸入"
+			},
+			"turnDirectorNote": {
+				"title": "執導本回合",
+				"activeBadge": "已啟用",
+				"placeholder": "僅指示本回合方向（例如語氣、節奏或必經情節）…",
+				"ariaLabel": "執導本回合備註",
+				"hint": "僅套用於下一回合。",
+				"clear": "清除"
+			},
+			"empty": {
+				"title": "踏入這個場景",
+				"description": "以你自己的方式重歷這一幕。選擇方向或輸入你的行動來開始。"
+			},
+			"error": {
+				"generic": "重歷請求失敗。"
+			}
+		},
+		"selection": {
+			"title": "選取操作",
+			"adjust": "調整段落選取範圍",
+			"previous": "上一段",
+			"next": "下一段",
+			"expandPrevious": "包含上一段",
+			"shrinkStart": "移除上一段",
+			"expandNext": "包含下一段",
+			"shrinkEnd": "移除下一段"
 		}
 	},
 	"sidebar": {

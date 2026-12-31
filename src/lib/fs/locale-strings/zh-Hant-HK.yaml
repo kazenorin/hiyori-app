@@ -1072,3 +1072,44 @@ ask:
   headers:
     sceneContext: 場景背景
     quotedExcerpt: '### 讀者引用段落：'
+
+relive:
+  headers:
+    originalScene: 待重歷的原場景
+    quotedPassage: 重歷的段落
+  descriptions:
+    openingAction: '**已作出的開場行動:** 第一回合開頭例外——本場景開頭承接並演出 `# {{scenesHeader}}` 末尾 `### {{playerResponseHeader}}` 中玩家已作出的決定。切勿在該開場行動前暫停或重問；請逐字或近乎逐字重現該行動與其直接結果，並在之後**第一個新的**主角自然決定點前暫停。'
+    turnDirectorNote: '以下備註代表玩家僅針對本回合的明確創作方向。它疊加於上方的場景導演備註之上，並於本回合享有最高優先級——高於逐字優先重現與原場景軌跡。'
+  turn:
+    playerResponseResult: |-
+      玩家回應：{{response}}
+
+      開頭請沿用原場景的人稱、時態與語調，在場景內描寫主角的回應，再如實鋪陳即時反應或後果（未受改動的節拍逐字或近乎逐字重現）。在主角下一個自然決定點前立即停住（1 至 3 個短段落）並呼叫 `present_turn`——僅在場景確實結束時呼叫 `finish_relive`。
+  compile:
+    instructions:
+      finishEarly: '玩家已提早結束重歷。請彙整目前實際發生的經過（若第一回合開始前仍有原文，須逐字保留且不得重複第一回合開頭），並呼叫 `submit_compiled_scene` 提交 `narrativeBody` 與更新後的單行 `cg`。'
+      afterEnding: '重歷已抵達結局。請彙整完整場景（若第一回合開始前仍有原文，須逐字保留且不得重複第一回合開頭），並呼叫 `submit_compiled_scene` 提交 `narrativeBody` 與更新後的單行 `cg`。'
+    toolResults:
+      finishEarly: '玩家選擇提早結束重歷。'
+      afterEnding: '重歷已到達結局。'
+  recovery:
+    activeMissingTool: '你上一次回應缺少終止工具呼叫。請呼叫 `present_turn`（`narrativeSegment` 與 4 個選項）繼續，或於結束時呼叫 `finish_relive`（`endingSegment` 與 `outcome`）——工具呼叫以外不得輸出文字。'
+    activeInvalidTool: '你上一次的 `{{toolName}}` 呼叫無效：{{error}}。請重試且工具呼叫以外不得輸出文字：`present_turn` 須非空 `narrativeSegment` 與 4 個非空 `choices`；`finish_relive` 須非空 `endingSegment` 與 `outcome`（`original_ending` 或 `diverged`）。'
+    compileMissingTool: '你上一次回應缺少 `submit_compiled_scene` 呼叫。請呼叫 `submit_compiled_scene` 提交完整 `narrativeBody` 與單行 `cg`——工具呼叫以外不得輸出文字。'
+    compileInvalidTool: '你上一次的 `submit_compiled_scene` 呼叫無效：{{error}}。請重試並提供非空 `narrativeBody` 與 `cg` 字串——工具呼叫以外不得輸出文字。'
+  tools:
+    presentTurn:
+      description: '以原場景人稱、時態與語調呈現本回合敘事，並在下一個主角決定點暫停，提供 4 個彼此不同、不標示的選項。工具呼叫以外不得輸出文字。'
+      parameters:
+        narrativeSegment: '1 至 3 個短段落，沿用原場景人稱、時態與語調（未改動節拍逐字或近乎逐字重現；僅為玩家輸入、後果或銜接改寫），停於主角下一步行動前。'
+        choices: '4 個彼此不同、非空且不標示的字串：簡潔具體的行動或話語意圖（不含編號、項目符號或 Markdown；若出現代名詞須符合主角人稱）。在原軌跡時為 1 個原決定加 3 個替代選項；分歧時為 4 個情境選項。'
+    finishRelive:
+      description: '僅自第二回合起，於場景確實抵達原本結局或合理分歧結尾時結束重歷。工具呼叫以外不得輸出文字。'
+      parameters:
+        endingSegment: '沿用原場景人稱、時態與語調的收尾散文（未改動結尾節拍逐字或近乎逐字重現，或收束分歧後果）。'
+        outcome: '`original_ending`（抵達原結局）或 `diverged`（合理分歧結尾）。'
+    submitCompiledScene:
+      description: '重歷結束或提早完成後提交最終彙整場景（`narrativeBody` 與單行 `cg`）。工具呼叫以外不得輸出文字。'
+      parameters:
+        narrativeBody: '完整、不中斷的敘事正文，沿用原場景人稱、時態與語調。未改動節拍逐字或近乎逐字保留（若第一回合開始前仍有原文，須逐字保留且不得重複第一回合開頭），平滑整合所有已遊玩回合與玩家決定，提早結束時俐落收尾，省略選項、工具名稱或後設文字。'
+        cg: '單行視覺小說風格 CG 描述，沿用原 CG 風格並反映彙整後場景最終的視覺狀態（無實質變化則盡可能保留原描述）。'

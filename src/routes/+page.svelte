@@ -77,8 +77,24 @@
 		saveEditMainChatMessage,
 		saveEditWorldBuilderMessage,
 	} from '#lib/features/message-editor.svelte.ts';
-	import { getSelectionWithin, sentenceRangeAt } from '#lib/features/ask-about-this/selection.ts';
+	import {
+		adjustParagraphSelection,
+		detectSelectionSection,
+		getSelectionWithin,
+		mobileBlockSelectionAt,
+		type MobileBlockSelection,
+		type SelectionSection,
+	} from '#lib/features/ask-about-this/selection.ts';
 	import { getAskSessions, openRecentAskDialog } from '#lib/features/ask-about-this/ask-dialog-state.svelte.ts';
+	import {
+		discardReliveSession,
+		getIsReliveActive,
+		getPausedReliveSession,
+		getReliveCurrentChoices,
+		resumeReliveSession,
+		startReliveSession,
+	} from '#lib/features/relive/relive.svelte.ts';
+	import { hasEligibleLatestExchange } from '#lib/features/relive/relive-eligibility.ts';
 	import { getActiveActLineId, getActiveDirectorNotes, getActiveStory, getIsSelectingStory } from '#lib/stores/stories.svelte.ts';
 	import { settings, isDirectorModeEnabled, isPlotPlannerEnabled, getTTSVoiceByLocale, getTTSSpeed } from '#lib/stores/settings.svelte.ts';
 	import { isTTSSupportedLocale } from '#lib/kokoro/locale-mapping.ts';
@@ -107,9 +123,12 @@
 	import { getAvailableContexts, refreshAvailableContexts } from '#lib/features/context-availability.svelte.ts';
 	import RightPanelShell from '#lib/components/chat/RightPanelShell.svelte';
 	import MessageActions from '#lib/components/chat/MessageActions.svelte';
+	import ReadAloudButton from '#lib/components/chat/ReadAloudButton.svelte';
 	import ForkChoicePanel from '#lib/components/chat/ForkChoicePanel.svelte';
 	import RegenerateChoicePanel from '#lib/components/chat/RegenerateChoicePanel.svelte';
 	import MessageEditForm from '#lib/components/chat/MessageEditForm.svelte';
+	import ReliveResumeBanner from '#lib/components/relive/ReliveResumeBanner.svelte';
+	import ReliveWorkspace from '#lib/components/relive/ReliveWorkspace.svelte';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import { mobileNav, mobileFeatures } from '#lib/stores/mobile-nav.svelte.ts';
@@ -138,34 +157,98 @@
 	let characterNames = $derived(getCharacterNames());
 	let storyMessageTemplate = $state<string>('');
 	let hasActPlot = $state(false);
-	let selectionMenu = $state<{ x: number; y: number; messageId: string; excerpt: string } | null>(null);
-	let mobileSelection = $state<{ messageId: string; excerpt: string } | null>(null);
+	let selectionMenu = $state<{
+		position: {
+			x: number;
+			y: number;
+			selectionBottom: number;
+			minX: number;
+			maxX: number;
+			minY: number;
+			maxY: number;
+		};
+		messageId: string;
+		excerpt: string;
+		section: SelectionSection;
+		isLatestEligibleScene: boolean;
+	} | null>(null);
+	let mobileSelection = $state<{
+		block: MobileBlockSelection;
+		messageId: string;
+		messageIndex: number;
+	} | null>(null);
 	let askSessionCount = $derived(getAskSessions().length);
+	let pausedReliveSession = $derived.by(() => {
+		const session = getPausedReliveSession();
+		const actLineId = getActiveActLineId();
+		return session && actLineId && session.actLineId === actLineId ? session : null;
+	});
+	let isLatestReliveEligible = $derived.by(() => {
+		if (getIsReliveActive() || getIsWorldBuilderActive()) return false;
+		if (getIsBusy() || getIsStreaming() || getActEnded() || getStoryConcluded()) return false;
+		return hasEligibleLatestExchange(getMessages());
+	});
+	let canExpandPrev = $derived(
+		mobileSelection !== null && mobileSelection.block.section === 'narrative' && mobileSelection.block.startIndex > 0
+	);
+	let canShrinkStart = $derived(
+		mobileSelection !== null &&
+			mobileSelection.block.section === 'narrative' &&
+			mobileSelection.block.startIndex < mobileSelection.block.pivotIndex
+	);
+	let canExpandNext = $derived(
+		mobileSelection !== null &&
+			mobileSelection.block.section === 'narrative' &&
+			mobileSelection.block.endIndex < mobileSelection.block.blocks.length - 1
+	);
+	let canShrinkEnd = $derived(
+		mobileSelection !== null &&
+			mobileSelection.block.section === 'narrative' &&
+			mobileSelection.block.endIndex > mobileSelection.block.pivotIndex
+	);
+
+	const SELECTION_MENU_MARGIN = 8;
 
 	function dismissSelectionMenu(): void {
 		selectionMenu = null;
 		window.getSelection()?.removeAllRanges();
 	}
 
-	function handleStoryMouseUp(e: MouseEvent, messageId: string): void {
+	function handleStoryMouseUp(e: MouseEvent, message: UIMessage, messageIndex: number): void {
 		if (e.button !== 0) return;
 		if (mobileFeatures.isPhone || getIsBusy()) return;
 		const container = e.currentTarget as HTMLElement;
 		const captured = getSelectionWithin(container);
+		const selection = window.getSelection();
+		const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
 		const scrollParent = chatContainer;
-		if (!captured || !scrollParent) {
+		if (!captured || !range || !scrollParent) {
 			selectionMenu = null;
 			return;
 		}
+		const section = detectSelectionSection(container, range);
 		const parentRect = scrollParent.getBoundingClientRect();
+		const minX = scrollParent.scrollLeft + SELECTION_MENU_MARGIN;
+		const maxX = scrollParent.scrollLeft + scrollParent.clientWidth - SELECTION_MENU_MARGIN;
+		const anchorX = captured.rect.x + captured.rect.width / 2 - parentRect.left + scrollParent.scrollLeft;
+		const selectionTop = captured.rect.y - parentRect.top + scrollParent.scrollTop;
+		const selectionBottom = selectionTop + captured.rect.height;
+		const minY = scrollParent.scrollTop + SELECTION_MENU_MARGIN;
+		const maxY = scrollParent.scrollTop + scrollParent.clientHeight - SELECTION_MENU_MARGIN;
 		selectionMenu = {
-			x: Math.min(
-				Math.max(captured.rect.x - parentRect.left + scrollParent.scrollLeft - 70, 8),
-				Math.max(scrollParent.scrollWidth - 190, 8)
-			),
-			y: Math.max(captured.rect.y - parentRect.top + scrollParent.scrollTop - 44, 8),
-			messageId,
+			position: {
+				x: anchorX,
+				y: selectionTop,
+				selectionBottom,
+				minX,
+				maxX,
+				minY,
+				maxY,
+			},
+			messageId: message.id,
 			excerpt: captured.text,
+			section,
+			isLatestEligibleScene: isLatestReliveEligible && messageIndex === lastMessageIdx,
 		};
 	}
 
@@ -173,22 +256,69 @@
 		if (window.CSS?.highlights) window.CSS.highlights.delete('ask-sentence');
 	}
 
-	function handleStoryTap(e: MouseEvent, messageId: string): void {
+	function applyMobileSelectionHighlight(range: Range): void {
+		if (!window.CSS?.highlights) return;
+		const HighlightCtor = (window as unknown as { Highlight?: new (range: Range) => unknown }).Highlight;
+		if (!HighlightCtor) {
+			clearSentenceHighlight();
+			return;
+		}
+		window.CSS.highlights.set('ask-sentence', new HighlightCtor(range) as never);
+	}
+
+	function handleStoryTap(e: MouseEvent, message: UIMessage, messageIndex: number): void {
 		if (!mobileFeatures.isPhone || getIsBusy()) return;
 		const container = e.currentTarget as HTMLElement;
-		const found = sentenceRangeAt(container, e.clientX, e.clientY);
+		const found = mobileBlockSelectionAt(container, e.target);
 		if (!found) return;
-		clearSentenceHighlight();
-		const HighlightCtor = (window as unknown as { Highlight?: new (range: Range) => unknown }).Highlight;
-		if (window.CSS?.highlights && HighlightCtor) {
-			window.CSS.highlights.set('ask-sentence', new HighlightCtor(found.range) as never);
-		}
-		mobileSelection = { messageId, excerpt: found.text };
+		mobileSelection = { block: found, messageId: message.id, messageIndex };
+		applyMobileSelectionHighlight(found.range);
+	}
+
+	function adjustMobileSelection(edge: 'start' | 'end', delta: -1 | 1): void {
+		if (!mobileSelection) return;
+		const next = adjustParagraphSelection(mobileSelection.block, edge, delta);
+		if (next === mobileSelection.block) return;
+		mobileSelection = { ...mobileSelection, block: next };
+		applyMobileSelectionHighlight(next.range);
 	}
 
 	function closeMobileSelection(): void {
 		clearSentenceHighlight();
 		mobileSelection = null;
+	}
+
+	function startReliveWithMessage(message: UIMessage, quotedExcerpt: string | null): void {
+		const actLineId = getActiveActLineId();
+		const story = getActiveStory();
+		if (!actLineId || !story || getIsBusy()) return;
+		void startReliveSession({ actLineId, storyId: story.id, message, quotedExcerpt });
+	}
+
+	function handleStartReliveFromSelection(excerpt: string): void {
+		if (!isLatestReliveEligible) return;
+		const messages = getMessages();
+		const message = messages[messages.length - 1];
+		if (!message || message.role !== 'assistant') return;
+		startReliveWithMessage(message, excerpt);
+	}
+
+	function handleStartReliveFromRegenerate(message: UIMessage): void {
+		if (!isLatestReliveEligible) return;
+		cancelRegenerateChoice();
+		startReliveWithMessage(message, null);
+	}
+
+	async function handleResumeRelive(): Promise<void> {
+		const actLineId = getActiveActLineId();
+		if (!actLineId || getIsBusy()) return;
+		await resumeReliveSession(actLineId);
+	}
+
+	async function handleDiscardPausedRelive(): Promise<void> {
+		const actLineId = getActiveActLineId();
+		if (!actLineId || getIsBusy()) return;
+		await discardReliveSession(actLineId);
 	}
 
 	$effect(() => {
@@ -204,6 +334,25 @@
 	});
 
 	$effect(() => {
+		return () => clearSentenceHighlight();
+	});
+
+	$effect(() => {
+		const actLineId = getActiveActLineId();
+		const reliveActive = getIsReliveActive();
+		const worldBuilderActive = getIsWorldBuilderActive();
+		const isPhone = mobileFeatures.isPhone;
+		const busy = getIsBusy();
+		const activeTab = mobileNav.activeTab;
+		const inputSheetOpen = mobileNav.inputSheetOpen;
+		const isInteractiveMainChat =
+			Boolean(actLineId) && !reliveActive && !worldBuilderActive && !busy && (!isPhone || (activeTab === 'chat' && !inputSheetOpen));
+		if (isInteractiveMainChat) return;
+		closeMobileSelection();
+		selectionMenu = null;
+	});
+
+	$effect(() => {
 		const currentTtsVoice = getCurrentTtsVoice();
 		if (!currentTtsVoice && ttsPlayer.playingMessageId) {
 			ttsPlayer.stop();
@@ -212,7 +361,7 @@
 
 	// Sync choices badge count for mobile bottom nav
 	$effect(() => {
-		mobileNav.choicesCount = currentDecisions.length;
+		mobileNav.choicesCount = getIsReliveActive() ? getReliveCurrentChoices().length : currentDecisions.length;
 	});
 
 	// All three inputs are synchronous reads so the effect tracks them; the async lookup inside
@@ -320,17 +469,34 @@
 		return getTTSVoiceByLocale(getActiveStory()?.locale ?? settings.locale);
 	}
 
-	function handleTTS(message: UIMessage): void {
-		const passage = buildTTSPassage(message.variables, message.content);
+	function playTTSPassage(passage: string, playbackId: string): void {
 		if (!passage) return;
 		const voice = getCurrentTtsVoice();
 		if (!voice) return;
-		const speed = getTTSSpeed();
-		ttsPlayer.play(passage, message.id, voice, speed);
+		ttsPlayer.play(passage, playbackId, voice, getTTSSpeed());
+	}
+
+	function handleTTS(message: UIMessage): void {
+		playTTSPassage(buildTTSPassage(message.variables, message.content), message.id);
 	}
 
 	const ttsVisible = $derived(isTTSSupportedLocale(getActiveStory()?.locale));
 	const ttsHasVoice = $derived(Boolean(getCurrentTtsVoice()));
+
+	function buildRegenerateActions(message: UIMessage) {
+		return {
+			onTryAgain: () => {
+				cancelRegenerateChoice();
+				handleRegenerate(message.id);
+			},
+			onDescribeChanges: (text: string) => {
+				cancelRegenerateChoice();
+				handleRegenerateWithDirection(message.id, text);
+			},
+			onCancel: cancelRegenerateChoice,
+			...(isLatestReliveEligible ? { onRelive: () => handleStartReliveFromRegenerate(message) } : {}),
+		};
+	}
 
 	async function handleRegenerate(messageId: string) {
 		const actLineId = getActiveActLineId();
@@ -682,6 +848,8 @@
 				{/if}
 			</div>
 		</RightPanelShell>
+	{:else if getIsReliveActive()}
+		<ReliveWorkspace {characterNames} {ttsVisible} {ttsHasVoice} onPlayTts={playTTSPassage} />
 	{:else if !getActiveActLineId()}
 		<!-- Empty state — no act line selected -->
 		<div class="flex-1 flex items-center justify-center">
@@ -693,6 +861,16 @@
 	{:else}
 		<!-- Middle column: scrollable chat + pinned controls -->
 		<div class="relative flex-1 flex flex-col min-h-0 min-w-0">
+			{#if pausedReliveSession}
+				{#key pausedReliveSession.actLineId}
+					<ReliveResumeBanner
+						sceneTitle={pausedReliveSession.originalScene.sceneTitle}
+						isBusy={getIsBusy()}
+						onResume={handleResumeRelive}
+						onDiscard={handleDiscardPausedRelive}
+					/>
+				{/key}
+			{/if}
 			{#if askSessionCount > 0}
 				<div class="hidden md:flex items-center justify-end px-4 py-1.5 border-b border-surface-200-800 bg-surface-50-950/80 shrink-0">
 					<button
@@ -827,8 +1005,8 @@
 										<!-- svelte-ignore a11y_no_static_element_interactions -->
 										<div
 											class="leading-relaxed text-surface-800-200"
-											onmouseup={(e) => handleStoryMouseUp(e, message.id)}
-											onclick={(e) => handleStoryTap(e, message.id)}
+											onmouseup={(e) => handleStoryMouseUp(e, message, i)}
+											onclick={(e) => handleStoryTap(e, message, i)}
 										>
 											{#if storyMessageTemplate}
 												<MarkdownContent
@@ -866,34 +1044,12 @@
 												</button>
 											{/if}
 											{#if ttsVisible && message.role === 'assistant' && message.content}
-												{#if ttsPlayer.playingMessageId === message.id}
-													<button
-														class="flex items-center gap-1 text-xs text-primary-400-500 hover:text-primary-700-300 transition-colors"
-														title={t('tts.stopReading')}
-														onclick={() => ttsPlayer.stop()}
-													>
-														<Icon name="volume-x" class="w-3.5 h-3.5" />
-														{t('tts.stop')}
-													</button>
-												{:else if ttsHasVoice}
-													<button
-														class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors"
-														title={t('tts.readAloud')}
-														onclick={() => handleTTS(message)}
-													>
-														<Icon name="volume-2" class="w-3.5 h-3.5" />
-														{t('tts.read')}
-													</button>
-												{:else}
-													<button
-														class="flex items-center gap-1 text-xs text-surface-300-600 cursor-not-allowed"
-														title={t('tts.enableTtsInSettings')}
-														disabled
-													>
-														<Icon name="volume-2" class="w-3.5 h-3.5" />
-														{t('tts.read')}
-													</button>
-												{/if}
+												<ReadAloudButton
+													isPlaying={ttsPlayer.playingMessageId === message.id}
+													hasVoice={ttsHasVoice}
+													onRead={() => handleTTS(message)}
+													onStop={() => ttsPlayer.stop()}
+												/>
 											{/if}
 											{#if message.variables && hasTemplateMetadata(message.variables) && i === lastMessageIdx}
 												<button
@@ -935,21 +1091,7 @@
 											{/if}
 											{#if i === lastMessageIdx}
 												{#if getRegenerateChoiceIndex() === i}
-													<RegenerateChoicePanel
-														variant="desktop"
-														isBusy={getIsBusy()}
-														actions={{
-															onTryAgain: () => {
-																cancelRegenerateChoice();
-																handleRegenerate(message.id);
-															},
-															onDescribeChanges: (text) => {
-																cancelRegenerateChoice();
-																handleRegenerateWithDirection(message.id, text);
-															},
-															onCancel: cancelRegenerateChoice,
-														}}
-													/>
+													<RegenerateChoicePanel variant="desktop" isBusy={getIsBusy()} actions={buildRegenerateActions(message)} />
 												{:else}
 													<button
 														class="flex items-center gap-1 text-xs text-surface-400-500 hover:text-surface-700-300 transition-colors"
@@ -1009,21 +1151,7 @@
 												/>
 											{/if}
 											{#if getRegenerateChoiceIndex() === i}
-												<RegenerateChoicePanel
-													variant="mobile"
-													isBusy={getIsBusy()}
-													actions={{
-														onTryAgain: () => {
-															cancelRegenerateChoice();
-															handleRegenerate(message.id);
-														},
-														onDescribeChanges: (text) => {
-															cancelRegenerateChoice();
-															handleRegenerateWithDirection(message.id, text);
-														},
-														onCancel: cancelRegenerateChoice,
-													}}
-												/>
+												<RegenerateChoicePanel variant="mobile" isBusy={getIsBusy()} actions={buildRegenerateActions(message)} />
 											{/if}
 										</div>
 									{/if}
@@ -1063,12 +1191,32 @@
 				</div>
 
 				{#if selectionMenu}
-					<SelectionActionMenu {...selectionMenu} onDismiss={dismissSelectionMenu} />
+					<SelectionActionMenu
+						position={selectionMenu.position}
+						messageId={selectionMenu.messageId}
+						excerpt={selectionMenu.excerpt}
+						section={selectionMenu.section}
+						isLatestEligibleScene={selectionMenu.isLatestEligibleScene}
+						onDismiss={dismissSelectionMenu}
+						onRelive={handleStartReliveFromSelection}
+					/>
 				{/if}
 			</div>
 
 			{#if mobileSelection}
-				<SelectionActionSheet messageId={mobileSelection.messageId} excerpt={mobileSelection.excerpt} onClose={closeMobileSelection} />
+				<SelectionActionSheet
+					messageId={mobileSelection.messageId}
+					excerpt={mobileSelection.block.text}
+					onClose={closeMobileSelection}
+					section={mobileSelection.block.section}
+					isLatestEligibleScene={isLatestReliveEligible && mobileSelection.messageIndex === lastMessageIdx}
+					{canExpandPrev}
+					{canShrinkStart}
+					{canExpandNext}
+					{canShrinkEnd}
+					onAdjustSelection={adjustMobileSelection}
+					onRelive={handleStartReliveFromSelection}
+				/>
 			{/if}
 
 			<ScrollToFAB {chatContainer} />
