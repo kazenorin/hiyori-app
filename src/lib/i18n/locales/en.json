@@ -432,7 +432,9 @@
 				"restoreConfirm": "Confirm Restore",
 				"restoreWarning": "This language's global prompt will be reset to Hiyori's built-in default. Existing story-specific overrides will not be affected.",
 				"copyToHint": "Customize this global prompt before copying it to a story. Stories without overrides already inherit the default.",
-				"overwriteGlobalWarning": "This global prompt is already customized. Copying from this story will overwrite it."
+				"overwriteGlobalWarning": "This global prompt is already customized. Copying from this story will overwrite it.",
+				"noSourceOverrides": "No stories with this language have a customized version of this prompt.",
+				"noTargetStories": "No stories with this language are available."
 			},
 			"toast": {
 				"saved": "Global prompt saved",

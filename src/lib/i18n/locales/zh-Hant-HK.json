@@ -432,7 +432,9 @@
 				"restoreConfirm": "確認還原",
 				"restoreWarning": "此語言的全域提示詞將還原為 Hiyori 的內置預設值。現有的故事專屬覆寫將不受影響。",
 				"copyToHint": "請先自訂此全域提示詞，再複製到故事。未設有覆寫的故事已繼承預設值。",
-				"overwriteGlobalWarning": "此全域提示詞已自訂。從此故事複製將覆寫它。"
+				"overwriteGlobalWarning": "此全域提示詞已自訂。從此故事複製將覆寫它。",
+				"noSourceOverrides": "沒有使用此語言的故事自訂了此提示詞。",
+				"noTargetStories": "沒有使用此語言的故事可供選擇。"
 			},
 			"toast": {
 				"saved": "全域提示詞已儲存",

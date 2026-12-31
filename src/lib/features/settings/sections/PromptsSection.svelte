@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { t } from '#lib/i18n/index.ts';
 	import Icon from '#lib/components/ui/Icon.svelte';
 	import FileContentEditor from '#lib/components/file-manager/FileContentEditor.svelte';
@@ -75,6 +75,10 @@
 	let statusRequestId = 0;
 	let loadRequestId = 0;
 	let copyListRequestId = 0;
+	const localeFlagRequestIds: Record<SupportedLocale, number> = {
+		en: 0,
+		'zh-Hant-HK': 0,
+	};
 
 	const localeItems = $derived(getLocaleItems());
 	const activeEntry = $derived(findCardEntry(selectedEntry));
@@ -128,8 +132,13 @@
 		void refreshStatuses(selectedLocale);
 	});
 
-	$effect(() => {
-		void refreshLocaleFlags();
+	onMount(() => {
+		const initialLocale = selectedLocale;
+		for (const locale of SUPPORTED_LOCALES) {
+			if (locale !== initialLocale) {
+				void refreshLocaleFlag(locale);
+			}
+		}
 	});
 
 	$effect(() => {
@@ -161,29 +170,25 @@
 
 	async function refreshStatuses(locale: SupportedLocale): Promise<void> {
 		const requestId = ++statusRequestId;
+		const flagRequestId = ++localeFlagRequestIds[locale];
 		try {
 			const statuses = await getGlobalPromptCustomizedStatuses(locale);
+			if (flagRequestId === localeFlagRequestIds[locale]) {
+				localeHasCustom = { ...localeHasCustom, [locale]: Object.values(statuses).some(Boolean) };
+			}
 			if (requestId !== statusRequestId || locale !== selectedLocale) return;
 			customStatuses = statuses;
-			localeHasCustom = { ...localeHasCustom, [locale]: Object.values(statuses).some(Boolean) };
 		} catch {
 			// Keep the last known statuses; the editor surfaces load/save failures separately.
 		}
 	}
 
-	async function refreshLocaleFlags(): Promise<void> {
+	async function refreshLocaleFlag(locale: SupportedLocale): Promise<void> {
+		const flagRequestId = ++localeFlagRequestIds[locale];
 		try {
-			const entries = await Promise.all(
-				SUPPORTED_LOCALES.map(async (locale) => {
-					const statuses = await getGlobalPromptCustomizedStatuses(locale);
-					return [locale, Object.values(statuses).some(Boolean)] as const;
-				})
-			);
-			const flags = { ...localeHasCustom };
-			for (const [locale, hasCustom] of entries) {
-				flags[locale] = hasCustom;
-			}
-			localeHasCustom = flags;
+			const statuses = await getGlobalPromptCustomizedStatuses(locale);
+			if (flagRequestId !== localeFlagRequestIds[locale]) return;
+			localeHasCustom = { ...localeHasCustom, [locale]: Object.values(statuses).some(Boolean) };
 		} catch {
 			// Keep the last known flags; the editor surfaces load/save failures separately.
 		}
@@ -192,6 +197,7 @@
 	function selectLocale(locale: SupportedLocale): void {
 		if (locale === selectedLocale) return;
 		requestDiscardChanges(() => {
+			customStatuses = {};
 			selectedLocale = locale;
 			isEditing = false;
 			showRestoreConfirm = false;
@@ -368,18 +374,26 @@
 				closeCopyPanel();
 				await loadPromptFor(locale, targetPath);
 			}
-			await refreshStatuses(locale);
-			void refreshLocaleFlags();
+			if (selectedLocale === locale) {
+				await refreshStatuses(locale);
+			} else {
+				void refreshLocaleFlag(locale);
+			}
 			toaster.success({ title: t('settings.prompts.toast.copiedFromStory', { story: source.story.name }) });
 		});
 	}
 
 	function handleCopyToConfirm(value: string): void {
+		const targetPath = activeRelativePath;
+		const locale = selectedLocale;
 		const configPath = loadedPrompt?.configPath;
 		const target = copyTargetOptions.find((option) => option.story.id === value);
-		if (!configPath || !target) return;
+		if (!targetPath || !configPath || !target) return;
+		const requestId = loadRequestId;
 		void copyGlobalPromptToStory(actions, configPath, target.story, async () => {
-			closeCopyPanel();
+			if (selectedLocale === locale && activeRelativePath === targetPath && loadRequestId === requestId) {
+				closeCopyPanel();
+			}
 			toaster.success({ title: t('storySettings.prompts.toast.copiedToStory', { story: target.story.name }) });
 		});
 	}
@@ -395,8 +409,11 @@
 				showRestoreConfirm = false;
 				await loadPromptFor(locale, targetPath);
 			}
-			await refreshStatuses(locale);
-			void refreshLocaleFlags();
+			if (selectedLocale === locale) {
+				await refreshStatuses(locale);
+			} else {
+				void refreshLocaleFlag(locale);
+			}
 			toaster.success({ title: t('settings.prompts.toast.restoredDefault') });
 		});
 	}
@@ -413,9 +430,10 @@
 			if (selectedLocale === expectedLocale) {
 				const nextStatuses = { ...customStatuses, [expectedPath]: result.isCustomized };
 				customStatuses = nextStatuses;
+				localeFlagRequestIds[expectedLocale]++;
 				localeHasCustom = { ...localeHasCustom, [expectedLocale]: Object.values(nextStatuses).some(Boolean) };
 			} else {
-				void refreshLocaleFlags();
+				void refreshLocaleFlag(expectedLocale);
 			}
 			switch (result.status) {
 				case 'saved-custom':
@@ -789,7 +807,7 @@
 				bind:selectedValue={selectedCopyValue}
 				placeholder={t('storySettings.prompts.actions.selectSourceStory')}
 				confirmLabel={t('storySettings.prompts.actions.copyFromStory')}
-				emptyMessage={t('storySettings.prompts.actions.noSourceOverrides')}
+				emptyMessage={t('settings.prompts.actions.noSourceOverrides')}
 				warningMessage={loadedPrompt?.isCustomized && selectedCopyValue ? t('settings.prompts.actions.overwriteGlobalWarning') : null}
 				{isBusy}
 				onConfirm={handleCopyFromConfirm}
@@ -801,7 +819,7 @@
 				bind:selectedValue={selectedCopyValue}
 				placeholder={t('fileManager.selectStory')}
 				confirmLabel={t('storySettings.prompts.actions.copyToStory')}
-				emptyMessage={t('storySettings.prompts.actions.noOtherStories')}
+				emptyMessage={t('settings.prompts.actions.noTargetStories')}
 				warningMessage={selectedTarget?.hasExistingOverride ? t('fileManager.overrideExists') : null}
 				{isBusy}
 				onConfirm={handleCopyToConfirm}
