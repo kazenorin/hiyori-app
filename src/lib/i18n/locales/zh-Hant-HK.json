@@ -9,7 +9,8 @@
 		"section": {
 			"general": "一般",
 			"roles": "角色分工",
-			"characterNames": "角色名稱"
+			"characterNames": "角色名稱",
+			"prompts": "提示詞"
 		},
 		"catalog": {
 			"title": "AI 提供者",
@@ -374,7 +375,72 @@
 		"importing": "匯入中…",
 		"bypassCorsViaWispProxy": "透過 Wisp proxy 繞過 CORS",
 		"wispProxyUrl": "Wisp Proxy URL",
-		"wispProxyUrlHint": "連接至 Wisp proxy 伺服器 (如 wisp-server-python) 以繞過瀏覽器的 CORS 限制來路由 API 請求。"
+		"wispProxyUrlHint": "連接至 Wisp proxy 伺服器 (如 wisp-server-python) 以繞過瀏覽器的 CORS 限制來路由 API 請求。",
+		"prompts": {
+			"description": "按語言管理全域預設提示詞範本。未設有覆寫的故事將繼承這些提示詞。",
+			"localeLabel": "提示詞語言",
+			"worldBuilderHeading": "世界觀生成器",
+			"worldBuilderDescription": "建立新故事時，互動式世界觀建構所使用的提示詞。",
+			"worldBuilderGeneralHeading": "一般",
+			"worldBuilderTemplatesHeading": "世界觀範本",
+			"worldBuilderTemplatesDescription": "用於編譯世界觀設定文件的類型專屬結構。",
+			"actPlotHeading": "章節劇情",
+			"actPlotDescription": "用於章節前訪談及生成章節劇情大綱的提示詞。",
+			"items": {
+				"worldFacilitator": {
+					"title": "世界觀建構引導者",
+					"description": "引導互動式世界觀建構訪談，逐節探索設定細節，並編譯最終的世界觀文件。"
+				},
+				"genreDiscovery": {
+					"title": "類型與範本探索",
+					"description": "進行開場對話，識別玩家的類型與語氣，然後選擇最合適的世界觀範本。"
+				},
+				"worldTemplateHighFantasy": {
+					"title": "高奇幻範本",
+					"description": "史詩奇幻設定的世界結構，涵蓋魔法系統、勢力、主要地點和種族。"
+				},
+				"worldTemplateModernSliceOfLife": {
+					"title": "現代日常範本",
+					"description": "當代日常生活設定的世界結構，涵蓋社交動態、學校或社團，以及本地聚會場所。"
+				},
+				"worldTemplateSciFi": {
+					"title": "科幻範本",
+					"description": "未來設定的世界結構，涵蓋核心科技、巨型企業、領域和社會分化。"
+				},
+				"worldTemplateUrbanFantasy": {
+					"title": "都市奇幻範本",
+					"description": "隱藏超自然元素的現代世界結構，涵蓋「面紗」、秘密結社和異常區域。"
+				},
+				"actPlotInterview": {
+					"title": "情節訪談",
+					"description": "引導章節前的腦力激盪對話，在生成劇情前收集規模、節奏、語氣和玩家偏好。"
+				},
+				"actPlotDesignerRole": {
+					"title": "章節劇情設計師角色",
+					"description": "為章節劇情文件定義核心敘事設計原則、世界觀優先限制和四種結局規則。"
+				}
+			},
+			"groups": {
+				"actPlotGeneration": {
+					"title": "章節劇情生成",
+					"description": "根據目前劇情模式，將世界觀設定和玩家偏好轉化為結構化的章節劇情文件。"
+				}
+			},
+			"actions": {
+				"restoreDefault": "還原為預設值",
+				"restoring": "還原中...",
+				"restoreConfirm": "確認還原",
+				"restoreWarning": "此語言的全域提示詞將還原為 Hiyori 的內置預設值。現有的故事專屬覆寫將不受影響。",
+				"copyToHint": "請先自訂此全域提示詞，再複製到故事。未設有覆寫的故事已繼承預設值。",
+				"overwriteGlobalWarning": "此全域提示詞已自訂。從此故事複製將覆寫它。"
+			},
+			"toast": {
+				"saved": "全域提示詞已儲存",
+				"restoredDefault": "全域提示詞已還原為內置預設值",
+				"unchangedDefault": "內容與內置預設值相同；未儲存任何變更",
+				"copiedFromStory": "已從 {{story}} 更新全域提示詞"
+			}
+		}
 	},
 	"chat": {
 		"emptyState": "建立故事、加入章節，然後選擇或建立故事線即可開始聊天。",
