@@ -13,6 +13,7 @@
 		onExport: () => void;
 		onExportMd?: () => void;
 		onContextManagement: () => void;
+		onStorySettings?: () => void;
 		onToggleGroup: (value: boolean) => void;
 		/** Controlled open state; when omitted the trigger button manages it. */
 		open?: boolean;
@@ -33,6 +34,7 @@
 		onExport,
 		onExportMd,
 		onContextManagement,
+		onStorySettings,
 		onToggleGroup,
 		open,
 		onOpenChange,
@@ -95,6 +97,12 @@
 						</Switch.Control>
 						<Switch.HiddenInput />
 					</Switch>
+				{/if}
+				{#if kind === 'story' && onStorySettings}
+					<Popover.CloseTrigger class={ITEM_CLASS} type="button" onclick={onStorySettings}>
+						<Icon name="settings" class="w-4 h-4" />
+						<span>{t('sidebar.storySettings')}</span>
+					</Popover.CloseTrigger>
 				{/if}
 				<Popover.CloseTrigger class={ITEM_CLASS} type="button" onclick={onExport}>
 					<Icon name="download" class="w-4 h-4" />

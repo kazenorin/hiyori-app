@@ -36,6 +36,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { openSettingsDialog } from '#lib/features/settings/settings-dialog-state.svelte.ts';
+	import { openStorySettingsDialog } from '#lib/features/story-settings/story-settings-dialog-state.svelte.ts';
 	import SidebarRow from './SidebarRow.svelte';
 	import SidebarRowMenu from './SidebarRowMenu.svelte';
 	import SidebarCollapsedIcons from './SidebarCollapsedIcons.svelte';
@@ -382,6 +383,7 @@
 		onExportStory={(id) => handleExportStory(id)}
 		onExportActLineMd={onRequestExportMd}
 		onContextManagement={handleContextManagement}
+		onStorySettings={(id) => openStorySettingsDialog(id)}
 		{onNewStory}
 		onToggleGroup={handleToggleGroup}
 		onCloudSync={handleCloudSync}
@@ -470,6 +472,7 @@
 									onDelete={() => onRequestDeleteStory(story.id, story.name)}
 									onExport={() => handleExportStory(story.id)}
 									onContextManagement={handleContextManagement}
+									onStorySettings={() => openStorySettingsDialog(story.id)}
 									onToggleGroup={(v) => handleToggleGroup(story.id, v)}
 								/>
 							{/snippet}
