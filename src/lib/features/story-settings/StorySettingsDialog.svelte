@@ -17,6 +17,7 @@
 		type StorySettingsSectionId,
 	} from './story-settings-dialog-state.svelte';
 	import { getVisibleStorySettingsSections } from './story-settings-sections';
+	import { normalizeStoryLocale } from './story-prompts.ts';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Modal from '#lib/components/ui/Modal.svelte';
 
@@ -49,6 +50,7 @@
 	open={isStorySettingsDialogOpen()}
 	onOpenChange={handleOpenChange}
 	closeOnInteractOutside={!hasUnsaved}
+	onFocusOutside={(event) => event.preventDefault()}
 	onEscapeKeyDown={handleEscapeKeyDown}
 >
 	<Dialog.Backdrop class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
@@ -97,7 +99,7 @@
 						<span
 							class="mt-1.5 inline-flex items-center rounded-full bg-surface-200-800 px-2 py-0.5 font-mono text-[10px] text-surface-500"
 						>
-							{story?.locale || 'en'}
+							{normalizeStoryLocale(story?.locale)}
 						</span>
 					</div>
 					{#each visibleSections as section (section.id)}

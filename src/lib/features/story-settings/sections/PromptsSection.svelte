@@ -277,11 +277,15 @@
 	}
 
 	function handleCopyFromConfirm(value: string): void {
-		const relativePath = activeRelativePath;
+		const targetPath = activeRelativePath;
 		const source = copySourceOptions.find((option) => option.overridePath === value);
-		if (!relativePath || !source) return;
-		void copyPromptFromStory(actions, source.overridePath, story, relativePath, async () => {
-			await loadPromptFor(story.id, storyLocale, relativePath);
+		if (!targetPath || !source) return;
+		const requestId = loadRequestId;
+		void copyPromptFromStory(actions, source.overridePath, story, targetPath, async () => {
+			if (activeRelativePath === targetPath && loadRequestId === requestId) {
+				closeCopyPanel();
+				await loadPromptFor(story.id, storyLocale, targetPath);
+			}
 			await refreshOverrideStatuses(story.id, storyLocale);
 			toaster.success({ title: t('storySettings.prompts.toast.copiedFromStory', { story: source.story.name }) });
 		});
@@ -298,33 +302,29 @@
 	}
 
 	function handleRevertConfirm(): void {
-		const relativePath = activeRelativePath;
+		const targetPath = activeRelativePath;
 		const overridePath = loadedPrompt?.overridePath;
-		if (!relativePath || !overridePath) return;
+		if (!targetPath || !overridePath) return;
+		const requestId = loadRequestId;
 		void revertPromptToDefault(actions, overridePath, async () => {
-			showRevertConfirm = false;
-			await loadPromptFor(story.id, storyLocale, relativePath);
+			if (activeRelativePath === targetPath && loadRequestId === requestId) {
+				showRevertConfirm = false;
+				await loadPromptFor(story.id, storyLocale, targetPath);
+			}
 			await refreshOverrideStatuses(story.id, storyLocale);
+			toaster.success({ title: t('storySettings.prompts.toast.revertedToDefault') });
 		});
 	}
 
 	async function handleSavePrompt(newContent: string): Promise<void> {
-		if (!activeRelativePath) return;
-		const relativePath = activeRelativePath;
+		const targetPath = activeRelativePath;
+		if (!targetPath) return;
+		const requestId = loadRequestId;
 		isSavingPrompt = true;
 		savePromptError = null;
 		try {
-			const result = await saveStoryPrompt(story, relativePath, newContent);
-			loadedPrompt = {
-				content: result.content,
-				defaultContent: result.defaultContent,
-				hasOverride: result.hasOverride,
-				overridePath: result.overridePath,
-				locale: storyLocale,
-			};
-			overrideStatuses = { ...overrideStatuses, [relativePath]: result.hasOverride };
-			isEditing = false;
-			setStorySettingsHasUnsavedChanges(false);
+			const result = await saveStoryPrompt(story, targetPath, newContent);
+			overrideStatuses = { ...overrideStatuses, [targetPath]: result.hasOverride };
 			switch (result.status) {
 				case 'saved-override':
 					toaster.success({ title: t('storySettings.prompts.toast.saved') });
@@ -336,7 +336,19 @@
 					toaster.info({ title: t('storySettings.prompts.toast.unchangedDefault') });
 					break;
 			}
+			if (activeRelativePath !== targetPath || loadRequestId !== requestId) return;
+			loadedPrompt = {
+				content: result.content,
+				defaultContent: result.defaultContent,
+				hasOverride: result.hasOverride,
+				overridePath: result.overridePath,
+				locale: storyLocale,
+			};
+			savePromptError = null;
+			isEditing = false;
+			setStorySettingsHasUnsavedChanges(false);
 		} catch (err) {
+			if (activeRelativePath !== targetPath || loadRequestId !== requestId) return;
 			savePromptError = err instanceof Error ? err.message : String(err);
 			isEditing = true;
 		} finally {

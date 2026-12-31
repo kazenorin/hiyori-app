@@ -61,7 +61,8 @@
 	);
 </script>
 
-<Popover {...popoverControl} {positioning}>
+<!-- Restoring focus asynchronously to the trigger dismisses newly opened Zag dialogs (e.g. Story Settings) via focusOutside. -->
+<Popover {...popoverControl} {positioning} restoreFocus={false}>
 	{#if hiddenTrigger}
 		<Popover.Trigger class="absolute top-0 right-0 h-px w-px opacity-0 pointer-events-none" tabindex={-1} aria-hidden="true" />
 	{:else}

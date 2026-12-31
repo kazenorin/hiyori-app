@@ -576,6 +576,73 @@ describe('copy to/from other stories', () => {
 		expect(await memfs.exists(configPath)).toBe(true);
 		expect(await memfs.readTextFile(configPath)).toBe('shared default');
 	});
+
+	it('copyPromptToStory surfaces folder resolution errors and resets copying state', async () => {
+		const sourcePath = 'Current Story/en/prompt-templates/writer/writer-role.md';
+		const actions = createFileActionState();
+		let wasCopying = false;
+		vi.spyOn(storyFolders, 'resolveStoryFolder').mockImplementation(async () => {
+			wasCopying = actions.isCopying;
+			throw new Error('folder resolution failed');
+		});
+		const onComplete = vi.fn(async () => {});
+
+		await expect(copyPromptToStory(actions, sourcePath, targetWithout, onComplete)).resolves.toBeUndefined();
+
+		expect(wasCopying).toBe(true);
+		expect(actions.actionError).toBe('folder resolution failed');
+		expect(actions.isCopying).toBe(false);
+		expect(onComplete).not.toHaveBeenCalled();
+	});
+
+	it('copyPromptToStory preserves an actionError set by handleCopyToAnotherStory', async () => {
+		const sourcePath = 'Current Story/en/prompt-templates/writer/writer-role.md';
+		const actions = createFileActionState();
+		vi.spyOn(storyFolders, 'resolveStoryFolder').mockResolvedValue('Target Without');
+		vi.spyOn(fileActions, 'handleCopyToAnotherStory').mockImplementation(async (state) => {
+			state.actionError = 'copy failed';
+		});
+		const onComplete = vi.fn(async () => {});
+
+		await copyPromptToStory(actions, sourcePath, targetWithout, onComplete);
+
+		expect(actions.actionError).toBe('copy failed');
+		expect(actions.isCopying).toBe(false);
+		expect(onComplete).not.toHaveBeenCalled();
+	});
+
+	it('copyPromptFromStory reports a missing source override without invoking onComplete', async () => {
+		const sourcePath = 'Missing Story/en/prompt-templates/writer/writer-role.md';
+		const actions = createFileActionState();
+		const onComplete = vi.fn(async () => {});
+		const resolveSpy = forbidFolderResolution();
+
+		await copyPromptFromStory(actions, sourcePath, current, WRITER_ROLE, onComplete);
+
+		expect(actions.actionError).toBe('Source prompt override not found');
+		expect(actions.isCopying).toBe(false);
+		expect(onComplete).not.toHaveBeenCalled();
+		expect(resolveSpy).not.toHaveBeenCalled();
+	});
+
+	it('copyPromptFromStory surfaces folder resolution errors and resets copying state', async () => {
+		const sourcePath = 'Target With/en/prompt-templates/writer/writer-role.md';
+		await memfs.remove('Current Story/en/prompt-templates/writer/writer-role.md');
+		const actions = createFileActionState();
+		let wasCopying = false;
+		vi.spyOn(storyFolders, 'resolveStoryFolder').mockImplementation(async () => {
+			wasCopying = actions.isCopying;
+			throw new Error('folder resolution failed');
+		});
+		const onComplete = vi.fn(async () => {});
+
+		await expect(copyPromptFromStory(actions, sourcePath, current, WRITER_ROLE, onComplete)).resolves.toBeUndefined();
+
+		expect(wasCopying).toBe(true);
+		expect(actions.actionError).toBe('folder resolution failed');
+		expect(actions.isCopying).toBe(false);
+		expect(onComplete).not.toHaveBeenCalled();
+	});
 });
 
 describe('locale isolation', () => {

@@ -132,7 +132,7 @@
 	</div>
 {/if}
 
-<Modal bind:open={confirmDiscard} title={t('fileManager.edit')}>
+<Modal bind:open={confirmDiscard} title={t('fileManager.edit')} onclose={() => (confirmDiscard = false)}>
 	{#snippet body()}
 		<p class="text-sm text-surface-600-400">
 			{t('fileManager.unsavedChanges')}
@@ -149,11 +149,7 @@
 			>
 				{t('fileManager.cancel')}
 			</button>
-			<button
-				class="bg-error-500 hover:bg-error-600 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-				type="button"
-				onclick={confirmDiscardEdits}
-			>
+			<button class="btn preset-filled-error" type="button" onclick={confirmDiscardEdits}>
 				{t('fileManager.discard')}
 			</button>
 		</div>

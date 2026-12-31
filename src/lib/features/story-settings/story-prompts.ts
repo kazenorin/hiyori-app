@@ -182,8 +182,16 @@ export async function copyPromptToStory(
 	targetStory: StoryPromptTarget,
 	onComplete: () => Promise<void>
 ): Promise<void> {
-	const targetStoryFolder = await storyFolders.resolveStoryFolder(targetStory.id, targetStory.name);
-	await fileActions.handleCopyToAnotherStory(actions, currentOverridePath, targetStoryFolder, onComplete);
+	actions.isCopying = true;
+	actions.actionError = null;
+	try {
+		const targetStoryFolder = await storyFolders.resolveStoryFolder(targetStory.id, targetStory.name);
+		await fileActions.handleCopyToAnotherStory(actions, currentOverridePath, targetStoryFolder, onComplete);
+	} catch (err) {
+		actions.actionError ??= err instanceof Error ? err.message : String(err);
+	} finally {
+		actions.isCopying = false;
+	}
 }
 
 export async function copyPromptFromStory(
@@ -193,24 +201,35 @@ export async function copyPromptFromStory(
 	relativePath: string,
 	onComplete: () => Promise<void>
 ): Promise<void> {
-	if (!(await fs.exists(sourceOverridePath))) return;
-
-	const locale = normalizeStoryLocale(currentStory.locale);
-	const defaultContent = await readEffectiveDefaultPrompt(locale, relativePath);
-	const sourceContent = await readFileContent(sourceOverridePath);
-
-	if (normalizeLineEndings(sourceContent) === normalizeLineEndings(defaultContent)) {
-		const existingOverridePath = await findExistingOverridePath(currentStory.id, locale, relativePath);
-		if (existingOverridePath) {
-			await fileActions.handleDeleteFile(actions, existingOverridePath, onComplete);
-		} else {
-			await onComplete();
+	actions.isCopying = true;
+	actions.actionError = null;
+	try {
+		if (!(await fs.exists(sourceOverridePath))) {
+			actions.actionError = 'Source prompt override not found';
+			return;
 		}
-		return;
-	}
 
-	const currentStoryFolder = await storyFolders.resolveStoryFolder(currentStory.id, currentStory.name);
-	await fileActions.handleCopyToAnotherStory(actions, sourceOverridePath, currentStoryFolder, onComplete);
+		const locale = normalizeStoryLocale(currentStory.locale);
+		const defaultContent = await readEffectiveDefaultPrompt(locale, relativePath);
+		const sourceContent = await readFileContent(sourceOverridePath);
+
+		if (normalizeLineEndings(sourceContent) === normalizeLineEndings(defaultContent)) {
+			const existingOverridePath = await findExistingOverridePath(currentStory.id, locale, relativePath);
+			if (existingOverridePath) {
+				await fileActions.handleDeleteFile(actions, existingOverridePath, onComplete);
+			} else {
+				await onComplete();
+			}
+			return;
+		}
+
+		const currentStoryFolder = await storyFolders.resolveStoryFolder(currentStory.id, currentStory.name);
+		await fileActions.handleCopyToAnotherStory(actions, sourceOverridePath, currentStoryFolder, onComplete);
+	} catch (err) {
+		actions.actionError ??= err instanceof Error ? err.message : String(err);
+	} finally {
+		actions.isCopying = false;
+	}
 }
 
 export async function revertPromptToDefault(
