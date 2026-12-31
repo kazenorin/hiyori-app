@@ -46,12 +46,14 @@
 	}
 </script>
 
+<!-- Prevent Zag's layer stack from cascade-dismissing this root dialog when the opening sidebar popover unmounts. -->
 <Dialog
 	open={isStorySettingsDialogOpen()}
 	onOpenChange={handleOpenChange}
 	closeOnInteractOutside={!hasUnsaved}
 	onFocusOutside={(event) => event.preventDefault()}
 	onEscapeKeyDown={handleEscapeKeyDown}
+	onRequestDismiss={(event) => event.preventDefault()}
 >
 	<Dialog.Backdrop class="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm" />
 	<Dialog.Positioner class="fixed inset-0 z-50 flex items-center justify-center p-2 md:p-4">
