@@ -28,20 +28,11 @@
   </p>
 </div>
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="docs/main-chat.png" alt="主閱讀畫面，顯示對話與重點標示、問問這段與重歷其境選取選單、階段列及側邊欄故事線分支">
-      <br>
-      <sub><em>主閱讀畫面：對話與重點標示、「問問這段／重歷其境」選單，以及側邊欄章節分支</em></sub>
-    </td>
-    <td align="center">
-      <img src="docs/main-chat-decisions.png" alt="決策點面板，顯示現有劇情線索、回應選項、導演備註及回合操作列">
-      <br>
-      <sub><em>決策點面板：現有劇情線索、結構化回應選項與回合操作控制</em></sub>
-    </td>
-  </tr>
-</table>
+<div align="center">
+  <img src="docs/main-chat-wide.png" alt="日和桌面版主畫面，顯示故事與章節分支側邊欄、階段列、附帶對話／角色／重點標示的閱讀區、字體縮放、雲端同步與導演備註">
+  <br>
+  <sub><em>桌面版完整介面 — 故事與章節分支、對話／角色／重點標示閱讀區、字體縮放與雲端同步，以及導演備註</em></sub>
+</div>
 
 ---
 
@@ -89,6 +80,12 @@
 2. **連接 AI 提供者：** 開啟 **設定 → AI 提供者**，從內建的 `models.dev` 目錄挑選提供者與模型 (OpenRouter、OpenAI、Google、Anthropic、DeepSeek 等)；或使用 **設定 → 自訂模型** 連接 Ollama、LM Studio 及其他 OpenAI 相容端點。
 3. **開始創作與遊玩：** 點擊 **新故事 → 世界觀生成器** 透過引導式訪談建構世界觀，或匯入現有的世界觀檔案 / JSON 聊天記錄。
 
+<div align="center">
+  <img src="docs/world-builder.png" alt="世界觀與情節訪談畫面，透過互動對話塑造主角設定、場景氛圍與追蹤需求" width="720">
+  <br>
+  <sub><em>引導式世界觀與情節訪談 — 透過互動對話塑造主角設定、故事氛圍與追蹤需求</em></sub>
+</div>
+
 > **Windows 提示：** 建議使用 NSIS 安裝程式，而非直接執行本機編譯出來的可執行檔，以確保版本更新時本機快取能妥善清除。
 >
 > **網頁版提示：** `localhost` / `127.0.0.1` 可透過 HTTP 運行；其他主機 (包括區域網路內的其他裝置) 則必須使用 HTTPS，且只能呼叫 HTTPS 或 localhost 的提供者。若提供者封鎖了瀏覽器的 CORS 請求，請在提供者設定中啟用**透過 Wisp proxy 繞過 CORS** — 詳情請參閱 Wiki 的 [Getting Started](https://github.com/kazenorin/hiyori-app/wiki/Getting-Started)。請注意，桌面版與 Android 應用程式並無 CORS 限制，連接任何提供者皆無需使用 proxy。
@@ -108,11 +105,20 @@
   - 本機 **Kokoro TTS** 語音朗讀，同時支援主線對話與「重歷其境」 (提供英語與國語／普通話語音；首次使用需下載約 300 MB 模型，之後於裝置上離線運作)。
   - **舒適閱讀設計：** 色彩主題 (`淺色 / 深色 / 系統預設`)、字體縮放、對話／角色名稱／重點詞彙標示，以及行動裝置滑動手勢。
 
-<div align="center">
-  <img src="docs/world-builder.png" alt="世界觀與情節訪談畫面，透過互動對話塑造主角設定、場景氛圍與追蹤需求" width="720">
-  <br>
-  <sub><em>引導式世界觀與情節訪談 — 透過互動對話塑造主角設定、故事氛圍與追蹤需求</em></sub>
-</div>
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/main-chat.png" alt="反白段落時顯示的選取選單，可直接開啟問問這段或重歷其境">
+      <br>
+      <sub><em>反白任意段落即可開啟「問問這段」或「重歷其境」</em></sub>
+    </td>
+    <td align="center">
+      <img src="docs/main-chat-decisions.png" alt="決策點面板，顯示現有劇情線索、回應選項、語音朗讀、建立分支及回合操作列">
+      <br>
+      <sub><em>決策點面板：現有劇情線索、結構化回應選項與回合操作控制</em></sub>
+    </td>
+  </tr>
+</table>
 
 <details>
 <summary><strong>幕後運作：AI 敘事框架 (Harness) 架構一覽</strong></summary>

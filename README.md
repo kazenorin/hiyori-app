@@ -28,20 +28,11 @@
   </p>
 </div>
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="docs/main-chat.png" alt="Main reading view showing dialogue and phrase highlighting, Ask about this and Relive selection menu, Phase Strip, and sidebar act forks">
-      <br>
-      <sub><em>Reading view with dialogue &amp; phrase highlighting, Ask about this / Relive menu, and act forks</em></sub>
-    </td>
-    <td align="center">
-      <img src="docs/main-chat-decisions.png" alt="Decision Point panel showing Active Plot Threads, structured choices, Director Notes, and turn controls">
-      <br>
-      <sub><em>Decision Point panel with Active Plot Threads, structured choices, and turn controls</em></sub>
-    </td>
-  </tr>
-</table>
+<div align="center">
+  <img src="docs/main-chat-wide.png" alt="Hiyori desktop workspace showing the story and act-fork sidebar, Phase Strip, reading view with dialogue, character, and phrase highlighting, typography controls, Cloud Sync, and Director's Notes">
+  <br>
+  <sub><em>Desktop workspace — stories &amp; act forks, reading view with dialogue/character/phrase highlighting, typography &amp; Cloud Sync, and Director's Notes</em></sub>
+</div>
 
 ---
 
@@ -89,6 +80,12 @@ Get Hiyori running in three steps:
 2. **Connect an AI provider:** Open **Settings → AI Providers** to select a provider and models from the built-in `models.dev` catalog (OpenRouter, OpenAI, Google, Anthropic, DeepSeek, etc.), or use **Settings → Custom Models** for Ollama, LM Studio, or other OpenAI-compatible endpoints.
 3. **Play:** Click **New Story → World Builder** to create a universe through a guided interview, or import an existing world / JSON chat transcript.
 
+<div align="center">
+  <img src="docs/world-builder.png" alt="Guided World and Act Plot Interview shaping protagonist details, setting flavor, and tracked requirements" width="720">
+  <br>
+  <sub><em>Guided World &amp; Act Plot Interview — collaboratively shaping protagonist details, setting flavor, and tracked requirements</em></sub>
+</div>
+
 > **Windows Note:** Use the NSIS installer rather than running a locally compiled executable directly, so local caches are updated cleanly between versions.
 >
 > **Web App Note:** `localhost` / `127.0.0.1` works over HTTP; other hosts, including other LAN hosts, require HTTPS and can only call HTTPS or localhost providers. If a provider blocks browser CORS requests, enable **Bypass CORS via Wisp proxy** in the provider settings — see [Getting Started](https://github.com/kazenorin/hiyori-app/wiki/Getting-Started) in the wiki. Note that the desktop and Android apps have no CORS limitations and do not require a proxy for any provider.
@@ -108,11 +105,20 @@ Get Hiyori running in three steps:
   - Local **Kokoro TTS** read-aloud in main chat and Scene Relive (English and Mandarin Chinese voices; runs on-device after a one-time ~300 MB model download).
   - **Ease of reading:** Color themes (Light / Dark / System), typography scaling, dialogue/character/important-phrase highlighting, and mobile swipe gestures.
 
-<div align="center">
-  <img src="docs/world-builder.png" alt="Guided World and Act Plot Interview shaping protagonist details, setting flavor, and tracked requirements" width="720">
-  <br>
-  <sub><em>Guided World &amp; Act Plot Interview — collaboratively shaping protagonist details, setting flavor, and tracked requirements</em></sub>
-</div>
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/main-chat.png" alt="Selection action menu showing Ask about this and Relive on highlighted narrative prose">
+      <br>
+      <sub><em>Highlight any passage to open Ask about this or Scene Relive</em></sub>
+    </td>
+    <td align="center">
+      <img src="docs/main-chat-decisions.png" alt="Decision Point panel showing Active Plot Threads, structured choices, TTS Read, Fork, and turn controls">
+      <br>
+      <sub><em>Decision Point panel with Active Plot Threads, structured choices, and turn controls</em></sub>
+    </td>
+  </tr>
+</table>
 
 <details>
 <summary><strong>Under the Hood: How the AI Harness Works</strong></summary>
