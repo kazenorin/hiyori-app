@@ -28,6 +28,21 @@
   </p>
 </div>
 
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/main-chat.png" alt="Main reading view showing dialogue and phrase highlighting, Ask about this and Relive selection menu, Phase Strip, and sidebar act forks">
+      <br>
+      <sub><em>Reading view with dialogue &amp; phrase highlighting, Ask about this / Relive menu, and act forks</em></sub>
+    </td>
+    <td align="center">
+      <img src="docs/main-chat-decisions.png" alt="Decision Point panel showing Active Plot Threads, structured choices, Director Notes, and turn controls">
+      <br>
+      <sub><em>Decision Point panel with Active Plot Threads, structured choices, and turn controls</em></sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## Table of Contents
@@ -92,6 +107,12 @@ Get Hiyori running in three steps:
 - **Reading Experience and TTS:**
   - Local **Kokoro TTS** read-aloud in main chat and Scene Relive (English and Mandarin Chinese voices; runs on-device after a one-time ~300 MB model download).
   - **Ease of reading:** Color themes (Light / Dark / System), typography scaling, dialogue/character/important-phrase highlighting, and mobile swipe gestures.
+
+<div align="center">
+  <img src="docs/world-builder.png" alt="Guided World and Act Plot Interview shaping protagonist details, setting flavor, and tracked requirements" width="720">
+  <br>
+  <sub><em>Guided World &amp; Act Plot Interview — collaboratively shaping protagonist details, setting flavor, and tracked requirements</em></sub>
+</div>
 
 <details>
 <summary><strong>Under the Hood: How the AI Harness Works</strong></summary>

@@ -28,6 +28,21 @@
   </p>
 </div>
 
+<table>
+  <tr>
+    <td align="center">
+      <img src="docs/main-chat.png" alt="主閱讀畫面，顯示對話與重點標示、問問這段與重歷其境選取選單、階段列及側邊欄故事線分支">
+      <br>
+      <sub><em>主閱讀畫面：對話與重點標示、「問問這段／重歷其境」選單，以及側邊欄章節分支</em></sub>
+    </td>
+    <td align="center">
+      <img src="docs/main-chat-decisions.png" alt="決策點面板，顯示現有劇情線索、回應選項、導演備註及回合操作列">
+      <br>
+      <sub><em>決策點面板：現有劇情線索、結構化回應選項與回合操作控制</em></sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## 目錄
@@ -92,6 +107,12 @@
 - **閱讀體驗與語音朗讀 (TTS)：**
   - 本機 **Kokoro TTS** 語音朗讀，同時支援主線對話與「重歷其境」 (提供英語與國語／普通話語音；首次使用需下載約 300 MB 模型，之後於裝置上離線運作)。
   - **舒適閱讀設計：** 色彩主題 (`淺色 / 深色 / 系統預設`)、字體縮放、對話／角色名稱／重點詞彙標示，以及行動裝置滑動手勢。
+
+<div align="center">
+  <img src="docs/world-builder.png" alt="世界觀與情節訪談畫面，透過互動對話塑造主角設定、場景氛圍與追蹤需求" width="720">
+  <br>
+  <sub><em>引導式世界觀與情節訪談 — 透過互動對話塑造主角設定、故事氛圍與追蹤需求</em></sub>
+</div>
 
 <details>
 <summary><strong>幕後運作：AI 敘事框架 (Harness) 架構一覽</strong></summary>
