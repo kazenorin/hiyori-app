@@ -1,7 +1,7 @@
 {
 	"name": "hiyori-app",
 	"version": "1.17.0",
-	"description": "Hiyori (日和) is an AI-powered interactive storytelling app built with Tauri v2 and SvelteKit 5.",
+	"description": "Hiyori (日和) is a completely local interactive storytelling and roleplaying app. Play guided or reactive narratives with tight state tracking, customizable prompts, and shareable worlds and plots.",
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
@@ -20,13 +20,19 @@
 		"bump-version": "node scripts/bump-version.mjs",
 		"prebuild": "node scripts/update-config-manifest.mjs"
 	},
+	"homepage": "https://kazenorin.github.io/hiyori-app/",
 	"repository": {
 		"type": "git",
 		"url": "git@github.com:kazenorin/hiyori-app.git"
 	},
 	"keywords": [
+		"interactive-fiction",
+		"ai-roleplay",
+		"harness-ai",
 		"storytelling",
-		"create your own adventure"
+		"worldbuilding",
+		"text-rpg",
+		"local-first"
 	],
 	"author": "kazenorin",
 	"license": "AGPL-3.0-or-later",
