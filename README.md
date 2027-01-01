@@ -29,9 +29,9 @@
 </div>
 
 <div align="center">
-  <img src="docs/main-chat-wide.png" alt="Hiyori desktop workspace showing the story and act-fork sidebar, Phase Strip, reading view with dialogue, character, and phrase highlighting, typography controls, Cloud Sync, and Director's Notes">
+  <img src="docs/main-chat-wide.png" alt="Hiyori desktop workspace showing the story and act-fork sidebar, Phase Strip, reading view with dialogue and character highlighting, Active Plot Threads, and structured Decisions">
   <br>
-  <sub><em>Desktop workspace — stories &amp; act forks, reading view with dialogue/character/phrase highlighting, typography &amp; Cloud Sync, and Director's Notes</em></sub>
+  <sub><em>Desktop workspace — stories &amp; act forks, reading view with dialogue &amp; character highlighting, Active Plot Threads, and structured Decisions</em></sub>
 </div>
 
 ---
@@ -105,20 +105,11 @@ Get Hiyori running in three steps:
   - Local **Kokoro TTS** read-aloud in main chat and Scene Relive (English and Mandarin Chinese voices; runs on-device after a one-time ~300 MB model download).
   - **Ease of reading:** Color themes (Light / Dark / System), typography scaling, dialogue/character/important-phrase highlighting, and mobile swipe gestures.
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="docs/main-chat.png" alt="Selection action menu showing Ask about this and Relive on highlighted narrative prose">
-      <br>
-      <sub><em>Highlight any passage to open Ask about this or Scene Relive</em></sub>
-    </td>
-    <td align="center">
-      <img src="docs/main-chat-decisions.png" alt="Decision Point panel showing Active Plot Threads, structured choices, TTS Read, Fork, and turn controls">
-      <br>
-      <sub><em>Decision Point panel with Active Plot Threads, structured choices, and turn controls</em></sub>
-    </td>
-  </tr>
-</table>
+<div align="center">
+  <img src="docs/main-chat.png" alt="Selection action menu showing Ask about this and Relive on highlighted narrative prose, alongside important-phrase highlighting and Director's Notes" width="540">
+  <br>
+  <sub><em>Highlight any passage to open Ask about this or Scene Relive, with important-phrase highlighting and Director's Notes</em></sub>
+</div>
 
 <details>
 <summary><strong>Under the Hood: How the AI Harness Works</strong></summary>

@@ -29,9 +29,9 @@
 </div>
 
 <div align="center">
-  <img src="docs/main-chat-wide.png" alt="日和桌面版主畫面，顯示故事與章節分支側邊欄、階段列、附帶對話／角色／重點標示的閱讀區、字體縮放、雲端同步與導演備註">
+  <img src="docs/main-chat-wide.png" alt="日和桌面版完整介面，顯示故事與章節分支側邊欄、階段列、附帶對話與角色標示的閱讀區、現有劇情線索與結構化回應選項">
   <br>
-  <sub><em>桌面版完整介面 — 故事與章節分支、對話／角色／重點標示閱讀區、字體縮放與雲端同步，以及導演備註</em></sub>
+  <sub><em>桌面版完整介面 — 故事與章節分支、對話與角色標示閱讀區、現有劇情線索，以及結構化回應選項</em></sub>
 </div>
 
 ---
@@ -105,20 +105,11 @@
   - 本機 **Kokoro TTS** 語音朗讀，同時支援主線對話與「重歷其境」 (提供英語與國語／普通話語音；首次使用需下載約 300 MB 模型，之後於裝置上離線運作)。
   - **舒適閱讀設計：** 色彩主題 (`淺色 / 深色 / 系統預設`)、字體縮放、對話／角色名稱／重點詞彙標示，以及行動裝置滑動手勢。
 
-<table>
-  <tr>
-    <td align="center">
-      <img src="docs/main-chat.png" alt="反白段落時顯示的選取選單，可直接開啟問問這段或重歷其境">
-      <br>
-      <sub><em>反白任意段落即可開啟「問問這段」或「重歷其境」</em></sub>
-    </td>
-    <td align="center">
-      <img src="docs/main-chat-decisions.png" alt="決策點面板，顯示現有劇情線索、回應選項、語音朗讀、建立分支及回合操作列">
-      <br>
-      <sub><em>決策點面板：現有劇情線索、結構化回應選項與回合操作控制</em></sub>
-    </td>
-  </tr>
-</table>
+<div align="center">
+  <img src="docs/main-chat.png" alt="反白段落時顯示的選取選單，可直接開啟問問這段或重歷其境，並呈現重點標示與導演備註列" width="540">
+  <br>
+  <sub><em>反白任意段落即可開啟「問問這段」或「重歷其境」，同時支援重點標示與導演備註</em></sub>
+</div>
 
 <details>
 <summary><strong>幕後運作：AI 敘事框架 (Harness) 架構一覽</strong></summary>
