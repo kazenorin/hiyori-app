@@ -50,7 +50,7 @@
 
 ## At a Glance
 
-- **Completely local, zero server:** Runs as a static web app (browser OPFS + SQLite WASM) or as a standalone Windows / Android app (Tauri + SQLite). No cloud backend and no local server daemon to run — just connect your own AI provider (OpenAI, OpenRouter, Ollama, OpenAI-compatible endpoints, or the built-in `models.dev` catalog).
+- **Completely local, zero server:** Runs as a static web app (browser OPFS + SQLite WASM) or as a standalone Windows / Android app (Tauri + SQLite). No cloud backend and no local server daemon to run — just connect your own AI provider (OpenAI, OpenRouter, Ollama, OpenAI-compatible endpoints, or the built-in `models.dev` catalog), tested down to **cloud flash models** and **30B-class local models** (50k+ context).
 - **Tight long-story state tracking:** Stories unfold in **Acts** — readable chapters that also act as context boundaries — backed by automatic summarization, compressed character profiles, opt-in inventory tracking, and scene/state recall tools so long stories stay grounded without flooding the context window.
 - **Guided or reactive play:** Choose **Guidance mode** for turn-by-turn scene direction, **Phase-Event mode** for reactive storytelling that tracks story milestones dynamically across narrative phases, or turn off the Plot Planner altogether for looser steering.
 - **Portable & shareable worlds and plots:** Worlds, act plots, and cards are plain Markdown bundled into `.zip` story archives (with selective act-line loading), paired with **S3 / WebDAV Cloud Sync** (with fork-safe conflict handling) to carry saves across Windows, Android, and Web.
@@ -86,6 +86,8 @@ Get Hiyori running in three steps:
   <sub><em>Guided World &amp; Act Plot Interview — collaboratively shaping protagonist details, setting flavor, and tracked requirements</em></sub>
 </div>
 
+> **Works with Smaller Models:** Tested with cloud flash models (e.g. DeepSeek V4.1 Flash, GLM 5.3 Flash) and local models (e.g. Gemma 4 31B, Qwen4-35B-A3B, Muse Glimmer 1.5 30B). _(note: 50k+ context required, 100k recommended)_
+>
 > **Windows Note:** Use the NSIS installer rather than running a locally compiled executable directly, so local caches are updated cleanly between versions.
 >
 > **Web App Note:** `localhost` / `127.0.0.1` works over HTTP; other hosts, including other LAN hosts, require HTTPS and can only call HTTPS or localhost providers. If a provider blocks browser CORS requests, enable **Bypass CORS via Wisp proxy** in the provider settings — see [Getting Started](https://github.com/kazenorin/hiyori-app/wiki/Getting-Started) in the wiki. Note that the desktop and Android apps have no CORS limitations and do not require a proxy for any provider.
