@@ -67,7 +67,7 @@ Get Hiyori running in three simple steps:
 
 ### AI & Memory
 
-- **Memory System:** Vector-based memory with semantic search (`sqlite-vec`). The AI recalls past events, locations, and character interactions via the `query-memories` tool.
+- **Memory System *(deprecated)*:** Desktop-only vector memory (`sqlite-vec`), superseded by the Inventory System for persistent story state.
 - **Inventory Tracking:** Per-character item, equipment, skill, clothing, and status tracking with change history, queryable by AI agents via the `query-inventory` tool.
 - **Character Profiles:** Compressed per-character profiles with configurable importance thresholds, maintained by the Character Profile Compressor.
 - **Important Phrase Highlighting:** Background LLM extraction of key narrative phrases, visually emphasized in the prose (gated by Minor Task Agent setting).
@@ -90,15 +90,18 @@ Detailed guides live in the **[wiki](https://github.com/kazenorin/hiyori-app/wik
 
 **Getting started**
 
-- [Getting Started](https://github.com/kazenorin/hiyori-app/wiki/Getting-Started) — connect an AI provider, WISP proxy and CORS workarounds
-- [Pipeline Roles](https://github.com/kazenorin/hiyori-app/wiki/Pipeline-Roles) — assign models per role, with recommendations and KV-cache notes
+- [Getting Started](https://github.com/kazenorin/hiyori-app/wiki/Getting-Started) — connect AI providers via the catalog or custom endpoints, WISP proxy and CORS workarounds
+- [Pipeline Roles](https://github.com/kazenorin/hiyori-app/wiki/Pipeline-Roles) — assign models per role, Role Profiles, Parallel Run, and KV-cache notes
 
 **Playing**
 
-- [Playing the Story](https://github.com/kazenorin/hiyori-app/wiki/Playing-the-Story) — core loop, acts and epilogues, message actions, forking, plot planner
+- [Playing the Story](https://github.com/kazenorin/hiyori-app/wiki/Playing-the-Story) — core loop, Ask About This, Scene Relive, acts and epilogues, forking, plot planner
+- [Prompt Customization](https://github.com/kazenorin/hiyori-app/wiki/Prompt-Customization) — General Settings and Story Settings prompt editors, placeholder warnings, File Manager
+- [Context & Export](https://github.com/kazenorin/hiyori-app/wiki/Context-and-Export) — Act/Character Cards, `.hiyori.zip` archives, Markdown export, config backups
 - [Importing Content](https://github.com/kazenorin/hiyori-app/wiki/Importing-Content) — start a story from an existing chat transcript
-- [Memory System](https://github.com/kazenorin/hiyori-app/wiki/Memory-System) — desktop-only vector memory
-- [UI & Accessibility](https://github.com/kazenorin/hiyori-app/wiki/UI-and-Accessibility) — typography, themes, localization, TTS, mobile gestures
+- [Cloud Sync](https://github.com/kazenorin/hiyori-app/wiki/Cloud-Sync) — sync stories across Desktop, Web, and Android via S3 or WebDAV
+- [Memory System](https://github.com/kazenorin/hiyori-app/wiki/Memory-System) — desktop-only vector memory *(deprecated; superseded by the Inventory System)*
+- [UI & Accessibility](https://github.com/kazenorin/hiyori-app/wiki/UI-and-Accessibility) — typography, themes, localization, Character Names, TTS, mobile gestures
 
 **Developing**
 
